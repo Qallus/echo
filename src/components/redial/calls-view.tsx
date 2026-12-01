@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { Grid3x3, History } from "lucide-react";
+import { PhoneModeContext } from "@/components/phone/phone-mode";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { allows, type Access, type Call, type Callback, type Line, type ListEntry } from "@/lib/redial/types";
 import type { RedialUsage } from "@/lib/redial/usage";
@@ -14,7 +15,8 @@ import { DirectorySettings } from "./directory-settings";
 import { MirrorSettingsPanel } from "./mirror-settings";
 import type { MirrorSettings } from "@/lib/redial/mirror";
 import { AssistantSettings, RulesSettings, useLineForm } from "./line-settings";
-import { PhoneCenter } from "./phone-center";
+import { PhoneCenter, isUnreadCall } from "./phone-center";
+import { UsageBar } from "./usage-button";
 import { ProtectionSettings } from "./protection-settings";
 import type { ProtectionData } from "@/lib/redial/data";
 
@@ -33,11 +35,17 @@ export function CallsView({ line, access, calls, entries, callbacks, people, dir
   const needsSetup = !line.forward_to;
   const tabs = ["phone", "callbacks", ...(manage ? ["rules", "assistant"] : []), ...(editDirectory ? ["directory"] : []), ...(manage ? ["mirror"] : []), ...(access.owner ? ["protection", "people"] : [])];
   const start = initialTab === "inbox" ? "phone" : tabs.includes(initialTab ?? "") ? initialTab! : "phone";
+  // Phones (and narrow tablets) show the keypad or the call log, one at a time;
+  // with room for both they sit side by side.
+  const [mode, setMode] = useState<"pad" | "log">(initialCall || initialTab === "inbox" ? "log" : "pad");
+  const unreadCalls = calls.filter(isUnreadCall).length;
+  const modes = [{ id: "pad" as const, label: "Keypad", Icon: Grid3x3 }, { id: "log" as const, label: "Call log", Icon: History }];
 
   return (
     <div className="space-y-4">
       {line.paused && <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">Screening is paused: calls ring straight through. Turn it back on under Rules.</p>}
-      {usage && <UsageBar usage={usage} />}
+      {/* Minutes live behind "Add minutes" up top; shown here only when they run out. */}
+      {usage && usage.remaining_seconds < 30 && <UsageBar usage={usage} />}
       {manage && needsSetup && !line.paused && <p className="rounded-xl border p-3 text-sm">Add the phone number your assistant should ring (usually your cell) under <span className="font-medium">Rules</span>, so it can put important calls through.</p>}
       <LiveCalls line={line} owner={access.owner} canReadTranscript={allows(access, "read_transcript")} canListen={allows(access, "monitor_live")} canTakeOver={allows(access, "takeover_live")} canDirect={allows(access, "direct_agent")}
         canTransfer={allows(access, "transfer_call")} canCustomTransfer={allows(access, "dial_custom_destination")} directory={directory}
@@ -55,8 +63,19 @@ export function CallsView({ line, access, calls, entries, callbacks, people, dir
           {access.owner && <TabsTrigger value="people">People{people.length ? ` (${people.length})` : ""}</TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="phone" className="pt-4">
-          <PhoneCenter lines={[line]} calls={calls} entries={entries} manageLines={access.owner ? [line.id] : []} canCrm={canCrm} initialCall={initialCall} />
+        <TabsContent value="phone" className="@container space-y-4 pt-4">
+          <div role="tablist" aria-label="Phone" className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1 @2xl:hidden">
+            {modes.map(({ id, label, Icon }) => (
+              <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
+                className={cn("flex h-9 items-center justify-center gap-1.5 rounded-full text-sm font-medium transition-colors", mode === id ? "bg-background shadow-sm" : "text-muted-foreground")}>
+                <Icon className="size-4" /> {label}
+                {id === "log" && unreadCalls > 0 && <span className="min-w-4 rounded-full bg-primary px-1 text-[10px] leading-4 text-primary-foreground">{unreadCalls > 99 ? "99+" : unreadCalls}</span>}
+              </button>
+            ))}
+          </div>
+          <PhoneModeContext.Provider value={mode}>
+            <PhoneCenter lines={[line]} calls={calls} entries={entries} manageLines={access.owner ? [line.id] : []} canCrm={canCrm} initialCall={initialCall} fit="space" />
+          </PhoneModeContext.Provider>
         </TabsContent>
         <TabsContent value="callbacks" className="pt-4"><Callbacks line={line} callbacks={callbacks} calls={calls} /></TabsContent>
         {manage && <TabsContent value="rules" className="pt-4"><RulesSettings line={line} form={form} entries={entries} /></TabsContent>}
@@ -66,28 +85,6 @@ export function CallsView({ line, access, calls, entries, callbacks, people, dir
         {access.owner && protection && <TabsContent value="protection" className="pt-4"><ProtectionSettings lineId={line.id} data={protection} ownerFirst={ownerFirst} /></TabsContent>}
         {access.owner && <TabsContent value="people" className="pt-4"><LinePeople lineId={line.id} people={people} /></TabsContent>}
       </Tabs>
-    </div>
-  );
-}
-
-// "12 of 50 screening minutes used this month", with a way to get more.
-function UsageBar({ usage: u }: { usage: RedialUsage }) {
-  const pct = u.allowance ? Math.min(100, (u.used_minutes / u.allowance) * 100) : 100;
-  const out = u.remaining_seconds < 30;
-  return (
-    <div className={cn("stat-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border p-3", out && "border-destructive/40 bg-destructive/5")}>
-      <div className="min-w-48 flex-1 space-y-1.5">
-        <p className="text-sm">
-          <span className="font-medium tabular-nums">{u.used_minutes}</span> of <span className="tabular-nums">{u.allowance}</span> screening minutes used this month
-          {u.pack_minutes > 0 && <span className="text-muted-foreground"> (includes {u.pack_minutes} pack minutes)</span>}
-        </p>
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={u.allowance} aria-valuenow={u.used_minutes} aria-label="Screening minutes used">
-          <div className={cn("h-full rounded-full", out ? "bg-destructive" : pct >= 80 ? "bg-amber-500" : "bg-primary")} style={{ width: `${pct}%` }} />
-        </div>
-        {out && <p className="text-xs text-destructive">Unknown callers go to voicemail until your minutes reset next month.</p>}
-        {u.free && !out && <p className="text-xs text-muted-foreground">Free trial minutes. A Redial plan adds more every month.</p>}
-      </div>
-      <Button size="sm" variant={out ? "default" : "outline"} nativeButton={false} render={<Link href="/pricing" />}>{u.free ? "Get Redial" : "Add minutes"}</Button>
     </div>
   );
 }

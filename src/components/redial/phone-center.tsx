@@ -34,7 +34,8 @@ export const prettyNumber = (n: string | null | undefined) => (n ? n.replace(/^\
 const outgoing = (c: Call) => c.direction === "outbound";
 const otherNumber = (c: Call) => (outgoing(c) ? c.to_number ?? null : c.from_number);
 const who = (c: Call) => (outgoing(c) ? prettyNumber(c.to_number) : c.caller_name || c.caller_id_name || prettyNumber(c.from_number));
-const unread = (c: Call) => !outgoing(c) && !c.read_at && !c.archived_at && ["message", "completed", "missed", "connected"].includes(c.status);
+export const isUnreadCall = (c: Call) => !outgoing(c) && !c.read_at && !c.archived_at && ["message", "completed", "missed", "connected"].includes(c.status);
+const unread = isUnreadCall;
 const cost = (cents: number | null | undefined) => (cents == null ? null : `$${(Number(cents) / 100).toFixed(Number(cents) < 100 ? 3 : 2)}`);
 const statusText = (c: Call) => (outgoing(c) && c.status === "completed" ? "Answered" : STATUS_LABEL[c.status]);
 const STATUS_TONE: Record<string, string> = {
@@ -64,8 +65,11 @@ const callBadges = (c: Call) => (
 
 export type DialPerson = { id: string; name: string; phone: string | null };
 
-export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false, initialCall = null, people = [] }: {
+export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false, initialCall = null, people = [], fit = "screen" }: {
   lines: Line[]; calls: Call[]; entries: ListEntry[]; manageLines: string[]; canCrm?: boolean; initialCall?: string | null;
+  /** "screen": keypad and log side by side on desktop, by screen width (Admin).
+   *  "space": side by side only when the surrounding @container has room for both (Calls). */
+  fit?: "screen" | "space";
   /** Contacts suggested while typing a number or name. */
   people?: DialPerson[];
 }) {
@@ -103,12 +107,16 @@ export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false
     ? people.filter((p) => p.phone && (q.length >= 3 ? p.phone.replace(/\D/g, "").includes(q) : false)).slice(0, 3)
     : [];
   const chip = "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs";
+  // Tailwind needs whole class names, so both layouts are spelled out.
+  const L = fit === "space"
+    ? { grid: "@2xl:grid-cols-[17rem_minmax(0,1fr)] @4xl:grid-cols-[19rem_minmax(0,1fr)]", narrowHide: "@max-2xl:hidden", wide: "@2xl:sticky @2xl:top-4 @2xl:self-start @2xl:rounded-xl @2xl:border @2xl:bg-card @2xl:p-4", title: "hidden @2xl:flex" }
+    : { grid: "lg:grid-cols-[19rem_minmax(0,1fr)]", narrowHide: "max-md:hidden", wide: "md:rounded-xl md:border md:bg-card md:p-4 lg:sticky lg:top-4 lg:self-start", title: "hidden md:flex" };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[19rem_minmax(0,1fr)]">
+    <div className={cn("grid gap-4", L.grid)}>
       {/* Dial pad */}
-      <div className={cn("space-y-3 md:rounded-xl md:border md:bg-card md:p-4 lg:sticky lg:top-4 lg:self-start", mode === "log" && "max-md:hidden")}>
-        <p className="hidden items-center gap-2 text-sm font-medium md:flex"><Phone className="size-4" /> Dial pad</p>
+      <div className={cn("space-y-3", L.wide, mode === "log" && L.narrowHide)}>
+        <p className={cn("items-center gap-2 text-sm font-medium", L.title)}><Phone className="size-4" /> Dial pad</p>
         {ownLines.length === 0 ? (
           <p className="text-xs text-muted-foreground">Only a line&apos;s owner can call out from it in the browser.</p>
         ) : phone.busy ? (
@@ -146,7 +154,7 @@ export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false
 
       {/* Call log: the shared list layout (list, table, cards, calendar), checkboxes
           with the bottom action bar, and a click opens the call in a side panel. */}
-      <div className={cn("min-w-0", mode === "pad" && "max-md:hidden")}>
+      <div className={cn("min-w-0", mode === "pad" && L.narrowHide)}>
         <CollectionView<Call>
           items={calls} getId={(c) => c.id} title={who} noun={["call", "calls"]} storageKey="calls-log" defaultView="list"
           empty="No calls yet. Calls in and out of your Redial lines, from any phone, show up here."

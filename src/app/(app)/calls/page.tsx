@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AudioWaveform, Phone, PhoneIncoming, Workflow } from "lucide-react";
+import { AudioWaveform, Phone, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CallsView } from "@/components/redial/calls-view";
+import { AddMinutesButton } from "@/components/redial/usage-button";
 import { can, getStaff } from "@/lib/admin/guard";
 import { getMyProfile, requireUser } from "@/lib/data";
 import { lineDetail, lineProtectionData, myLines } from "@/lib/redial/data";
@@ -27,18 +28,15 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const pretty = line.number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
 
   return (
-    <div className="w-full space-y-6 py-8 px-4 sm:px-6 lg:px-8 2xl:px-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight"><PhoneIncoming className="size-7" /> Calls</h1>
-          <p className="text-sm text-muted-foreground">
-            Every call in and out of <span className="font-medium text-foreground">{pretty}</span>: your assistant screens callers and takes messages, and calls are recorded, transcribed and summarized.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {line.access.owner && <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/calls/phones" />}><Phone /> Phones</Button>}
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/call-tree" />}><Workflow /> Call Tree</Button>
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/studio?tab=studio" />}><AudioWaveform /> Greeting Studio</Button>
+    <div className="w-full space-y-4 py-4 px-4 sm:px-6 md:py-6 lg:px-8 2xl:px-10">
+      <h1 className="sr-only">Calls on {pretty}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* One row of buttons that slides sideways when it doesn't fit. */}
+        <div className="-mx-4 flex min-w-0 max-w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:px-0 [&::-webkit-scrollbar]:hidden">
+          {line.access.owner && <Button variant="outline" size="sm" className="shrink-0" nativeButton={false} render={<Link href="/calls/phones" />}><Phone /> Phones</Button>}
+          <Button variant="outline" size="sm" className="shrink-0" nativeButton={false} render={<Link href="/call-tree" />}><Workflow /> Call Tree</Button>
+          <Button variant="outline" size="sm" className="shrink-0" nativeButton={false} render={<Link href="/studio?tab=studio" />}><AudioWaveform /> Greeting Studio</Button>
+          {usage && <AddMinutesButton usage={usage} />}
         </div>
         {lines.length > 1 && (
           <nav aria-label="Lines" className="flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-1">
