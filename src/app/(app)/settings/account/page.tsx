@@ -5,6 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { isSuperAdmin, listWorkspaces, requireUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { EmailForm, PasswordForm, SignOutEverywhereButton } from "../settings-forms";
+import { getDeletionRequest } from "@/lib/account-deletion";
+import { DeleteAccount } from "./delete-account";
 
 export const metadata = { title: "Account · Settings · Redial" };
 
@@ -13,7 +15,7 @@ const PROVIDERS: Record<string, string> = { email: "Email (password or sign-in l
 export default async function AccountSettingsPage() {
   await requireUser();
   const supabase = await createClient();
-  const [{ data: { user } }, workspaces, superAdmin] = await Promise.all([supabase.auth.getUser(), listWorkspaces(), isSuperAdmin()]);
+  const [{ data: { user } }, workspaces, superAdmin, deletion] = await Promise.all([supabase.auth.getUser(), listWorkspaces(), isSuperAdmin(), getDeletionRequest()]);
   if (!user) return null;
   const business = workspaces.filter((w) => !w.isPersonal);
   const accountType = superAdmin ? "Super Admin" : business.some((w) => w.role === "owner") ? "Business" : business.length ? "Team" : "Personal";
@@ -75,6 +77,14 @@ export default async function AccountSettingsPage() {
           <CardDescription>Signs you out on every browser and device, including this one.</CardDescription>
         </CardHeader>
         <CardContent><SignOutEverywhereButton /></CardContent>
+      </Card>
+
+      <Card id="delete" className="border-destructive/40">
+        <CardHeader>
+          <CardTitle>Delete account</CardTitle>
+          <CardDescription>Permanently delete your Redial account and your data. This can&apos;t be undone once it&apos;s done.</CardDescription>
+        </CardHeader>
+        <CardContent><DeleteAccount request={deletion} /></CardContent>
       </Card>
     </div>
   );

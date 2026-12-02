@@ -50,6 +50,39 @@ export async function signOutUserEverywhere(userId: string): Promise<Result> {
   return { ok: "Signed out on every device." };
 }
 
+// Deletes an account for good (their request, or by law): stored files first,
+// then the data rows and audit entry (admin_delete_account checks staff, and
+// refuses while they pay or own a workspace others use), then the login,
+// which removes everything else tied to them. Staff type the email to confirm.
+export async function deleteAccount(userId: string, confirmEmail: string): Promise<Result> {
+  await requireStaff("users.manage");
+  if (!isUuid(userId)) return { error: "Invalid user." };
+  const supabase = await createClient();
+  const admin = createAdminClient();
+  const { data: target } = await admin.auth.admin.getUserById(userId);
+  if (!target.user) return { error: "User not found." };
+  if ((target.user.email ?? "").toLowerCase() !== confirmEmail.trim().toLowerCase()) return { error: "Type their email exactly to confirm." };
+  // 1. Their files (the database call also runs every staff and safety check).
+  const { data: files, error: listError } = await supabase.rpc("admin_delete_account_files", { p_user: userId });
+  if (listError) return { error: listError.message };
+  const byBucket = new Map<string, string[]>();
+  for (const f of (files ?? []) as { bucket: string; path: string }[]) byBucket.set(f.bucket, [...(byBucket.get(f.bucket) ?? []), f.path]);
+  for (const [bucket, paths] of byBucket) {
+    for (let i = 0; i < paths.length; i += 100) {
+      const { error } = await admin.storage.from(bucket).remove(paths.slice(i, i + 100));
+      if (error) return { error: `Couldn't delete their files in ${bucket}: ${error.message}. Nothing else was deleted; try again.` };
+    }
+  }
+  // 2. Workspaces only they used, with their recordings; writes the audit log.
+  const { error: dataError } = await supabase.rpc("admin_delete_account", { p_user: userId });
+  if (dataError) return { error: dataError.message };
+  // 3. The login and everything tied to it.
+  const { error: authError } = await admin.auth.admin.deleteUser(userId);
+  if (authError) return { error: `Their data is deleted, but the login couldn't be: ${authError.message}. Try again.` };
+  revalidatePath("/admin/users");
+  return { ok: `Deleted ${target.user.email}: ${files?.length ?? 0} files, their workspaces and their login.` };
+}
+
 // Emails an invitation to create an Echo account.
 export async function inviteUser(email: string): Promise<Result> {
   await requireStaff("users.manage");

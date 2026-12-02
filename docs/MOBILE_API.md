@@ -19,6 +19,9 @@ Authorization: Bearer <access_token>
 | POST | `settings.push-privacy` | `level`: `full` \| `caller` \| `private` | what phone notifications show |
 | POST | `devices.register` | `token` (Expo push token), `platform`: `android` \| `ios`, `appVersion?` | call after sign-in and whenever the token changes |
 | POST | `devices.unregister` | `token` | call on sign-out |
+| GET | `account.deletion` | — | `request`: `{ requested_at, cancelled_at }` or null |
+| POST | `account.delete` | `reason?` | asks to delete the account; staff finish within 30 days (Google Play and App Store requirement) |
+| POST | `account.delete.cancel` | — | cancels the request |
 
 Push: every notification Echo creates (calls, transcripts, shares…) is also sent to registered phones through Expo, if the member has push on for that event and it isn't quiet hours. `data` carries `url` (a web path such as `/calls?call=<id>`, for deep links), `type` and `notification_id`. Android channels: `calls` for Redial calls, `default` for everything else (the app creates both). Privacy: `full` shows the title and body, `caller` the title only ("Call from Mike…"), `private` a generic line.
 

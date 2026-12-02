@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { getRecordingDetail, getUser, listRecordings, listWorkspaces } from "@/lib/data";
 import { toggleActionItem } from "@/lib/actions";
+import { cancelAccountDeletion, getDeletionRequest, requestAccountDeletion } from "@/lib/account-deletion";
 import { audioUrl } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
 import { callsBadge, lineDetail, myLines } from "@/lib/redial/data";
@@ -110,4 +111,9 @@ export const ROUTES: Record<string, Route> = {
     return { ...detail, audioUrl: await audioUrl(supabase, file?.storage_path ?? null) };
   }),
   "action-items.toggle": route("POST", z.object({ id, done: z.boolean() }), ({ id, done }) => toggleActionItem(id, done)),
+
+  // Account deletion (required by Google Play and the App Store): ask, see the request, cancel.
+  "account.deletion": route("GET", none, async () => ({ request: await getDeletionRequest() })),
+  "account.delete": route("POST", z.object({ reason: z.string().max(1000).optional() }), ({ reason }) => requestAccountDeletion(reason ?? "", "app")),
+  "account.delete.cancel": route("POST", none, () => cancelAccountDeletion()),
 };

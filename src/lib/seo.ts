@@ -25,13 +25,14 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/become-a-live-agent", title: "Become a Live Agent", summary: "Answer calls for businesses from home and set your own rate.", priority: 0.5, change: "monthly" },
   { path: "/faq", title: "Questions and answers", summary: "Answers about setup, call forwarding, plans, privacy and recordings.", priority: 0.7, change: "monthly" },
   { path: "/partners", title: "Partners and careers", summary: "Reseller, affiliate and influencer programs, and jobs at Redial.", priority: 0.5, change: "monthly" },
-  { path: "/developers", title: "Developers", summary: "Connect Redial to other apps with the MCP connector.", priority: 0.5, change: "monthly" },
+  { path: "/developers", title: "Developers", summary: "Connect Redial to other apps with the MCP connector or the REST API.", priority: 0.5, change: "monthly" },
   { path: "/contact", title: "Contact", summary: "Reach the Redial team by phone, email or form.", priority: 0.5, change: "yearly" },
   { path: "/book", title: "Book a demo", summary: "Schedule a call with the Redial team.", priority: 0.5, change: "monthly" },
   { path: "/signup", title: "Create an account", summary: "Start free with Redial.", priority: 0.6, change: "yearly" },
   { path: "/features", title: "Features", summary: "Everything Redial does, by feature and by industry.", priority: 0.8, change: "monthly" },
   ...LANDINGS.map((l): PublicPage => ({ path: landingPath(l), title: l.name, summary: l.metaDescription, priority: l.kind === "compare" ? 0.6 : 0.7, change: "monthly" })),
   { path: "/privacy", title: "Privacy policy", summary: "How Redial handles your data.", priority: 0.3, change: "yearly" },
+  { path: "/delete-account", title: "Delete your account", summary: "How to delete your Redial account and data, and what's kept.", priority: 0.2, change: "yearly" },
   { path: "/terms", title: "Terms of service", summary: "The terms for using Redial.", priority: 0.3, change: "yearly" },
 ];
 

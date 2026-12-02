@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { Linking, View } from "react-native";
+import { Alert, Linking, View } from "react-native";
 import { Body, Button, Card, Choice, ErrorText, Label, Screen, Title } from "@/components/ui";
 import { get, post } from "@/lib/api";
 import { API_URL } from "@/lib/config";
@@ -39,6 +39,22 @@ export default function SettingsTab() {
   };
   const out = async () => { await unregisterPush(); await signOut(); };
 
+  // Account deletion, in the app (Google Play and the App Store require it).
+  // Staff finish it within 30 days; it can be cancelled until then.
+  const deletion = useLoad(() => get<{ request: { requested_at: string; cancelled_at: string | null } | null }>("account.deletion"), "account.deletion");
+  const [notice, setNotice] = useState<string | null>(null);
+  const requested = !!deletion.data?.request && !deletion.data.request.cancelled_at;
+  const act = async (name: string) => {
+    setError(null);
+    try { const r = await post<{ ok?: string; error?: string }>(name, {}); setNotice(r.ok ?? null); deletion.reload(); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const askDelete = () => Alert.alert(
+    "Delete your Redial account?",
+    "Your profile, Personal workspace and recordings, Redial lines, calls and voicemail will be deleted within 30 days. Cancel any paid plan first. You can cancel this request until then.",
+    [{ text: "Keep my account", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => act("account.delete") }],
+  );
+
   return (
     <Screen edges={["top"]}>
       <Title>Settings</Title>
@@ -64,8 +80,18 @@ export default function SettingsTab() {
 
       <View style={{ gap: 8 }}>
         <Button title="Sign out" variant="outline" onPress={out} />
-        <Button title="Delete my account" variant="ghost" onPress={() => Linking.openURL(`mailto:${SUPPORT}?subject=${encodeURIComponent("Delete my account")}&body=${encodeURIComponent(`Please delete my Redial account (${session?.user.email ?? ""}).`)}`)} />
-        <Body muted style={{ fontSize: 13 }}>We delete your account and its content within 30 days.</Body>
+        {requested ? (
+          <>
+            <Body muted style={{ fontSize: 13 }}>You asked to delete your account. We&apos;ll finish within 30 days and email you.</Body>
+            <Button title="Cancel the deletion request" variant="outline" onPress={() => act("account.delete.cancel")} />
+          </>
+        ) : (
+          <>
+            <Button title="Delete my account" variant="ghost" onPress={askDelete} />
+            <Body muted style={{ fontSize: 13 }}>We delete your account and its content within 30 days. Questions: {SUPPORT}</Body>
+          </>
+        )}
+        {notice && <Body muted style={{ fontSize: 13 }}>{notice}</Body>}
       </View>
     </Screen>
   );

@@ -50,7 +50,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("admin_user_detail", { p_user: id });
+  const [{ data, error }, { data: deletion }] = await Promise.all([
+    supabase.rpc("admin_user_detail", { p_user: id }),
+    supabase.from("account_deletion_requests").select("requested_at, cancelled_at, reason, source").eq("user_id", id).maybeSingle(),
+  ]);
   if (error) throw new Error(error.message);
   if (!data) notFound();
   const d = data as Detail;
@@ -76,6 +79,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         </div>
         {can(staff, "users.manage") && <UserActions userId={d.id} email={d.email} suspended={suspended} isStaff={Boolean(d.staff_role)} />}
       </div>
+
+      {deletion && !deletion.cancelled_at && (
+        <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
+          Asked to delete their account <LocalDate iso={deletion.requested_at} /> ({deletion.source === "app" ? "in the app" : "on the web"}){deletion.reason ? `: "${deletion.reason}"` : "."} Finish within 30 days with Delete account above. Cancel any subscription and transfer any shared workspace they own first.
+        </p>
+      )}
 
       {suspended && (
         <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-3 text-sm">
