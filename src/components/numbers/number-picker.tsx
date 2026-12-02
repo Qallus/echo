@@ -136,7 +136,7 @@ export function NumberPicker({ compact = false }: { compact?: boolean }) {
               {REGIONS.find((r) => r.name === region)!.places.map((p) => (
                 <button key={p.label} type="button" onClick={() => { setArea(p.area); setPlace(p); run(p.area, contains, "local", p); }}
                   className={cn("rounded-full border px-3 py-1 text-xs font-medium", place?.label === p.label ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
-                  {p.label} <span className="tabular-nums opacity-70">{p.area}</span>
+                  {p.label} <span className="tabular-nums">{p.area}</span>
                 </button>
               ))}
             </div>

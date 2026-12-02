@@ -1,5 +1,6 @@
 import { AppBadges } from "@/components/marketing/app-badges";
 import { PricingPlans, ProductGrid } from "@/components/store/store";
+import { loadCatalog } from "@/lib/billing/catalog-server";
 import { getBillingSettings } from "@/lib/billing/settings";
 import { ALL_FAQ } from "@/lib/faq";
 import { createClient } from "@/lib/supabase/server";
@@ -20,10 +21,10 @@ const FAQ = ALL_FAQ.filter((f) => f.pricing);
 
 // ?product=echo opens on the Echo plans.
 export default async function PricingPage({ searchParams }: { searchParams: Promise<{ product?: string }> }) {
-  const [{ product }, settings] = await Promise.all([searchParams, createClient().then(getBillingSettings)]);
+  const [{ product }, settings, catalog] = await Promise.all([searchParams, createClient().then(getBillingSettings), loadCatalog()]);
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
-      <JsonLd data={appJsonLd()} />
+      <JsonLd data={appJsonLd(catalog)} />
       <JsonLd data={breadcrumbJsonLd("/pricing", "Pricing")} />
       <header className="text-center">
         <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Let <AgentName /> take the calls. Pay for what you need.</h1>
@@ -33,6 +34,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
       </header>
 
       <section className="mt-12">
+        <h2 className="sr-only">Plans</h2>
         <PricingPlans initial={product === "echo" ? "echo" : "redial"} redialFreeMinutes={settings.redialFreeMinutes} echoFreeMinutes={settings.freeMinutes} />
       </section>
 

@@ -1,3 +1,4 @@
+import { findPlans, type Product } from "@/lib/billing/catalog";
 import { COMPANY, SOCIAL } from "@/lib/company";
 import { LANDINGS, landingPath } from "@/lib/marketing/landing";
 
@@ -46,8 +47,9 @@ export function siteJsonLd() {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Organization",
+        "@type": ["Organization", "LocalBusiness"],
         "@id": ORG_ID,
+        image: `${SITE}/icons/icon-512.png`,
         name: COMPANY.product,
         legalName: COMPANY.name,
         url: SITE,
@@ -64,8 +66,9 @@ export function siteJsonLd() {
   };
 }
 
-// The product itself, on the homepage and pricing.
-export function appJsonLd() {
+// The product itself, on the homepage and pricing, with the monthly plan
+// prices customers see (from the store catalog, so they can't drift).
+export function appJsonLd(catalog: Product[]) {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -76,7 +79,16 @@ export function appJsonLd() {
     url: SITE,
     description: "An AI phone assistant that answers, screens and records your calls. Echo turns every call and meeting into transcripts, summaries and action items.",
     publisher: { "@id": ORG_ID },
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free plan; paid plans add screening minutes, business features and more lines.", url: `${SITE}/pricing` },
+    offers: [
+      { "@type": "Offer", name: "Redial Free", price: "0", priceCurrency: "USD", url: `${SITE}/pricing` },
+      ...findPlans(catalog).map(({ plan, cents }) => ({
+        "@type": "Offer", name: plan.name, description: plan.tagline, price: (cents / 100).toFixed(2), priceCurrency: "USD", url: `${SITE}/pricing`,
+        priceSpecification: {
+          "@type": "UnitPriceSpecification", price: (cents / 100).toFixed(2), priceCurrency: "USD", billingDuration: "P1M",
+          unitText: plan.perSeat ? "line per month" : "month",
+        },
+      })),
+    ],
     featureList: ["AI call screening", "Call recording and transcription", "Call summaries and action items", "Scam and fraud protection", "Call tree (IVR)", "Business texting", "Live call takeover and transfer"],
   };
 }

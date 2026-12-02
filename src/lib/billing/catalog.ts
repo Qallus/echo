@@ -112,6 +112,14 @@ export const KIND_LABEL: Record<Kind, string> = { plan: "Plans", bolt_on: "Bolt-
 
 // The catalog in use: the database copy once loaded, SEED_PRODUCTS until then.
 let current: Product[] = SEED_PRODUCTS;
+// The Redial plans on sale with one flat monthly price.
+export function findPlans(list: Product[]): { plan: Product; cents: number }[] {
+  return list.filter((p) => p.kind === "plan" && lineOf(p) === "redial" && p.active !== false).flatMap((plan) => {
+    const cents = plan.prices.find((x) => x.interval === "month" && x.active !== false)?.unitAmount;
+    return cents ? [{ plan, cents }] : [];
+  });
+}
+
 export const products = () => current;
 export function setCatalog(list: Product[]) {
   if (list.length) current = list;

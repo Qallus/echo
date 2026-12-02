@@ -17,6 +17,7 @@ import { TrustSection } from "@/components/marketing/home/trust";
 import { FAQ_TOPICS } from "@/lib/faq";
 import { AgentName, Named } from "@/components/marketing/agent-name";
 import { JsonLd } from "@/components/marketing/json-ld";
+import { loadCatalog } from "@/lib/billing/catalog-server";
 import { appJsonLd } from "@/lib/seo";
 
 export const metadata = {
@@ -54,10 +55,11 @@ const STEPS = [
 const ORDER = ["redial", "live", "sharing", "billing"];
 const FAQ = [...FAQ_TOPICS].sort((x, y) => (ORDER.indexOf(x.id) + 1 || 99) - (ORDER.indexOf(y.id) + 1 || 99)).flatMap((t) => t.items).filter((f) => f.home);
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const catalog = await loadCatalog();
   return (
     <>
-      <JsonLd data={appJsonLd()} />
+      <JsonLd data={appJsonLd(catalog)} />
       <Hero />
       <ProblemSection />
       <CallFlowSection />

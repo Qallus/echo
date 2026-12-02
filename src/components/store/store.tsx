@@ -27,7 +27,7 @@ function IntervalToggle({ value, onChange }: { value: Interval; onChange: (v: In
       {(["month", "year"] as const).map((v) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
           className={cn("rounded-full px-4 py-1.5 transition-colors", value === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
-          {v === "month" ? "Monthly" : <>Annual <span className={cn("ml-1 text-xs", value === v ? "text-background/70" : "text-emerald-600")}>2 months free</span></>}
+          {v === "month" ? "Monthly" : <>Annual <span className={cn("ml-1 text-xs", value === v ? "text-background/70" : "text-emerald-700 dark:text-emerald-400")}>2 months free</span></>}
         </button>
       ))}
     </div>
