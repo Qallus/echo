@@ -3,6 +3,7 @@ import {
   LayoutTemplate, ListChecks, Mail, MessageSquareText, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { RecordMic } from "@/components/icons/record-mic";
 
 // The user dashboard's navigation, in Jeremy's order. The sidebar and the phone
 // bottom bar both read this, so they can't drift apart. `files` marks where the
@@ -71,7 +72,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "files", label: "File Manager", files: true, items: [
-      { key: "studio", href: "/studio?tab=studio", label: "Recording Studio", icon: AudioWaveform },
+      { key: "studio", href: "/studio?tab=studio", label: "Recording Studio", icon: RecordMic },
       // (one item per workspace goes here)
       { key: "templates", href: "/templates", label: "Templates", icon: LayoutTemplate },
     ],

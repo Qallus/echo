@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { AudioWaveform } from "lucide-react";
 import type { Permission } from "@/lib/admin/permissions";
 import { cn } from "@/lib/utils";
 import { ADMIN_NAV } from "./admin-sidebar";
+import { RecordMic } from "@/components/icons/record-mic";
 
 // The admin dashboard's bottom bar on phones, like the user dashboard's: every
 // admin page the person can open slides sideways (the full sidebar opens from
@@ -16,7 +16,7 @@ export function AdminBottomNav({ permissions }: { permissions: Permission[] }) {
   const pathname = usePathname();
   const scroller = useRef<HTMLDivElement>(null);
   const items = ADMIN_NAV.flatMap((g) => g.items).filter((i) => !i.permission || permissions.includes(i.permission))
-    .flatMap((i) => (i.href === "/admin/communications" ? [i, { href: "/studio", label: "Record", icon: AudioWaveform, exact: false }] : [i]));
+    .flatMap((i) => (i.href === "/admin/communications" ? [i, { href: "/studio", label: "Record", icon: RecordMic, exact: false }] : [i]));
   const isActive = (href: string, exact?: boolean) => (exact || href === "/admin" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
 
   // Keep the current page's button in view after navigating.

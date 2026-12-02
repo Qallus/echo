@@ -4,12 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FeatureMenu } from "@/components/shell/feature-menu";
-import { AudioWaveform, Briefcase, Headset, LayoutGrid, Lock, Mic, Phone, Plus, Upload } from "lucide-react";
+import { Briefcase, Headset, LayoutGrid, Lock, Mic, Phone, Plus, Upload } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useRecorder } from "@/components/recorder/recorder-provider";
 import { navItem } from "@/lib/nav";
 import type { Workspace } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { RecordMic } from "@/components/icons/record-mic";
 
 // Sticky bottom app bar on phones. The destinations slide sideways when they
 // don't all fit; the record button stays pinned on the right.
@@ -27,7 +28,7 @@ export function BottomNav({ workspaces, phone = false, liveAgent = false, crmRea
   const items = [
     pick("home"),
     ...(phone ? [pick("dialpad")] : []),
-    { href: "/studio", label: "Record", icon: AudioWaveform },
+    { href: "/studio", label: "Record", icon: RecordMic },
     pick("ask"),
     pick("sms"),
     pick("contacts"),
