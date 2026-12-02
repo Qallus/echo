@@ -1,6 +1,6 @@
 import { RECORDING_FIELDS, UUID, apiError, apiJson, authenticate, before, nextCursor, pageParams, sinceParam } from "@/lib/api/v1";
 
-const STATUSES = ["uploading", "processing", "transcribed", "generated", "failed"];
+const STATUSES = ["none", "processing", "generated", "failed"];
 
 // GET /api/v1/recordings: newest first. ?limit, ?cursor, ?status, ?updated_since, ?folder_id.
 export async function GET(req: Request) {

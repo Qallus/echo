@@ -49,7 +49,7 @@ export const NAV_PRODUCTS: NavProduct[] = [
       { href: "/#features", title: "What Echo captures", desc: "Recordings, transcripts, summaries", icon: FileAudio },
       { href: "/#how-echo", title: "From meeting to report", desc: "Record, transcribe, share", icon: Waypoints },
       { href: "/pricing?product=echo", title: "Echo plans", desc: "Free to start, monthly or annual", icon: Tag },
-      { href: "/developers", title: "Echo for developers", desc: "MCP connector and REST API", icon: Code },
+      { href: "/developers", title: "Echo for developers", desc: "MCP, REST API and webhooks", icon: Code },
       { href: "/faq#topic-recording", title: "Echo questions", desc: "Recording, AI, workspaces", icon: CircleHelp },
     ],
   },

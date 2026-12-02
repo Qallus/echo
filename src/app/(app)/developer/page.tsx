@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleAlert, CircleCheck, KeyRound, Plug, Smartphone, SquareTerminal } from "lucide-react";
+import { CircleAlert, CircleCheck, KeyRound, Plug, Smartphone, SquareTerminal, Webhook } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Suspense } from "react";
@@ -12,6 +12,7 @@ import { siteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 import { RevokeButton } from "./revoke-button";
 import { ApiKeys, type ApiKeyRow } from "./api-keys";
+import { Webhooks, type DeliveryRow, type WebhookRow } from "./webhooks";
 
 export const metadata = { title: "Developer · Redial" };
 
@@ -24,12 +25,14 @@ export default async function DeveloperPage() {
   const isLocal = /localhost|127\.0\.0\.1/.test(origin);
   const mcpUrl = isLocal ? PRODUCTION_MCP : `${origin}/api/mcp`;
 
-  const [activity, grants, keys, workspaces] = await Promise.all([
+  const [activity, grants, keys, workspaces, hooks, deliveries] = await Promise.all([
     supabase.from("mcp_audit_log").select("id, created_at, client_id, tool, target_id, ok, error")
       .order("created_at", { ascending: false }).limit(50),
     supabase.auth.oauth.listGrants(),
     supabase.from("api_keys").select("id, workspace_id, name, hint, access, include_calls, created_at, last_used_at, revoked_at").order("created_at", { ascending: false }),
     listWorkspaces(),
+    supabase.from("webhook_endpoints").select("id, workspace_id, url, events, active").is("removed_at", null).order("created_at", { ascending: false }),
+    supabase.from("webhook_deliveries").select("id, endpoint_id, event, status, attempts, response_status, error, created_at").order("created_at", { ascending: false }).limit(30),
   ]);
   // Keys: the workspaces this person owns or administers.
   const keyWorkspaces = workspaces.filter((w) => w.role === "owner" || w.role === "admin").map((w) => ({ id: w.id, name: w.isPersonal ? "Personal" : w.name }));
@@ -123,6 +126,17 @@ export default async function DeveloperPage() {
         <CardContent>
           {keys.error ? <p className="text-sm text-muted-foreground">API keys aren&apos;t available yet.</p>
             : <ApiKeys keys={(keys.data ?? []) as ApiKeyRow[]} workspaces={keyWorkspaces} apiBase={`${isLocal ? "https://redial.si" : origin}/api/v1`} />}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Webhook className="size-4" /> Webhooks</CardTitle>
+          <CardDescription>Redial tells your app when a call ends, a recording is ready or a text arrives. Failed sends are tried again for about a day.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {hooks.error ? <p className="text-sm text-muted-foreground">Webhooks aren&apos;t available yet.</p>
+            : <Webhooks hooks={(hooks.data ?? []) as WebhookRow[]} deliveries={(deliveries.data ?? []) as DeliveryRow[]} workspaces={keyWorkspaces} />}
         </CardContent>
       </Card>
 

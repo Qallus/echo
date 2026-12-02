@@ -13,6 +13,7 @@ import { fillCallCosts } from "@/lib/redial/call-log";
 import { fillTextCosts, runLineScheduled } from "@/lib/sms/runner";
 import { publishDuePosts } from "@/lib/social/publish";
 import { sendWeeklySummaries } from "@/lib/redial/alerts";
+import { pruneWebhooks, sendDueWebhooks } from "@/lib/api/webhooks";
 import { secret } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -64,7 +65,10 @@ async function run(req: Request) {
   const digest = await sendAnalyticsDigest(db).catch((e) => { console.error("[analytics digest]", e); return 0; });
   // Social posts whose time has come (no-op before the social posting migration).
   const social = await publishDuePosts(db).catch((e) => { console.error("[social]", e); return 0; });
-  return Response.json({ ok: true, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, aiChecks, digest, social });
+  // Outgoing webhooks that need another try, and the 30-day log limit.
+  const webhooks = await sendDueWebhooks(db, 20_000).catch((e) => { console.error("[webhooks out]", e); return 0; });
+  await pruneWebhooks(db);
+  return Response.json({ ok: true, webhooks, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, aiChecks, digest, social });
 }
 
 export const GET = run;

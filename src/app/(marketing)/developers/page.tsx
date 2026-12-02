@@ -37,13 +37,9 @@ const ENDPOINTS: [string, string, string][] = [
 ];
 
 const EVENTS: [string, string][] = [
-  ["recording.created", "A recording was saved (browser, upload or API)"],
-  ["transcript.ready", "Transcription finished"],
-  ["transcript.failed", "Transcription failed (includes the reason)"],
-  ["summary.ready", "A summary was created or replaced"],
-  ["action_item.created", "A new action item was extracted or added"],
-  ["action_item.completed", "An action item was marked done"],
-  ["share.viewed", "Someone opened a share link"],
+  ["call.completed", "A call ended on a Redial line you own"],
+  ["recording.ready", "A recording in the workspace was transcribed"],
+  ["sms.received", "A text arrived on a Redial line you own"],
 ];
 
 const CURL = `curl ${API_BASE}/recordings?limit=2 \\
@@ -67,7 +63,7 @@ const RESPONSE = `{
 
 const VERIFY = `import crypto from "node:crypto";
 
-// Header: Echo-Signature: t=1793420000,v1=<hex hmac>
+// Header: Redial-Signature: t=1793420000,v1=<hex hmac>
 export function verify(rawBody, header, secret) {
   const { t, v1 } = Object.fromEntries(header.split(",").map((p) => p.split("=")));
   if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false; // 5 min tolerance
@@ -76,11 +72,11 @@ export function verify(rawBody, header, secret) {
 }`;
 
 const EVENT_BODY = `{
-  "id": "evt_01J…",
-  "type": "transcript.ready",
+  "id": "8d2f…",
+  "type": "recording.ready",
   "created_at": "2026-10-31T05:12:53Z",
   "workspace_id": "2b7e…",
-  "data": { "recording_id": "8f1c…", "title": "Launch plan review", "url": "${SITE}/recordings/8f1c…" }
+  "data": { "id": "8f1c…", "title": "Launch plan review", "status": "generated", "duration_sec": 842 }
 }`;
 
 function Code({ code, label }: { code: string; label?: string }) {
@@ -93,16 +89,6 @@ function Code({ code, label }: { code: string; label?: string }) {
       </div>
       <pre className="overflow-x-auto p-4 text-[13px] leading-relaxed"><code>{code}</code></pre>
     </div>
-  );
-}
-
-// Marks the parts of this page that aren't live yet.
-function ComingSoon() {
-  return (
-    <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-      <span className="font-medium">Coming soon.</span> This isn&apos;t available yet. Want early access?{" "}
-      <a href={`mailto:${COMPANY.email}?subject=REST%20API%20early%20access`} className="underline">Email us</a>, or connect today with MCP.
-    </p>
   );
 }
 
@@ -126,7 +112,7 @@ export default function DevelopersPage() {
         <p className="text-sm font-medium text-muted-foreground">Developers</p>
         <h1 className="mt-2 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Pipe every conversation into the tools you already use</h1>
         <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-          Calls, recordings, transcripts, summaries and action items from your Redial account, available today to Claude, ChatGPT, Codex and your AI agents through the MCP connector. Or use the REST API with a workspace key. Real-time webhooks are coming soon.
+          Calls, recordings, transcripts, summaries and action items from your Redial account, available today to Claude, ChatGPT, Codex and your AI agents through the MCP connector. Or use the REST API with a workspace key. Webhooks tell your app when something happens.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button size="lg" nativeButton={false} render={<Link href="#mcp" />}><Plug /> Connect with MCP</Button>
@@ -218,9 +204,8 @@ bearer_token_env_var = "REDIAL_AGENT_KEY"`} />
         </div>
       </Section>
         ) },
-        { id: "webhooks", label: "Webhooks (coming soon)", icon: <Webhook />, content: (
-      <Section id="webhooks" icon={Webhook} title="Webhooks" className="pt-8 pb-14" intro="Coming soon: an HTTPS POST the moment something happens, instead of polling. Deliveries will be signed, retried with backoff for up to 24 hours, and logged so you can replay them.">
-        <ComingSoon />
+        { id: "webhooks", label: "Webhooks", icon: <Webhook />, content: (
+      <Section id="webhooks" icon={Webhook} title="Webhooks" className="pt-8 pb-14" intro="An HTTPS POST the moment something happens, instead of polling. Add one in Redial under Developer → Webhooks. Each is signed, retried for about a day if your app doesn't answer, and logged. The same event can arrive twice, so use its id to skip repeats.">
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="overflow-hidden rounded-xl border">
             <table className="w-full text-sm">
@@ -244,7 +229,7 @@ bearer_token_env_var = "REDIAL_AGENT_KEY"`} />
           {[
             ["MCP (Claude, ChatGPT, Codex, agents)", "120 tool calls per user per minute"],
             ["REST API", "60 requests per key per minute"],
-            ["Webhooks (coming soon)", "Planned: up to 10 endpoints per workspace"],
+            ["Webhooks", "Up to 10 per workspace"],
           ].map(([t, d]) => (
             <div key={t} className="rounded-xl border p-4"><div className="font-medium">{t}</div><div className="text-sm text-muted-foreground">{d}</div></div>
           ))}
