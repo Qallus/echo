@@ -17,6 +17,7 @@ import { isActive, NAV_BOTTOM, NAV_GROUPS, NAV_TOP, showItem, type NavGroup, typ
 import { useRecorder } from "@/components/recorder/recorder-provider";
 import { SidebarAccount, SidebarBrand } from "@/components/shell/shell";
 import { FeatureMenu } from "@/components/shell/feature-menu";
+import { InstallAppButton } from "@/components/shell/install-app";
 import type { Folder as FolderT, Recording, Workspace } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -231,6 +232,7 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
           <div className="mt-1 text-xs text-muted-foreground">See your plan and minutes used</div>
         </Link>
         <Button variant="outline" className="w-full" nativeButton={false} render={<Link href="/team" />}><Users /> Invite teammates</Button>
+        <InstallAppButton hideWhenInstalled size="default" />
       </SidebarFooter>
       <SidebarRail />
       <FeatureMenu open={features} onOpenChange={setFeatures} line={who.line} liveAgent={liveAgent} crmReady={crmReady} />

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AudioLines } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppBadges } from "@/components/marketing/app-badges";
+import { InstallAppButton } from "@/components/shell/install-app";
 import { HelpFab } from "@/components/marketing/help-fab";
 import { SiteAnalytics } from "@/components/analytics/site-analytics";
 import { MarketingMobileMenu } from "@/components/marketing/mobile-menu";
@@ -85,7 +86,10 @@ export default async function MarketingLayout({ children }: { children: React.Re
               <Link href="/terms" className="hover:text-foreground">Terms of Service</Link>
               <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
             </div>
-            <AppBadges source="footer" signedIn={!!user} size="sm" className="md:ml-auto" />
+            <div className="flex flex-wrap items-start gap-2 md:ml-auto">
+              <InstallAppButton hideWhenInstalled label="Install web app" className="[&_button]:h-9" />
+              <AppBadges source="footer" signedIn={!!user} size="sm" />
+            </div>
           </div>
         </div>
       </footer>

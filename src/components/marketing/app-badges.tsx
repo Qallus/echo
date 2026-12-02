@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BellRing, LogIn, UserPlus } from "lucide-react";
+import { BellRing, LogIn, Smartphone, UserPlus } from "lucide-react";
+import { InstallAppButton } from "@/components/shell/install-app";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { Platform } from "@/lib/waitlist-options";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,13 @@ export function AppBadges({ source, signedIn = false, size = "default", classNam
                   <Option href="/signup" icon={<UserPlus />} title="Set up your account" detail="Start on the web now; sign in to the app with the same account later." />
                 )}
                 <Option href={signedIn ? "/home" : "/login"} icon={<LogIn />} title={signedIn ? "Open your dashboard" : "Sign in"} detail={signedIn ? "You're signed in. Use Redial on the web." : "Already have an account? Use Redial on the web."} />
+                <div className="flex items-start gap-3 rounded-xl border p-4 [&>svg]:mt-0.5 [&>svg]:size-5 [&>svg]:shrink-0">
+                  <Smartphone />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <span className="block"><span className="block font-medium">Install the web app now</span><span className="block text-sm text-muted-foreground">Put Redial on your {name === "Android" ? "home screen" : "Home Screen"} today. It opens full screen, like an app.</span></span>
+                    <InstallAppButton className="w-fit" label="Install Redial" />
+                  </div>
+                </div>
                 <button type="button" onClick={() => setView("notify")} className="flex items-start gap-3 rounded-xl border p-4 text-left hover:bg-muted/60 [&_svg]:mt-0.5 [&_svg]:size-5 [&_svg]:shrink-0">
                   <BellRing />
                   <span><span className="block font-medium">Get notified</span><span className="block text-sm text-muted-foreground">Join the list and hear first when the app is ready.</span></span>
