@@ -10,8 +10,8 @@ import { getFees, listSkills } from "@/lib/live-agents/data";
 import { feeSplit, money } from "@/lib/live-agents/types";
 
 export const metadata = {
-  title: "How Redial Live Agents work · Answer, transfer, schedule and more, on demand",
-  description: "Your Redial AI answers every call. When a caller needs a person, it hands them to a Live Agent you picked, with the details already captured. Book on demand, by the shift or monthly.",
+  title: "How Redial Live Agents work · On-demand phone coverage",
+  description: "Your Redial AI answers every call and hands callers who need a person to a Live Agent you picked, details captured. Book on demand or by the shift.",
   alternates: { canonical: "/live-agents/how-it-works" },
 };
 

@@ -10,7 +10,7 @@ import { getFees, listSkills } from "@/lib/live-agents/data";
 import { feeSplit, money } from "@/lib/live-agents/types";
 
 export const metadata = {
-  title: "Become a Redial Live Agent · Get paid to answer business calls from home",
+  title: "Become a Redial Live Agent · Answer calls from home",
   description: "Set your own rates and hours, answer calls for businesses from your browser or phone, and let Redial's AI handle the busywork. Weekly payouts.",
   alternates: { canonical: "/become-a-live-agent" },
 };

@@ -13,8 +13,8 @@ import { AgentName, Named } from "@/components/marketing/agent-name";
 import { BusinessHeroPhone } from "@/components/marketing/business-hero-phone";
 
 export const metadata = {
-  title: "Redial for business · An assistant on the line for every customer",
-  description: "Redial's AI assistant answers your business calls, knows your services and hours, catches every lead after hours, transfers to the right teammate and summarizes every call for your team.",
+  title: "Redial for business · An AI receptionist for every call",
+  description: "Redial's AI assistant answers your business calls, knows your services and hours, catches leads after hours, transfers calls and summarizes each one.",
   alternates: { canonical: "/redial/business" },
 };
 

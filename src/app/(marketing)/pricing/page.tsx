@@ -7,10 +7,12 @@ import Link from "next/link";
 import { ArrowRight, Check, ShieldCheck } from "lucide-react";
 import { NumberPicker } from "@/components/numbers/number-picker";
 import { AgentName } from "@/components/marketing/agent-name";
+import { JsonLd } from "@/components/marketing/json-ld";
+import { appJsonLd, breadcrumbJsonLd } from "@/lib/seo";
 
 export const metadata = {
   title: "Pricing · Redial and Echo",
-  description: "Redial call screening plans for you and your business, from free, plus Echo plans for recordings and transcripts. Monthly or annual, with minute packs and setup services.",
+  description: "Redial call screening plans from free, plus Echo plans for recordings and transcripts. Monthly or annual, with minute packs and setup services.",
   alternates: { canonical: "/pricing" },
 };
 
@@ -21,6 +23,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const [{ product }, settings] = await Promise.all([searchParams, createClient().then(getBillingSettings)]);
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+      <JsonLd data={appJsonLd()} />
+      <JsonLd data={breadcrumbJsonLd("/pricing", "Pricing")} />
       <header className="text-center">
         <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Let <AgentName /> take the calls. Pay for what you need.</h1>
         <p className="mx-auto mt-4 max-w-xl text-muted-foreground">Start free with Redial. Upgrade for more screening minutes, business features and more lines. Echo plans cover recordings and transcripts.</p>

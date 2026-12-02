@@ -12,8 +12,8 @@ import { Button } from "@/components/ui/button";
 import { FAQ_TOPICS } from "@/lib/faq";
 
 export const metadata = {
-  title: "Redial Recording Studio · Greetings, phone menus and hold messages",
-  description: "Make professional greetings, extension prompts, phone menus and hold messages in minutes. Record your voice, upload a file, or choose from dozens of AI voices from OpenAI, xAI and Gemini, then add music from the drum machine or AI Beats.",
+  title: "Redial Recording Studio · Greetings and hold messages",
+  description: "Make professional greetings, phone menus and hold messages in minutes. Record your voice, upload a file or pick an AI voice, then add music.",
   alternates: { canonical: "/recording-studio" },
 };
 

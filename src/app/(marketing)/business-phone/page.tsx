@@ -15,8 +15,8 @@ import { ALL_FAQ, FAQ_TOPICS } from "@/lib/faq";
 import { AgentName } from "@/components/marketing/agent-name";
 
 export const metadata = {
-  title: "Redial Business Phone · A phone system with an AI receptionist",
-  description: "A business phone system on desk and Wi-Fi phones from Grandstream, Yealink and Poly that set themselves up. An AI assistant you name answers as your receptionist, transfers to the right extension, catches leads after hours and summarizes every call.",
+  title: "Redial Business Phone · Phone system with AI receptionist",
+  description: "A business phone system with an AI receptionist you name. Desk and Wi-Fi phones set themselves up, and every call is answered, routed and summarized.",
   alternates: { canonical: "/business-phone" },
 };
 

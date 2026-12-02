@@ -9,3 +9,16 @@ export const COMPANY = {
   address: "19033 S Arizona Ave #1, Chandler, AZ 85286",
   site: "https://redial.si",
 };
+
+// Redial's social pages. Set each URL once the page exists: it then shows in
+// the website footer and in the Organization data search engines read
+// (lib/seo.ts). Leave null to hide it.
+export const SOCIAL: Record<"facebook" | "linkedin" | "instagram" | "x" | "youtube" | "tiktok" | "pinterest", string | null> = {
+  facebook: null,
+  linkedin: null,
+  instagram: null,
+  x: null,
+  youtube: null,
+  tiktok: null,
+  pinterest: null,
+};

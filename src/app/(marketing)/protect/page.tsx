@@ -14,8 +14,8 @@ import { FAQ_TOPICS } from "@/lib/faq";
 import { cn } from "@/lib/utils";
 
 export const metadata = {
-  title: "Fraud protection · Redial answers first, so scammers never reach your parents",
-  description: "Redial screens unknown calls, asks for your family code word, calls the real grandchild to check they're safe, flags scam stories like bail, gift cards and couriers, and texts family when it stops a likely scam. Included in every Redial plan.",
+  title: "Fraud protection · Stop scam calls before they reach family",
+  description: "Redial screens unknown calls, asks for your family code word, checks with the real grandchild and texts family when it stops a likely scam. In every plan.",
   alternates: { canonical: "/protect" },
 };
 

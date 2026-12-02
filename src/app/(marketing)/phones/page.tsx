@@ -8,7 +8,7 @@ import { SEGMENTS, priceLabel, publicHardware, type HardwareItem, type HardwareS
 
 export const metadata = {
   title: "Shop phones · Redial",
-  description: "Phone adapters, cordless and desk phones that set themselves up on Redial: Grandstream and Yealink for home and business, and a Redial-first smartphone coming later.",
+  description: "Phone adapters, cordless and desk phones from Grandstream and Yealink that set themselves up on Redial, for home and for business.",
   alternates: { canonical: "/phones" },
 };
 

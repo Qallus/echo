@@ -6,8 +6,8 @@ import { DevTabs } from "@/components/marketing/dev-tabs";
 import { COMPANY } from "@/lib/company";
 
 export const metadata = {
-  title: "Developers · Redial API, webhooks and MCP for Claude, ChatGPT and Codex",
-  description: "Pipe Echo recordings, transcripts, summaries and action items into your own platform with the Echo REST API, webhooks and the MCP connector for Claude, ChatGPT, Codex and AI agents.",
+  title: "Developers · Connect Redial to Claude, ChatGPT and your apps",
+  description: "Connect Redial to Claude, ChatGPT and your own apps with the MCP connector: calls, recordings, transcripts and summaries. REST API coming soon.",
   alternates: { canonical: "/developers" },
 };
 
@@ -99,6 +99,16 @@ function Code({ code, label }: { code: string; label?: string }) {
   );
 }
 
+// Marks the parts of this page that aren't live yet.
+function ComingSoon() {
+  return (
+    <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+      <span className="font-medium">Coming soon.</span> This isn&apos;t available yet. Want early access?{" "}
+      <a href={`mailto:${COMPANY.email}?subject=REST%20API%20early%20access`} className="underline">Email us</a>, or connect today with MCP.
+    </p>
+  );
+}
+
 function Section({ id, icon: Icon, title, intro, children, className = "border-t py-14" }: { id: string; icon: typeof Plug; title: string; intro: string; children: React.ReactNode; className?: string }) {
   return (
     <section id={id} className={`scroll-mt-24 space-y-5 ${className}`}>
@@ -119,11 +129,11 @@ export default function DevelopersPage() {
         <p className="text-sm font-medium text-muted-foreground">Developers</p>
         <h1 className="mt-2 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Pipe every conversation into the tools you already use</h1>
         <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-          Recordings, transcripts, summaries and action items from your Echo subscription, available to your platform through a REST API, real-time webhooks and an MCP connector for Claude, ChatGPT, Codex and your AI agents.
+          Calls, recordings, transcripts, summaries and action items from your Redial account, available today to Claude, ChatGPT, Codex and your AI agents through the MCP connector. A REST API and real-time webhooks are coming soon.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <Button size="lg" nativeButton={false} render={<Link href="/developer" />}><KeyRound /> Get an API key</Button>
-          <Button size="lg" variant="outline" nativeButton={false} render={<Link href="#api" />}>Read the API reference</Button>
+          <Button size="lg" nativeButton={false} render={<Link href="#mcp" />}><Plug /> Connect with MCP</Button>
+          <Button size="lg" variant="outline" nativeButton={false} render={<Link href="/developer" />}><KeyRound /> Your connected apps</Button>
         </div>
       </header>
 
@@ -185,8 +195,9 @@ bearer_token_env_var = "REDIAL_AGENT_KEY"`} />
         </div>
       </Section>
         ) },
-        { id: "api", label: "REST API", icon: <Braces />, content: (
-      <Section id="api" icon={Braces} title="REST API" className="pt-8 pb-14" intro="A JSON API for syncing Echo data into CRMs, data warehouses, help desks and internal tools. Keys are created per workspace and can be limited to read-only.">
+        { id: "api", label: "REST API (coming soon)", icon: <Braces />, content: (
+      <Section id="api" icon={Braces} title="REST API" className="pt-8 pb-14" intro="Coming soon: a JSON API for syncing Redial and Echo data into CRMs, data warehouses, help desks and internal tools, with keys per workspace that can be limited to read-only. Here's the planned design; until it launches, use the MCP connector.">
+        <ComingSoon />
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3 text-sm">
             <p><span className="font-medium">Base URL</span> <code>{API_BASE}</code></p>
@@ -211,8 +222,9 @@ bearer_token_env_var = "REDIAL_AGENT_KEY"`} />
         </div>
       </Section>
         ) },
-        { id: "webhooks", label: "Webhooks", icon: <Webhook />, content: (
-      <Section id="webhooks" icon={Webhook} title="Webhooks" className="pt-8 pb-14" intro="Get an HTTPS POST the moment something happens, instead of polling. Deliveries are signed, retried with backoff for up to 24 hours, and logged so you can replay them.">
+        { id: "webhooks", label: "Webhooks (coming soon)", icon: <Webhook />, content: (
+      <Section id="webhooks" icon={Webhook} title="Webhooks" className="pt-8 pb-14" intro="Coming soon: an HTTPS POST the moment something happens, instead of polling. Deliveries will be signed, retried with backoff for up to 24 hours, and logged so you can replay them.">
+        <ComingSoon />
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="overflow-hidden rounded-xl border">
             <table className="w-full text-sm">
@@ -235,8 +247,8 @@ bearer_token_env_var = "REDIAL_AGENT_KEY"`} />
         <div className="grid gap-4 sm:grid-cols-3">
           {[
             ["MCP (Claude, ChatGPT, Codex, agents)", "120 tool calls per user per minute"],
-            ["REST API", "Per key: 60 requests/min (Pro), 600/min (Business)"],
-            ["Webhooks", "Up to 10 endpoints per workspace"],
+            ["REST API (coming soon)", "Planned per key: 60 requests/min (Pro), 600/min (Business)"],
+            ["Webhooks (coming soon)", "Planned: up to 10 endpoints per workspace"],
           ].map(([t, d]) => (
             <div key={t} className="rounded-xl border p-4"><div className="font-medium">{t}</div><div className="text-sm text-muted-foreground">{d}</div></div>
           ))}

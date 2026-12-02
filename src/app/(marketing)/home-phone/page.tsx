@@ -15,7 +15,7 @@ import { AgentName } from "@/components/marketing/agent-name";
 
 export const metadata = {
   title: "Redial Home Phone · A home phone that screens its own calls",
-  description: "Replace your landline with Redial Home Phone: keep your number or get a new one, use cordless and Wi-Fi phones like the Grandstream WP826, and let your AI assistant answer spam and unknown callers. Unlimited US and Canada calling, 911 with your address.",
+  description: "Replace your landline and keep your number. Your AI assistant answers spam and unknown callers. Unlimited US and Canada calling, 911 with your address.",
   alternates: { canonical: "/home-phone" },
 };
 

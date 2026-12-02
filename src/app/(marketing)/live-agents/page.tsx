@@ -11,8 +11,8 @@ import { hiringWorkspaces } from "@/lib/live-agents/messages";
 import { parseFilters } from "@/lib/live-agents/types";
 
 export const metadata = {
-  title: "Redial Live Agents · Real people on your phones, when you need them",
-  description: "Browse vetted, on-demand phone agents. Hear their voices, compare skills, languages and rates, and book coverage. Your Redial AI answers first and hands callers to a person when they need one.",
+  title: "Redial Live Agents · Real people on your phones, on demand",
+  description: "Browse vetted, on-demand phone agents. Hear their voices, compare skills, languages and rates, and book coverage for when callers need a person.",
   alternates: { canonical: "/live-agents" },
 };
 

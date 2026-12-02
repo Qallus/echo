@@ -16,11 +16,14 @@ import { PricingPreviewSection } from "@/components/marketing/home/pricing-previ
 import { TrustSection } from "@/components/marketing/home/trust";
 import { FAQ_TOPICS } from "@/lib/faq";
 import { AgentName, Named } from "@/components/marketing/agent-name";
+import { JsonLd } from "@/components/marketing/json-ld";
+import { appJsonLd } from "@/lib/seo";
 
 export const metadata = {
-  title: "Redial · Your AI assistant answers. You take the calls that matter.",
+  title: "Redial · Your AI phone assistant answers and screens calls",
   description:
-    "Redial's AI assistant answers your calls, finds out who's calling and why, and only interrupts you when it matters. Listen in, guide it, take over or transfer, all on the same call. Every call is recorded, transcribed and summarized with Echo.",
+    "Redial's AI assistant answers your calls, finds out who's calling and why, and puts through only what matters. Every call is recorded and summarized.",
+  alternates: { canonical: "/" },
 };
 
 const FEATURES = [
@@ -54,6 +57,7 @@ const FAQ = [...FAQ_TOPICS].sort((x, y) => (ORDER.indexOf(x.id) + 1 || 99) - (OR
 export default function LandingPage() {
   return (
     <>
+      <JsonLd data={appJsonLd()} />
       <Hero />
       <ProblemSection />
       <CallFlowSection />

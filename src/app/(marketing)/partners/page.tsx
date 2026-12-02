@@ -7,7 +7,7 @@ import { GROUPS, GROUP_IDS, type Group } from "./programs";
 
 export const metadata = {
   title: "Partners and careers · Redial",
-  description: "Resell Redial, share it as an affiliate or influencer, answer calls as a Live Agent, join the team in support or sales, or put your sales organization on the Redial reseller program.",
+  description: "Resell Redial, share it as an affiliate or influencer, answer calls as a Live Agent, or join the Redial team in support or sales.",
   alternates: { canonical: "/partners" },
 };
 

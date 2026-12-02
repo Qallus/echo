@@ -5,6 +5,10 @@ import { AppBadges } from "@/components/marketing/app-badges";
 import { InstallAppButton } from "@/components/shell/install-app";
 import { HelpFab } from "@/components/marketing/help-fab";
 import { SiteAnalytics } from "@/components/analytics/site-analytics";
+import { CookieSettings, MarketingTags } from "@/components/analytics/marketing-tags";
+import { JsonLd } from "@/components/marketing/json-ld";
+import { SocialLinks } from "@/components/marketing/social-links";
+import { siteJsonLd } from "@/lib/seo";
 import { MarketingMobileMenu } from "@/components/marketing/mobile-menu";
 import { SiteNav } from "@/components/marketing/site-nav";
 import { SiteSearch } from "@/components/marketing/site-search";
@@ -16,7 +20,7 @@ import { getUser } from "@/lib/data";
 
 // Footer columns: four of five links each, so the rows line up.
 const FOOTER: { title: string; links: [string, string][] }[] = [
-  { title: "Redial", links: [["Features", "/#redial"], ["For business", "/redial/business"], ["Live call controls", "/#controls"], ["Pricing", "/pricing"], ["FAQ", "/faq"]] },
+  { title: "Redial", links: [["Features", "/features"], ["For business", "/redial/business"], ["Live call controls", "/#controls"], ["Pricing", "/pricing"], ["FAQ", "/faq"]] },
   { title: "Phone service", links: [["Home phone", "/home-phone"], ["Business phone", "/business-phone"], ["Shop phones", "/phones"], ["Phones that work", "/compatibility"], ["Phone plans", "/pricing#phone-service"], ["Recording Studio", "/recording-studio"]] },
   { title: "Live Agents", links: [["Search Live Agents", "/live-agents"], ["How it works", "/live-agents/how-it-works"], ["Live Agent rates", "/live-agents/how-it-works#pricing"], ["Become an agent", "/become-a-live-agent"], ["Questions & answers", "/faq#topic-live-agents"]] },
   { title: "Company", links: [["Contact", "/contact"], ["Partners and careers", "/partners"], ["Book a demo", "/book"], ["Developers", "/developers"], ["Create account", "/signup"]] },
@@ -58,6 +62,8 @@ export default async function MarketingLayout({ children }: { children: React.Re
       <main className="flex-1">{children}</main>
       <HelpFab />
       <SiteAnalytics />
+      <MarketingTags />
+      <JsonLd data={siteJsonLd()} />
 
       <footer className="border-t">
         <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 text-sm sm:px-6 lg:grid-cols-[minmax(0,17rem)_1fr] lg:gap-16">
@@ -67,6 +73,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
               <span className="font-semibold tracking-[0.2em]">REDIAL</span>
             </div>
             <p className="text-muted-foreground">Your AI assistant answers. You take the calls that matter. With Echo recordings and transcripts built in.</p>
+            <SocialLinks />
           </div>
           <nav aria-label="Footer" className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
             {FOOTER.map((col) => (
@@ -85,6 +92,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
             <div className="flex gap-4">
               <Link href="/terms" className="hover:text-foreground">Terms of Service</Link>
               <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
+              <CookieSettings className="hover:text-foreground" />
             </div>
             <div className="flex flex-wrap items-start gap-2 md:ml-auto">
               <InstallAppButton hideWhenInstalled label="Install web app" className="[&_button]:h-9" />

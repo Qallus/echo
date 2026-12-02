@@ -6,7 +6,7 @@ import { AgentName, Named } from "@/components/marketing/agent-name";
 
 export const metadata = {
   title: "Works with your carrier · Redial",
-  description: "Keep your number: forward the calls you miss, or every call, to Redial. Forwarding codes for T-Mobile, AT&T, Verizon and more, plus landlines and business phone services.",
+  description: "Keep your number and forward calls to Redial. Forwarding codes for T-Mobile, AT&T, Verizon and more, plus landlines and business phone services.",
   alternates: { canonical: "/compatibility" },
 };
 
