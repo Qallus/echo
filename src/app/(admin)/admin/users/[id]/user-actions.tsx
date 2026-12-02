@@ -22,7 +22,7 @@ Type their email to confirm:`);
     start(async () => {
       const r = await deleteAccount(userId, typed);
       setMsg(r);
-      if (r.ok) setTimeout(() => router.push("/admin/users"), 1500);
+      if (r.ok) { alert(r.ok); router.push("/admin/users"); }
     });
   };
 

@@ -22,9 +22,11 @@ export async function getDeletionRequest(): Promise<DeletionRequest> {
 export async function requestAccountDeletion(reason: string, source: "web" | "app" = "web"): Promise<Result> {
   const user = await requireUser();
   const supabase = await createClient();
-  const { error } = await supabase.from("account_deletion_requests").upsert({
-    user_id: user.id, reason: reason.trim().slice(0, 1000) || null, source, requested_at: new Date().toISOString(), cancelled_at: null,
-  }, { onConflict: "user_id" });
+  const row = { reason: reason.trim().slice(0, 1000) || null, source, requested_at: new Date().toISOString(), cancelled_at: null };
+  // Update a cancelled request, or add the first one. Not an upsert: that
+  // would also rewrite user_id, which people aren't allowed to change.
+  const again = await supabase.from("account_deletion_requests").update(row).eq("user_id", user.id).select("user_id");
+  const { error } = again.error || again.data.length ? again : await supabase.from("account_deletion_requests").insert({ user_id: user.id, ...row });
   if (error) return { error: (error.code === "PGRST205" || error.code === "42P01") ? "Account deletion isn't available yet. Email support@redial.si and we'll do it for you." : error.message };
   revalidatePath("/settings/account");
   return { ok: "Request received. We'll delete your account and data within 30 days and email you when it's done. You can cancel until then." };

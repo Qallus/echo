@@ -5,6 +5,7 @@ import { adminAudit } from "@/lib/admin/audit";
 import { requireStaff } from "@/lib/admin/guard";
 import { isUuid } from "@/lib/data";
 import { siteOrigin } from "@/lib/site";
+import { emailHtml, sendEmail } from "@/lib/notify/senders";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -73,14 +74,21 @@ export async function deleteAccount(userId: string, confirmEmail: string): Promi
       if (error) return { error: `Couldn't delete their files in ${bucket}: ${error.message}. Nothing else was deleted; try again.` };
     }
   }
+  // Their phone numbers: deleting the line doesn't release the number in Twilio.
+  const { data: lines } = await admin.from("redial_lines").select("number").eq("owner_id", userId);
   // 2. Workspaces only they used, with their recordings; writes the audit log.
   const { error: dataError } = await supabase.rpc("admin_delete_account", { p_user: userId });
   if (dataError) return { error: dataError.message };
   // 3. The login and everything tied to it.
   const { error: authError } = await admin.auth.admin.deleteUser(userId);
   if (authError) return { error: `Their data is deleted, but the login couldn't be: ${authError.message}. Try again.` };
+  const done = "Your Redial account and data have been deleted, as you asked. Billing records are kept as tax law requires.";
+  const mail = target.user.email
+    ? await sendEmail(target.user.email, "Your Redial account was deleted", emailHtml({ title: "Your account was deleted", body: done, footer: "This is the last email about this account." }), done)
+    : { ok: false };
   revalidatePath("/admin/users");
-  return { ok: `Deleted ${target.user.email}: ${files?.length ?? 0} files, their workspaces and their login.` };
+  const numbers = (lines ?? []).map((l) => l.number).join(", ");
+  return { ok: `Deleted ${target.user.email}: ${files?.length ?? 0} files, their workspaces and their login.${mail.ok ? " They were emailed." : " The confirmation email couldn't be sent."}${numbers ? ` Release in Twilio to stop paying for: ${numbers}.` : ""}` };
 }
 
 // Emails an invitation to create an Echo account.
