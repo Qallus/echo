@@ -2,8 +2,8 @@ import { AudioLines } from "lucide-react";
 import { SiteAnalytics } from "@/components/analytics/site-analytics";
 
 // The centered card used by sign in, sign up and password pages.
-export function AuthShell({ title, subtitle, children, footer }: {
-  title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode;
+export function AuthShell({ title, subtitle, children, footer, tags }: {
+  title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode; tags?: React.ReactNode;
 }) {
   return (
     <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-muted/40 px-4 py-10">
@@ -20,6 +20,8 @@ export function AuthShell({ title, subtitle, children, footer }: {
       </div>
       {footer && <div className="text-sm text-muted-foreground">{footer}</div>}
       <SiteAnalytics />
+      {/* Tracking tags: passed in by the server pages (signup, login); this shell is also used by client pages. */}
+      {tags}
     </div>
   );
 }

@@ -3,11 +3,11 @@ import { COMPANY, LegalDoc, type LegalSection } from "@/components/marketing/leg
 
 export const metadata = {
   title: "Privacy Policy · Redial",
-  description: "What Echo collects, why, who processes it, and the choices you have.",
+  description: "What Redial collects, why, who processes it, how long we keep it, and the choices you have about your data.",
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "November 21, 2026";
+const UPDATED = "December 2, 2026";
 
 const PROVIDERS = [
   { name: "Supabase", purpose: "Database, sign-in and file storage (your audio, transcripts and account data)" },
@@ -109,7 +109,15 @@ const sections: LegalSection[] = [
     id: "cookies",
     title: "Cookies",
     body: (
-      <p>We use only the cookies needed to keep you signed in and secure. We don&apos;t use advertising or cross-site tracking cookies. Your browser may store small preferences locally (for example, a collapsed sidebar).</p>
+      <>
+        <p>Some cookies are necessary: they keep you signed in and secure, and they&apos;re always on. Your browser may also store small preferences locally (for example, a collapsed sidebar or your cookie choice).</p>
+        <p>On our public website and sign-up pages, and only if you allow them in the cookie banner, we may also use:</p>
+        <ul>
+          <li><strong>Analytics cookies</strong> (Google Analytics, Google Tag Manager), to see which pages people read and how they move through the site;</li>
+          <li><strong>Advertising cookies</strong> (such as Google Ads, Meta, LinkedIn, TikTok, X, Pinterest and Microsoft Advertising), to measure which ads bring visitors and signups. These networks may use the data under their own privacy policies.</li>
+        </ul>
+        <p>Nothing in these two groups loads until you choose, and you can change your choice at any time with <strong>Cookie settings</strong> at the bottom of every page. If your browser sends a Global Privacy Control signal, we treat it as a no to advertising cookies. These cookies never run inside your Redial dashboard, and we never share your calls, recordings, messages or contacts with ad networks.</p>
+      </>
     ),
   },
   {

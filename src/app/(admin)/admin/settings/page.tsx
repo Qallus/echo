@@ -10,6 +10,8 @@ import { Integrations, type KeyState } from "./integrations";
 import { MfaSwitch } from "./mfa-switch";
 import { OrganizationForm } from "./organization-form";
 import { readOrg } from "@/lib/settings/organization";
+import { readTags } from "@/lib/settings/tracking";
+import { TrackingTagsForm } from "./tracking-tags-form";
 
 export const metadata = { title: "Settings · Admin · Redial" };
 
@@ -20,10 +22,11 @@ type AuditRow = { id: number; actor_email: string | null; action: string; target
 export default async function AdminSettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; group?: string }> }) {
   const staff = await requireStaff("audit.view");
   const supabase = await createClient();
-  const [{ data, error }, { data: security }, { data: org }] = await Promise.all([
+  const [{ data, error }, { data: security }, { data: org }, { data: tags }] = await Promise.all([
     supabase.rpc("admin_audit_feed", { max_rows: 200 }),
     supabase.from("platform_settings").select("value").eq("key", "admin_security").maybeSingle(),
     supabase.from("platform_settings").select("value").eq("key", "organization").maybeSingle(),
+    supabase.from("platform_settings").select("value").eq("key", "tracking_tags").maybeSingle(),
   ]);
   if (error) throw new Error(error.message);
   const rows = data as AuditRow[];
@@ -40,16 +43,18 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
   }
 
   return (
-    <AdminPage title="Settings" description="Your organization, service integrations and keys, staff security, and the record of every admin action.">
-      <Tabs defaultValue={tab && ["organization", "integrations", "security", "audit"].includes(tab) && (manage || tab !== "integrations") ? tab : "organization"}>
+    <AdminPage title="Settings" description="Your organization, service integrations and keys, website tracking tags, staff security, and the record of every admin action.">
+      <Tabs defaultValue={tab && ["organization", "integrations", "tracking", "security", "audit"].includes(tab) && (manage || tab !== "integrations") ? tab : "organization"}>
         <TabsList variant="line">
           <TabsTrigger value="organization">Organization</TabsTrigger>
           {manage && <TabsTrigger value="integrations">Integrations</TabsTrigger>}
+          <TabsTrigger value="tracking">Tracking tags</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
           <TabsTrigger value="audit">Audit log</TabsTrigger>
         </TabsList>
         <TabsContent value="organization" className="pt-6"><OrganizationForm initial={readOrg(org?.value)} readOnly={!manage} /></TabsContent>
         {manage && <TabsContent value="integrations" className="pt-6"><Integrations state={keyState} readOnly={!manage} initialGroup={group} /></TabsContent>}
+        <TabsContent value="tracking" className="pt-6"><TrackingTagsForm initial={readTags(tags?.value)} readOnly={!manage} /></TabsContent>
         <TabsContent value="security" className="pt-6">
           <MfaSwitch initial={(security?.value as { requireMfa?: boolean } | null)?.requireMfa !== false} readOnly={!can(staff, "staff.manage")} />
         </TabsContent>

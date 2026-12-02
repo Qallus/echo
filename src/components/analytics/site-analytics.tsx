@@ -48,9 +48,12 @@ function send(body: Record<string, unknown>) {
 }
 
 // Record a conversion: signup, checkout, contact, partners, waitlist, booking…
+// Also tells the tracking tags (components/analytics/consent-tags.tsx), which
+// send it on only if the visitor accepted cookies.
 export function track(name: string) {
   if (typeof window === "undefined") return;
   send({ kind: "conversion", name, path: window.location.pathname });
+  try { window.dispatchEvent(new CustomEvent("redial:conversion", { detail: name })); } catch { /* never break the page */ }
 }
 
 export function SiteAnalytics() {

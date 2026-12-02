@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { MarketingTags } from "@/components/analytics/marketing-tags";
 import { googleAuthEnabled } from "@/lib/auth-providers";
 import { safeNext } from "@/lib/safe-next";
 import { SignupForm } from "./signup-form";
@@ -14,6 +15,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const next = sp.next ? safeNext(sp.next) : type === "live_agent" ? "/agent-desk/setup" : "/setup";
   return (
     <AuthShell
+      tags={<MarketingTags />}
       title={type === "live_agent" ? "Join Redial as a Live Agent" : "Create your Redial account"}
       footer={<>Already have an account? <Link href={`/login${sp.next && next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`} className="font-medium text-foreground hover:underline">Sign in</Link></>}
     >
