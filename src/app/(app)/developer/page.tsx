@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleAlert, CircleCheck, Plug, Smartphone, SquareTerminal } from "lucide-react";
+import { CircleAlert, CircleCheck, KeyRound, Plug, Smartphone, SquareTerminal } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Suspense } from "react";
@@ -7,10 +7,11 @@ import { LinkTabs } from "@/components/shell/link-tabs";
 import { DEVELOPER_TABS } from "@/lib/nav";
 import { CopyButton } from "@/components/copy-button";
 import { LocalDate } from "@/components/local-date";
-import { requireUser } from "@/lib/data";
+import { listWorkspaces, requireUser } from "@/lib/data";
 import { siteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 import { RevokeButton } from "./revoke-button";
+import { ApiKeys, type ApiKeyRow } from "./api-keys";
 
 export const metadata = { title: "Developer · Redial" };
 
@@ -23,11 +24,15 @@ export default async function DeveloperPage() {
   const isLocal = /localhost|127\.0\.0\.1/.test(origin);
   const mcpUrl = isLocal ? PRODUCTION_MCP : `${origin}/api/mcp`;
 
-  const [activity, grants] = await Promise.all([
+  const [activity, grants, keys, workspaces] = await Promise.all([
     supabase.from("mcp_audit_log").select("id, created_at, client_id, tool, target_id, ok, error")
       .order("created_at", { ascending: false }).limit(50),
     supabase.auth.oauth.listGrants(),
+    supabase.from("api_keys").select("id, workspace_id, name, hint, access, include_calls, created_at, last_used_at, revoked_at").order("created_at", { ascending: false }),
+    listWorkspaces(),
   ]);
+  // Keys: the workspaces this person owns or administers.
+  const keyWorkspaces = workspaces.filter((w) => w.role === "owner" || w.role === "admin").map((w) => ({ id: w.id, name: w.isPersonal ? "Personal" : w.name }));
   const apps = grants.data ?? [];
   const appName = (clientId: string | null) =>
     (clientId && apps.find((g) => g.client.id === clientId)?.client.name) || (clientId ? "Connected app" : "Direct");
@@ -107,6 +112,17 @@ export default async function DeveloperPage() {
           ) : (
             <p className="text-sm text-muted-foreground">No apps connected yet.</p>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><KeyRound className="size-4" /> API keys</CardTitle>
+          <CardDescription>For your own apps and dashboards: read a workspace&apos;s recordings, transcripts, summaries, action items and, if you choose, your calls, over the REST API.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {keys.error ? <p className="text-sm text-muted-foreground">API keys aren&apos;t available yet.</p>
+            : <ApiKeys keys={(keys.data ?? []) as ApiKeyRow[]} workspaces={keyWorkspaces} apiBase={`${isLocal ? "https://redial.si" : origin}/api/v1`} />}
         </CardContent>
       </Card>
 

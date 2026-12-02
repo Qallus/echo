@@ -7,7 +7,7 @@ import { COMPANY } from "@/lib/company";
 
 export const metadata = {
   title: "Developers · Connect Redial to Claude, ChatGPT and your apps",
-  description: "Connect Redial to Claude, ChatGPT and your own apps with the MCP connector: calls, recordings, transcripts and summaries. REST API coming soon.",
+  description: "Connect Redial to Claude, ChatGPT and your own apps with the MCP connector or the REST API: calls, recordings, transcripts and summaries.",
   alternates: { canonical: "/developers" },
 };
 
@@ -25,18 +25,15 @@ const TOOLS: { group: string; tools: [string, string][] }[] = [
 ];
 
 const ENDPOINTS: [string, string, string][] = [
-  ["GET", "/recordings", "List recordings (filters: workspace_id, folder_id, status, source, updated_since; cursor paging)"],
-  ["POST", "/recordings", "Create a recording from an audio URL or a transcript"],
+  ["GET", "/workspace", "The workspace the key reads, its access and whether it includes calls"],
+  ["GET", "/recordings", "List recordings, newest first (filters: status, folder_id, updated_since; limit, cursor)"],
   ["GET", "/recordings/{id}", "Recording with summary, action items and highlights"],
-  ["GET", "/recordings/{id}/transcript", "Speaker-labelled segments (JSON, TXT, SRT or VTT)"],
-  ["PATCH", "/recordings/{id}", "Update title, folder or workspace"],
-  ["DELETE", "/recordings/{id}", "Move to Trash"],
-  ["GET", "/recordings/{id}/summary", "Summary: overview, key points, mind map"],
-  ["GET", "/action-items", "Action items across recordings (filter: done, owner)"],
-  ["PATCH", "/action-items/{id}", "Mark done or edit"],
-  ["GET", "/search?q=", "Full-text search"],
-  ["GET", "/workspaces", "Workspaces the key can access"],
-  ["GET / POST / DELETE", "/webhooks", "Manage webhook endpoints"],
+  ["GET", "/recordings/{id}/transcript", "Speaker-labelled segments (format: json, txt, srt or vtt)"],
+  ["GET", "/action-items", "Action items across recordings (filter: done)"],
+  ["PATCH", "/action-items/{id}", "Mark done or not done (read-and-write keys)"],
+  ["GET", "/search?q=", "Recordings whose title or summary matches"],
+  ["GET", "/calls", "Calls on your Redial lines (keys that include calls; filters: since, direction; limit, cursor)"],
+  ["GET", "/calls/{id}", "One call with the assistant's conversation and notes"],
 ];
 
 const EVENTS: [string, string][] = [
@@ -50,22 +47,22 @@ const EVENTS: [string, string][] = [
 ];
 
 const CURL = `curl ${API_BASE}/recordings?limit=2 \\
-  -H "Authorization: Bearer echo_sk_live_..."`;
+  -H "Authorization: Bearer rdl_..."`;
 
 const RESPONSE = `{
   "data": [
     {
       "id": "8f1c…",
       "title": "Launch plan review",
-      "workspace_id": "2b7e…",
+      "folder_id": null,
       "source": "meeting",
       "status": "generated",
       "duration_sec": 842,
       "created_at": "2026-10-30T17:24:00Z",
-      "summary": { "overview": "Budget approved. Launch on Friday…" }
+      "updated_at": "2026-10-30T17:31:12Z"
     }
   ],
-  "next_cursor": "eyJjcmVhdGVkX2F0Ijoi…"
+  "next_cursor": "eyJ0IjoiMjAyNi0xMC0zMFQx…"
 }`;
 
 const VERIFY = `import crypto from "node:crypto";
@@ -129,11 +126,11 @@ export default function DevelopersPage() {
         <p className="text-sm font-medium text-muted-foreground">Developers</p>
         <h1 className="mt-2 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Pipe every conversation into the tools you already use</h1>
         <p className="mt-4 max-w-2xl text-lg text-muted-foreground">
-          Calls, recordings, transcripts, summaries and action items from your Redial account, available today to Claude, ChatGPT, Codex and your AI agents through the MCP connector. A REST API and real-time webhooks are coming soon.
+          Calls, recordings, transcripts, summaries and action items from your Redial account, available today to Claude, ChatGPT, Codex and your AI agents through the MCP connector. Or use the REST API with a workspace key. Real-time webhooks are coming soon.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button size="lg" nativeButton={false} render={<Link href="#mcp" />}><Plug /> Connect with MCP</Button>
-          <Button size="lg" variant="outline" nativeButton={false} render={<Link href="/developer" />}><KeyRound /> Your connected apps</Button>
+          <Button size="lg" variant="outline" nativeButton={false} render={<Link href="/developer" />}><KeyRound /> Get an API key</Button>
         </div>
       </header>
 
@@ -195,13 +192,12 @@ bearer_token_env_var = "REDIAL_AGENT_KEY"`} />
         </div>
       </Section>
         ) },
-        { id: "api", label: "REST API (coming soon)", icon: <Braces />, content: (
-      <Section id="api" icon={Braces} title="REST API" className="pt-8 pb-14" intro="Coming soon: a JSON API for syncing Redial and Echo data into CRMs, data warehouses, help desks and internal tools, with keys per workspace that can be limited to read-only. Here's the planned design; until it launches, use the MCP connector.">
-        <ComingSoon />
+        { id: "api", label: "REST API", icon: <Braces />, content: (
+      <Section id="api" icon={Braces} title="REST API" className="pt-8 pb-14" intro="A JSON API for syncing Redial and Echo data into CRMs, dashboards, data warehouses, help desks and internal tools. Keys belong to one workspace, are read-only unless you choose otherwise, and can include the calls on your Redial lines.">
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-3 text-sm">
             <p><span className="font-medium">Base URL</span> <code>{API_BASE}</code></p>
-            <p><span className="font-medium">Authentication</span> Send your key as a bearer token: <code>Authorization: Bearer echo_sk_…</code>. Create and revoke keys on the Developer page in Echo.</p>
+            <p><span className="font-medium">Authentication</span> Send your key as a bearer token: <code>Authorization: Bearer rdl_…</code>. Workspace owners and admins create and revoke keys in Redial under Developer → API keys. A key is shown once.</p>
             <p><span className="font-medium">Paging</span> List endpoints return <code>next_cursor</code>; pass it back as <code>?cursor=</code>.</p>
             <p><span className="font-medium">Errors</span> Standard HTTP codes with <code>{`{ "error": { "code", "message" } }`}</code>.</p>
           </div>
@@ -247,7 +243,7 @@ bearer_token_env_var = "REDIAL_AGENT_KEY"`} />
         <div className="grid gap-4 sm:grid-cols-3">
           {[
             ["MCP (Claude, ChatGPT, Codex, agents)", "120 tool calls per user per minute"],
-            ["REST API (coming soon)", "Planned per key: 60 requests/min (Pro), 600/min (Business)"],
+            ["REST API", "60 requests per key per minute"],
             ["Webhooks (coming soon)", "Planned: up to 10 endpoints per workspace"],
           ].map(([t, d]) => (
             <div key={t} className="rounded-xl border p-4"><div className="font-medium">{t}</div><div className="text-sm text-muted-foreground">{d}</div></div>
