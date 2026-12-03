@@ -1,6 +1,6 @@
 import "server-only";
 import { money } from "./catalog";
-import { COMPANY } from "@/lib/company";
+import { COMPANY, EMAIL_LOGO } from "@/lib/company";
 import { sendEmail, siteUrl } from "@/lib/notify/senders";
 
 type Order = { id: string; number: number; email: string | null; currency: string; subtotal: number; discount: number; tax: number; total: number; kind: string; created_at: string; receipt_url: string | null };
@@ -23,7 +23,7 @@ export async function sendOrderEmail(order: Order, lines: Line[]) {
   const html = `<!doctype html><html><body style="margin:0;background:#f5f5f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0a0a0a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#fff;border:1px solid #e5e5e5;border-radius:16px">
-<tr><td style="padding:28px 32px 0;font-weight:600;letter-spacing:.2em;font-size:15px">REDIAL</td></tr>
+<tr><td style="padding:24px 28px 0;font-weight:600;letter-spacing:.2em;font-size:15px"><a href="https://redial.si"><img src="${EMAIL_LOGO.url}" alt="REDIAL" width="${EMAIL_LOGO.width}" height="${EMAIL_LOGO.height}" style="display:block;border:0" /></a></td></tr>
 <tr><td style="padding:20px 32px 0;font-size:20px;font-weight:600">${esc(title)}</td></tr>
 <tr><td style="padding:8px 32px 0;font-size:14px;color:#737373">Order #${order.number} · ${date}</td></tr>
 <tr><td style="padding:20px 32px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr>

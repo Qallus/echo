@@ -21,7 +21,7 @@ export function DeleteAccount({ request }: { request: DeletionRequest }) {
     return (
       <div className="space-y-3">
         <p className="text-sm">You asked to delete your account on <LocalDate iso={request.requested_at} />. We&apos;ll finish within 30 days and email you when it&apos;s done.</p>
-        <Button variant="outline" disabled={pending} onClick={() => start(async () => setMsg(await cancelAccountDeletion()))}>{pending ? "Cancelling…" : "Cancel the request"}</Button>
+        <Button variant="outline" disabled={pending} onClick={() => start(async () => { setConfirmText(""); setMsg(await cancelAccountDeletion()); })}>{pending ? "Cancelling…" : "Cancel the request"}</Button>
         {(msg.ok || msg.error) && <p role="status" className={msg.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{msg.error ?? msg.ok}</p>}
       </div>
     );

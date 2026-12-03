@@ -77,7 +77,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               : <Badge variant="outline" className="gap-1"><ShieldOff className="size-3" /> 2-step off</Badge>}
           </div>
         </div>
-        {can(staff, "users.manage") && <UserActions userId={d.id} email={d.email} suspended={suspended} isStaff={Boolean(d.staff_role)} />}
+        {can(staff, "users.manage") && <UserActions userId={d.id} email={d.email} suspended={suspended} isStaff={Boolean(d.staff_role)} requested={Boolean(deletion && !deletion.cancelled_at)} />}
       </div>
 
       {deletion && !deletion.cancelled_at && (

@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import webpush from "web-push";
+import { EMAIL_LOGO } from "@/lib/company";
 import { secrets } from "@/lib/secrets";
 
 // Email (Resend), SMS (Twilio) and push (Web Push). Each returns
@@ -17,7 +18,7 @@ export function emailHtml({ title, body, url, cta = "Open in Redial", footer }: 
   return `<!doctype html><html><body style="margin:0;background:#f5f5f5;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0a0a0a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border:1px solid #e5e5e5;border-radius:16px">
-<tr><td style="padding:28px 32px 0;font-weight:600;letter-spacing:.2em;font-size:15px">REDIAL</td></tr>
+<tr><td style="padding:24px 28px 0;font-weight:600;letter-spacing:.2em;font-size:15px"><a href="https://redial.si"><img src="${EMAIL_LOGO.url}" alt="REDIAL" width="${EMAIL_LOGO.width}" height="${EMAIL_LOGO.height}" style="display:block;border:0" /></a></td></tr>
 <tr><td style="padding:20px 32px 0;font-size:20px;font-weight:600;line-height:1.3">${esc(title)}</td></tr>
 ${body ? `<tr><td style="padding:12px 32px 0;font-size:15px;line-height:1.6;color:#404040">${esc(body)}</td></tr>` : ""}
 ${url ? `<tr><td style="padding:24px 32px 0"><a href="${esc(url)}" style="display:inline-block;background:#0a0a0a;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:12px 20px;border-radius:10px">${esc(cta)}</a></td></tr>` : ""}

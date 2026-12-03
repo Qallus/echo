@@ -10,6 +10,9 @@ export const COMPANY = {
   site: "https://redial.si",
 };
 
+// The logo at the top of emails (dark mark on white, so it shows in dark mode too).
+export const EMAIL_LOGO = { url: "https://redial.si/email/redial-logo.png", width: 147, height: 36 };
+
 // Redial's social pages. Set each URL once the page exists: it then shows in
 // the website footer and in the Organization data search engines read
 // (lib/seo.ts). Leave null to hide it.

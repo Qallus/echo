@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Ban, ExternalLink, LogOut, ShieldCheck, UserPlus } from "lucide-react";
+import { Ban, ExternalLink, LogOut, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { DeleteAccountPanel } from "@/components/admin/users/delete-account-panel";
 import { CollectionView } from "@/components/collection/collection-view";
 import { LocalDate } from "@/components/local-date";
 import { UserAvatar } from "@/components/profile/user-avatar";
@@ -38,7 +39,9 @@ function Badges({ u }: { u: UserRow }) {
 // Every user in the shared list layout; each opens a preview with a link to
 // their Customer 360. Staff with users.manage can invite, suspend, restore
 // and sign people out.
-export function UsersTable({ users, canInvite }: { users: UserRow[]; canInvite: boolean }) {
+export function UsersTable({ users, canInvite, requests = [] }: { users: UserRow[]; canInvite: boolean; requests?: { user_id: string; requested_at: string }[] }) {
+  const [deleting, setDeleting] = useState<UserRow | null>(null);
+  const asked = new Set(requests.map((r) => r.user_id));
   const router = useRouter();
   const [inviting, setInviting] = useState(false);
   const [email, setEmail] = useState("");
@@ -67,6 +70,26 @@ export function UsersTable({ users, canInvite }: { users: UserRow[]; canInvite: 
 
   return (
     <div className="space-y-4">
+      {/* Account deletion requests: finish each within 30 days (Google Play and App Store rule; privacy policy). */}
+      {requests.length > 0 && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+          <p className="font-medium">{requests.length === 1 ? "1 person asked" : `${requests.length} people asked`} to delete their account</p>
+          <ul className="mt-2 space-y-2">
+            {requests.map((r) => {
+              const u = users.find((x) => x.user_id === r.user_id);
+              return (
+                <li key={r.user_id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Link href={`/admin/users/${r.user_id}`} className="underline">{u?.email ?? r.user_id}</Link>
+                  <span className="text-muted-foreground">asked <LocalDate iso={r.requested_at} short /></span>
+                  {manage && u && <Button size="sm" variant="outline" onClick={() => setDeleting(u)}><Trash2 /> Review and delete</Button>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      <DeleteAccountPanel onClose={() => setDeleting(null)} onDone={() => router.refresh()}
+        target={deleting && { userId: deleting.user_id, email: deleting.email, recordings: deleting.recordings, workspaces: deleting.workspaces, requested: asked.has(deleting.user_id) }} />
       {inviting && (
         <form className="flex flex-wrap items-center gap-2 rounded-xl border p-3"
           onSubmit={(e) => { e.preventDefault(); start(async () => { const res = await inviteUser(email); setMsg(res); if (res.ok) setEmail(""); }); }}>
@@ -81,7 +104,7 @@ export function UsersTable({ users, canInvite }: { users: UserRow[]; canInvite: 
         items={users} getId={(u) => u.user_id} title={name} noun={["user", "users"]} storageKey="admin-users" defaultView="table"
         subtitle={(u) => (u.full_name ? u.email : TYPE_LABEL[u.account_type])}
         media={avatar}
-        badge={(u) => (u.suspended ? <Badge variant="destructive">Suspended</Badge> : u.staff_role ? <Badge>{roleLabel(u.staff_role)}</Badge> : null)}
+        badge={(u) => (asked.has(u.user_id) ? <Badge variant="destructive">Wants deletion</Badge> : u.suspended ? <Badge variant="destructive">Suspended</Badge> : u.staff_role ? <Badge>{roleLabel(u.staff_role)}</Badge> : null)}
         meta={(u) => <>{u.recordings} recordings · {u.workspaces} workspaces · last sign-in {u.last_sign_in_at ? <LocalDate iso={u.last_sign_in_at} short /> : "never"}</>}
         searchText={(u) => `${u.full_name ?? ""} ${u.email} ${TYPE_LABEL[u.account_type]} ${u.staff_role ?? ""} ${u.subscription_status ?? ""}`}
         filters={[
@@ -100,7 +123,7 @@ export function UsersTable({ users, canInvite }: { users: UserRow[]; canInvite: 
           { id: "user", label: "User", sort: (u) => name(u).toLowerCase(), cell: (u) => (
             <span className="flex items-center gap-2.5">{avatar(u)}<span className="min-w-0"><span className="block truncate font-medium">{name(u)}</span>{u.full_name && <span className="block truncate text-xs text-muted-foreground">{u.email}</span>}</span></span>
           ) },
-          { id: "status", label: "Status", sort: (u) => `${u.suspended ? 0 : 1}${u.account_type}`, cell: (u) => <Badges u={u} /> },
+          { id: "status", label: "Status", sort: (u) => `${u.suspended ? 0 : 1}${u.account_type}`, cell: (u) => <span className="flex flex-wrap gap-1"><Badges u={u} />{asked.has(u.user_id) && <Badge variant="destructive">Wants deletion</Badge>}</span> },
           { id: "recordings", label: "Recordings", sort: (u) => u.recordings, cell: (u) => <span className="tabular-nums">{u.recordings}</span> },
           { id: "workspaces", label: "Workspaces", sort: (u) => u.workspaces, cell: (u) => <span className="tabular-nums">{u.workspaces}</span> },
           { id: "joined", label: "Joined", sort: (u) => u.created_at, cell: (u) => <span className="text-muted-foreground"><LocalDate iso={u.created_at} short /></span> },
@@ -113,6 +136,7 @@ export function UsersTable({ users, canInvite }: { users: UserRow[]; canInvite: 
             { label: "Sign out everywhere", icon: LogOut, run: signOut },
             { label: "Restore", icon: ShieldCheck, show: (rows: UserRow[]) => rows.some((u) => u.suspended), run: (rows: UserRow[]) => restore(rows.filter((u) => u.suspended)) },
             { label: "Suspend", icon: Ban, destructive: true, show: (rows: UserRow[]) => rows.some((u) => !u.suspended), run: (rows: UserRow[]) => suspend(rows.filter((u) => !u.suspended)) },
+            { label: "Delete account", icon: Trash2, single: true, show: (rows: UserRow[]) => rows.every((u) => !u.staff_role), run: ([u]: UserRow[]) => setDeleting(u) },
           ] : []),
         ]}
         previewActions={(u) => <Button size="sm" nativeButton={false} render={<Link href={`/admin/users/${u.user_id}`} />}><ExternalLink /> Customer 360</Button>}
@@ -135,6 +159,7 @@ export function UsersTable({ users, canInvite }: { users: UserRow[]; canInvite: 
                 {u.suspended
                   ? <Button size="sm" variant="outline" disabled={pending} onClick={() => restore([u])}><ShieldCheck /> Restore</Button>
                   : <Button size="sm" variant="destructive" disabled={pending} onClick={() => suspend([u])}><Ban /> Suspend</Button>}
+                {!u.staff_role && <Button size="sm" variant="outline" className="text-destructive" disabled={pending} onClick={() => setDeleting(u)}><Trash2 /> Delete account</Button>}
               </div>
             )}
           </div>

@@ -2,6 +2,8 @@
 // that turns it into email-safe HTML (tables and inline styles only, so Gmail
 // and Outlook keep the layout). Ported from Channel-Cast's lib/email/blocks.ts.
 
+import { EMAIL_LOGO } from "@/lib/company";
+
 export type BlockType =
   | "header" | "columns" | "heading" | "text" | "button" | "image" | "divider" | "spacer" | "footer"
   | "buttons" | "card" | "list" | "quote" | "callout" | "badge" | "stats" | "details" | "faq" | "social" | "video" | "code" | "signature";
@@ -277,9 +279,10 @@ export function schemaToText(schema: EmailSchema): string {
   return walk(schema.blocks).filter(Boolean).join("\n\n").trim();
 }
 
-// Simple message (no template): paragraphs from plain text, same frame.
+// Simple message (no template): the Redial logo, then paragraphs from plain text, same frame.
 export function plainToSchema(body: string, footer = true): EmailSchema {
-  const blocks = [{ ...createBlock("text"), text: body, padTop: 28 }, ...(footer ? [createBlock("footer")] : [])];
+  const logo = { ...createBlock("image"), url: EMAIL_LOGO.url, alt: "Redial", width: EMAIL_LOGO.width, linkUrl: "https://redial.si", padTop: 28 };
+  const blocks = [logo, { ...createBlock("text"), text: body, padTop: 8 }, ...(footer ? [createBlock("footer")] : [])];
   return { version: 1, settings: { ...DEFAULT_SETTINGS }, blocks };
 }
 

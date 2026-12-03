@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { AdminPage } from "@/components/admin/admin-ui";
-import { LocalDate } from "@/components/local-date";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { can, requireStaff } from "@/lib/admin/guard";
 import { requireUser } from "@/lib/data";
@@ -32,20 +30,6 @@ export default async function AdminUsersPage() {
 
   return (
     <AdminPage title="User Management" description={`${u.length} users · ${w.filter((x) => !x.is_personal).length} business workspaces`}>
-      {/* Account deletion requests: finish each within 30 days (Google Play and App Store rule; privacy policy). */}
-      {(deletions?.data?.length ?? 0) > 0 && (
-        <div className="mb-6 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
-          <p className="font-medium">{deletions!.data!.length === 1 ? "1 person asked" : `${deletions!.data!.length} people asked`} to delete their account</p>
-          <ul className="mt-2 space-y-1">
-            {deletions!.data!.map((d) => (
-              <li key={d.user_id}>
-                <Link href={`/admin/users/${d.user_id}`} className="underline">{u.find((x) => x.user_id === d.user_id)?.email ?? d.user_id}</Link>
-                <span className="text-muted-foreground"> · asked <LocalDate iso={d.requested_at} short /></span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       <Tabs defaultValue="users">
         <TabsList variant="line">
           <TabsTrigger value="users">Users</TabsTrigger>
@@ -54,7 +38,7 @@ export default async function AdminUsersPage() {
         </TabsList>
 
         <TabsContent value="users" className="pt-6">
-          <UsersTable users={u} canInvite={can(staff, "users.manage")} />
+          <UsersTable users={u} canInvite={can(staff, "users.manage")} requests={(deletions.data ?? []) as { user_id: string; requested_at: string }[]} />
         </TabsContent>
 
         {showWorkspaces && (

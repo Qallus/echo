@@ -3,28 +3,17 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, LogOut, RotateCcw, Trash2 } from "lucide-react";
+import { DeleteAccountPanel } from "@/components/admin/users/delete-account-panel";
 import { Button } from "@/components/ui/button";
-import { deleteAccount, restoreUser, signOutUserEverywhere, suspendUser } from "@/lib/admin/actions/users";
+import { restoreUser, signOutUserEverywhere, suspendUser } from "@/lib/admin/actions/users";
 
 // Account actions on the Customer 360 page (support, admins, owners).
-export function UserActions({ userId, email, suspended, isStaff }: { userId: string; email: string; suspended: boolean; isStaff: boolean }) {
+export function UserActions({ userId, email, suspended, isStaff, requested = false }: { userId: string; email: string; suspended: boolean; isStaff: boolean; requested?: boolean }) {
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
   const router = useRouter();
   const run = (fn: () => Promise<{ ok?: string; error?: string }>) => start(async () => setMsg(await fn()));
-  const remove = () => {
-    const typed = prompt(`Permanently delete ${email}?
-
-Their Personal workspace, recordings, Redial lines, calls, voicemail and login are deleted. This can't be undone.
-
-Type their email to confirm:`);
-    if (typed === null) return;
-    start(async () => {
-      const r = await deleteAccount(userId, typed);
-      setMsg(r);
-      if (r.ok) { alert(r.ok); router.push("/admin/users"); }
-    });
-  };
+  const [deleting, setDeleting] = useState(false);
 
   return (
     <div className="space-y-2">
@@ -44,10 +33,11 @@ Type their email to confirm:`);
             <Ban /> Suspend
           </Button>
         )}
-        <Button size="sm" variant="outline" className="text-destructive" disabled={pending || isStaff} title={isStaff ? "Remove them from staff first" : undefined} onClick={remove}>
+        <Button size="sm" variant="outline" className="text-destructive" disabled={pending || isStaff} title={isStaff ? "Remove them from staff first" : undefined} onClick={() => setDeleting(true)}>
           <Trash2 /> Delete account
         </Button>
       </div>
+      <DeleteAccountPanel target={deleting ? { userId, email, requested } : null} onClose={() => setDeleting(false)} onDone={() => router.push("/admin/users")} />
       {msg.error && <p className="text-sm text-destructive">{msg.error}</p>}
       {msg.ok && <p className="text-sm text-muted-foreground">{msg.ok}</p>}
     </div>
