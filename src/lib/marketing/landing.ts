@@ -1,9 +1,10 @@
 // Content for the feature, industry, comparison and ad landing pages
 // (/features/*, /for/*, /vs/*, /lp/*), rendered by
 // components/marketing/landing-page.tsx. "{agent}" becomes the rotating
-// assistant name. Keep claims to what Redial does; comparison pages describe
-// when each product fits and never state a competitor's prices or gaps
-// (Launch 11: legal review of comparison and ad claims).
+// assistant name. Keep claims to what Redial does (Launch 11: legal
+// review of comparison and ad claims).
+import { COMPARISONS } from "./comparisons";
+import { INDUSTRIES, SETUP_STEPS } from "./industries";
 
 export type LandingIcon =
   | "bot" | "shield" | "phone-forward" | "phone-missed" | "clock" | "file" | "calendar" | "users" | "message" | "workflow" | "mic" | "search"
@@ -11,6 +12,9 @@ export type LandingIcon =
 
 export type Point = { icon: LandingIcon; title: string; desc: string };
 export type Faq = { q: string; a: string };
+
+export const INDUSTRY_GROUPS = ["Home services", "Automotive", "Real estate", "Professional services", "Medical"] as const;
+export type IndustryGroup = (typeof INDUSTRY_GROUPS)[number];
 
 export type Landing = {
   slug: string;
@@ -27,20 +31,20 @@ export type Landing = {
   helpsTitle: string;
   helps: Point[];
   steps: { title: string; desc: string }[];
-  /** Comparison pages: when the other product fits, and when Redial does. */
-  fit?: { them: string; themPoints: string[]; us: string[] };
+  /** Industry pages: the heading they're listed under. */
+  group?: IndustryGroup;
+  /** The file with the hero's story, when it isn't the kind's own (landing-demo.tsx). */
+  scenes?: "trades" | "auto" | "property" | "medical";
+  /** Drafts show only in `npm run dev`: not built, linked or in the sitemap. */
+  draft?: boolean;
+  /** Comparison pages: checked facts side by side. */
+  versus?: { them: string; title: string; sub: string; rows: { label: string; them?: string; us: string }[]; note?: string; sources: string[] };
   faq: Faq[];
   cta: { title: string; sub: string };
   related: string[]; // paths
 };
 
-const SETUP_STEPS = [
-  { title: "Keep your number", desc: "Forward the calls you miss, or every call, from your current phone. Or get a new number, or port yours over." },
-  { title: "Tell {agent} about you", desc: "Your hours, services and who matters most. Pick a voice and a greeting in a few minutes." },
-  { title: "Take only the calls that matter", desc: "{agent} answers, screens and summarizes. You get a text, a push or an email, and can step in any time." },
-];
-
-export const LANDINGS: Landing[] = [
+const ALL: Landing[] = [
   // ---------------------------------------------------------------- features
   {
     slug: "ai-receptionist", kind: "feature", name: "AI receptionist", business: true,
@@ -229,7 +233,7 @@ export const LANDINGS: Landing[] = [
 
   // -------------------------------------------------------------- industries
   {
-    slug: "insurance", kind: "industry", name: "Insurance agencies", business: true,
+    slug: "insurance", kind: "industry", group: "Professional services", name: "Insurance agencies", business: true,
     metaTitle: "AI receptionist for insurance agencies · Redial",
     metaDescription: "Answer every quote request and claim call, screen spam, route to the right producer and keep a recorded, summarized record of every conversation.",
     eyebrow: "For insurance agencies", title: "Every quote request answered. Every call on the record.",
@@ -257,7 +261,7 @@ export const LANDINGS: Landing[] = [
     related: ["/features/ai-receptionist", "/features/call-recording", "/features/call-tree", "/redial/business"],
   },
   {
-    slug: "home-services", kind: "industry", name: "Home services and trades", business: true,
+    slug: "home-services", kind: "industry", group: "Home services", name: "Home services and trades", business: true,
     metaTitle: "AI answering service for contractors and trades · Redial",
     metaDescription: "Plumbers, HVAC, electricians and contractors: catch every job while you're on site. Redial answers, qualifies the job and books the callback.",
     eyebrow: "For home services and trades", title: "Catch every job while you're on the job.",
@@ -285,7 +289,7 @@ export const LANDINGS: Landing[] = [
     related: ["/features/ai-receptionist", "/features/business-texting", "/business-phone", "/redial/business"],
   },
   {
-    slug: "real-estate", kind: "industry", name: "Real estate", business: true,
+    slug: "real-estate", kind: "industry", group: "Real estate", name: "Real estate agents", business: true,
     metaTitle: "AI receptionist for real estate agents · Redial",
     metaDescription: "Answer every buyer and seller call during showings, capture the property and timeline, and get a summary before you call back.",
     eyebrow: "For real estate", title: "Answer every buyer while you're at a showing.",
@@ -313,7 +317,7 @@ export const LANDINGS: Landing[] = [
     related: ["/features/ai-receptionist", "/features/business-texting", "/features/call-recording", "/redial/business"],
   },
   {
-    slug: "law-firms", kind: "industry", name: "Law firms", business: true,
+    slug: "law-firms", kind: "industry", group: "Professional services", name: "Law firms", business: true,
     metaTitle: "AI receptionist and call intake for law firms · Redial",
     metaDescription: "Answer every potential client, capture the matter type and contact details, screen out solicitors and route urgent calls to the right attorney.",
     eyebrow: "For law firms", title: "Every potential client answered, every time.",
@@ -341,184 +345,11 @@ export const LANDINGS: Landing[] = [
     related: ["/features/ai-receptionist", "/features/call-recording", "/features/call-tree", "/redial/business"],
   },
 
-  // ------------------------------------------------------------- comparisons
-  {
-    slug: "ringcentral", kind: "compare", name: "Redial and RingCentral", business: true,
-    metaTitle: "RingCentral alternative with an AI receptionist · Redial",
-    metaDescription: "Comparing Redial and RingCentral? See when a full phone system fits, and when an AI assistant that answers and screens every call is the better choice.",
-    eyebrow: "Redial and RingCentral", title: "Looking at RingCentral? Here's when Redial fits better.",
-    lead: "RingCentral is a full business communications platform. Redial is built around an AI assistant that answers first, screens every caller and summarizes every call, and it works with the number you already have.",
-    pains: [
-      { icon: "phone-missed", title: "A phone system doesn't answer for you", desc: "Extensions and menus route calls, but someone still has to pick up." },
-      { icon: "clock", title: "Big systems take time to set up", desc: "Small teams often want calls answered this week, not a project." },
-      { icon: "dollar", title: "You may not need everything", desc: "If you mostly need calls answered and screened, a smaller tool can fit better." },
-    ],
-    helpsTitle: "What you get with Redial",
-    helps: [
-      { icon: "bot", title: "An AI assistant on every call", desc: "{agent} answers, screens, takes messages and puts the right calls through." },
-      { icon: "headset", title: "Live control", desc: "Listen in, guide the assistant privately, take over or transfer, all on the same call." },
-      { icon: "file", title: "Summaries and recordings", desc: "Every call summarized, with transcripts when it's recorded." },
-      { icon: "shield", title: "Fraud protection included", desc: "Scam checks and caller verification in every plan." },
-      { icon: "phone-forward", title: "Keep your number", desc: "Forward calls to Redial, or port your number when you're ready." },
-      { icon: "dollar", title: "Start free", desc: "Try it on your real calls before you commit." },
-    ],
-    steps: [
-      { title: "Forward first", desc: "Send missed calls to Redial and keep your current system while you try it." },
-      { title: "Set up your assistant and call tree", desc: "Hours, menus and transfers in minutes." },
-      { title: "Port when you're ready", desc: "Move your number over, or keep forwarding. Your choice." },
-    ],
-    fit: {
-      them: "RingCentral",
-      themPoints: [
-        "You need a full unified communications suite: calling, video meetings and team messaging from one vendor.",
-        "You run a large or multi-site team with a dedicated IT admin.",
-        "You need a contact center with queues and many live agents.",
-      ],
-      us: [
-        "You want every call answered and screened by an AI assistant, starting today.",
-        "You're a small business or team where missed calls cost jobs.",
-        "You want summaries, recordings and live takeover without a long setup.",
-        "You want to keep your current number and try it free first.",
-      ],
-    },
-    faq: [
-      { q: "Can I use Redial alongside my current phone system?", a: "Yes. Forward unanswered calls to Redial and keep everything else the same while you try it." },
-      { q: "Can I bring my number?", a: "Yes. Keep forwarding, or port your number to Redial when you're ready." },
-    ],
-    cta: { title: "Try Redial on your real calls.", sub: "Start free. Keep your number and your current system while you decide." },
-    related: ["/features/ai-receptionist", "/business-phone", "/pricing", "/vs/dialpad"],
-  },
-  {
-    slug: "dialpad", kind: "compare", name: "Redial and Dialpad", business: true,
-    metaTitle: "Dialpad alternative with AI call screening · Redial",
-    metaDescription: "Comparing Redial and Dialpad? See when an AI business phone fits, and when an assistant that answers, screens and summarizes every call is the better choice.",
-    eyebrow: "Redial and Dialpad", title: "Comparing Dialpad? See where Redial fits.",
-    lead: "Dialpad is an AI-powered business phone and contact center platform. Redial focuses on an assistant that picks up for you: it answers, screens and summarizes every call, and you can step in live.",
-    pains: [
-      { icon: "phone-missed", title: "AI notes don't answer the phone", desc: "Transcribing calls you take is great. Answering the ones you can't is different." },
-      { icon: "users", title: "Small teams can't cover every call", desc: "When everyone's busy, calls still need a voice on the line." },
-      { icon: "clock", title: "You want it working today", desc: "Forward your calls and start in minutes." },
-    ],
-    helpsTitle: "What you get with Redial",
-    helps: [
-      { icon: "bot", title: "An assistant that answers", desc: "{agent} picks up, asks who's calling and why, and acts on your rules." },
-      { icon: "headset", title: "Step in live", desc: "Listen, guide privately, take over or transfer, on the same call." },
-      { icon: "file", title: "Summaries and transcripts", desc: "Every call written up, with action items when recorded." },
-      { icon: "shield", title: "Scam protection", desc: "Caller checks and a family code word, in every plan." },
-      { icon: "workflow", title: "Call tree builder", desc: "Menus, hours and transfers on a visual board." },
-      { icon: "dollar", title: "Start free", desc: "Try it on real calls first." },
-    ],
-    steps: [
-      { title: "Forward first", desc: "Send unanswered calls to Redial while you keep your current setup." },
-      { title: "Tell {agent} about your business", desc: "Services, hours and who to put through." },
-      { title: "Move over when you're ready", desc: "Port your number, or keep forwarding." },
-    ],
-    fit: {
-      them: "Dialpad",
-      themPoints: [
-        "You want a cloud phone system with built-in meetings and a contact center.",
-        "Your team mostly answers calls itself and wants live AI notes and coaching.",
-        "You need many seats managed centrally.",
-      ],
-      us: [
-        "You need someone (or something) to answer when your team can't.",
-        "You want screening, messages and callbacks handled for you.",
-        "You want live control of AI-answered calls from your phone.",
-        "You want to start free with your current number.",
-      ],
-    },
-    faq: [
-      { q: "Do I have to switch systems?", a: "No. Forward calls to Redial to try it alongside what you use now." },
-      { q: "Does Redial record and transcribe calls?", a: "Yes. Recorded calls get transcripts, summaries and action items through Echo." },
-    ],
-    cta: { title: "See what an assistant that answers can do.", sub: "Start free. No new phone or number needed." },
-    related: ["/features/ai-receptionist", "/features/call-recording", "/pricing", "/vs/ringcentral"],
-  },
-  {
-    slug: "google-voice", kind: "compare", name: "Redial and Google Voice",
-    metaTitle: "Google Voice alternative with AI call screening · Redial",
-    metaDescription: "Comparing Redial and Google Voice? See when a simple second number fits, and when an AI assistant that answers and screens your calls is the better choice.",
-    eyebrow: "Redial and Google Voice", title: "Using Google Voice? Add an assistant that answers.",
-    lead: "Google Voice gives you a number that rings your devices. Redial puts an AI assistant on your line that answers, screens unknown callers, stops likely scams and summarizes every call.",
-    pains: [
-      { icon: "bell", title: "Unknown numbers still ring", desc: "You still have to decide whether to pick up." },
-      { icon: "phone-missed", title: "Voicemail is a dead end", desc: "Most callers hang up, and the rest leave rambling messages." },
-      { icon: "shield", title: "Scams still get through", desc: "Convincing callers can still reach you or your family." },
-    ],
-    helpsTitle: "What you get with Redial",
-    helps: [
-      { icon: "search", title: "Screening on every unknown call", desc: "{agent} asks who's calling and why, then tells you." },
-      { icon: "check", title: "VIPs ring straight through", desc: "Family and key contacts skip screening." },
-      { icon: "key", title: "Family code word", desc: "Callers claiming to be family are asked for the word only you know." },
-      { icon: "file", title: "Summaries, not voicemail", desc: "A written summary of every message and call." },
-      { icon: "headset", title: "Take over any time", desc: "Listen in or take the call from the assistant." },
-      { icon: "dollar", title: "Start free", desc: "A free plan with screening minutes every month." },
-    ],
-    steps: SETUP_STEPS,
-    fit: {
-      them: "Google Voice",
-      themPoints: [
-        "You just need a second number that rings your phone and computer.",
-        "You're happy screening calls yourself.",
-        "You mainly use it inside Google Workspace.",
-      ],
-      us: [
-        "You want an assistant to answer and screen calls for you.",
-        "You want scam protection for yourself or a parent.",
-        "You want written summaries instead of voicemail.",
-        "You want to step into calls live from your phone.",
-      ],
-    },
-    faq: [
-      { q: "Can I use Redial with my Google Voice number?", a: "If your Google Voice number forwards to a phone, you can forward that phone's missed calls to Redial." },
-      { q: "Is there a free plan?", a: "Yes. Start free with screening minutes every month." },
-    ],
-    cta: { title: "Let {agent} answer your next unknown call.", sub: "Start free in about five minutes." },
-    related: ["/features/call-screening", "/features/scam-protection", "/home-phone", "/pricing"],
-  },
-  {
-    slug: "smith-ai", kind: "compare", name: "Redial and Smith.ai", business: true,
-    metaTitle: "Smith.ai alternative: AI receptionist you control · Redial",
-    metaDescription: "Comparing Redial and Smith.ai? See when a staffed answering service fits, and when an AI receptionist you can guide or take over live is the better choice.",
-    eyebrow: "Redial and Smith.ai", title: "Comparing answering services? Meet one you can step into.",
-    lead: "Smith.ai offers receptionist services with AI and human staff. Redial gives you an AI receptionist you control live, plus vetted human Live Agents when you want a person on the line.",
-    pains: [
-      { icon: "headset", title: "You can't see the call happening", desc: "With most answering services you find out afterwards." },
-      { icon: "users", title: "Sometimes you want a person", desc: "And sometimes AI is all you need. One service rarely does both well." },
-      { icon: "clock", title: "Changes take a request", desc: "Updating scripts or hours shouldn't need a ticket." },
-    ],
-    helpsTitle: "What you get with Redial",
-    helps: [
-      { icon: "bot", title: "AI receptionist", desc: "{agent} answers, screens, takes details and books callbacks." },
-      { icon: "headset", title: "Live control from your phone", desc: "Listen in, send private instructions, take over or transfer." },
-      { icon: "users", title: "Human Live Agents on demand", desc: "Hire a vetted person for the calls that need one." },
-      { icon: "workflow", title: "Change it yourself", desc: "Edit your assistant, hours and call tree any time." },
-      { icon: "file", title: "Summaries and recordings", desc: "Every call written up for you and your team." },
-      { icon: "dollar", title: "Start free", desc: "Try it on your real calls first." },
-    ],
-    steps: SETUP_STEPS,
-    fit: {
-      them: "Smith.ai",
-      themPoints: [
-        "You want a fully staffed receptionist team handling calls for you end to end.",
-        "You need specific intake or chat services they offer.",
-        "You'd rather not manage the assistant's setup yourself.",
-      ],
-      us: [
-        "You want to see and step into calls live from your phone.",
-        "You want an AI receptionist first, and a human Live Agent only when needed.",
-        "You want to change scripts, hours and menus yourself, instantly.",
-        "You want to start free.",
-      ],
-    },
-    faq: [
-      { q: "Can a real person answer my calls?", a: "Yes. Book a Live Agent by the minute, shift or month; your AI answers first and hands callers over." },
-      { q: "Can I keep my number?", a: "Yes. Forward it to Redial or port it over." },
-    ],
-    cta: { title: "Try a receptionist you can step into.", sub: "Start free with your current number." },
-    related: ["/features/ai-receptionist", "/live-agents", "/pricing", "/vs/ringcentral"],
-  },
+  ...INDUSTRIES,
+  ...COMPARISONS,
 ];
+
+export const LANDINGS: Landing[] = ALL.filter((l) => !l.draft || process.env.NODE_ENV === "development");
 
 export const landing = (kind: Landing["kind"], slug: string) => LANDINGS.find((l) => l.kind === kind && l.slug === slug);
 export const BASE: Record<Landing["kind"], string> = { feature: "/features", industry: "/for", compare: "/vs" };
@@ -531,5 +362,5 @@ export type AdLanding = { slug: string; base: string; headline: string; lead: st
 export const AD_LANDINGS: AdLanding[] = [
   { slug: "ai-receptionist", base: "feature/ai-receptionist", headline: "Never miss another customer call.", lead: "{agent}, your AI receptionist, answers every call, screens spam and puts the important ones through. Start free and keep your number." },
   { slug: "scam-protection", base: "feature/scam-protection", headline: "Stop scam calls before they reach your family.", lead: "Redial answers unknown calls first, checks the family code word and alerts you when it stops a likely scam. Free in every plan." },
-  { slug: "ringcentral-alternative", base: "compare/ringcentral", headline: "An AI receptionist without a big phone system.", lead: "{agent} answers and screens every call and summarizes it for you. Try it free alongside your current phone system." },
+  { slug: "ringcentral-alternative", base: "compare/ringcentral", headline: "Skip the bloated phone system.", lead: "{agent} answers, screens and sums up every call. Bolt it onto the phones you have, and be live in minutes." },
 ];

@@ -10,7 +10,7 @@ import { AgentControls, Bubble, YourControls, slowed } from "./redial-scenes";
 import { Caret, In, Waveform, clock, typed } from "./scenes";
 
 // The heroes of /vs/*: one story per page (see landing-demo.tsx). They show
-// only what Redial does; the other product is never drawn or judged.
+// only what Redial does; the other product is never drawn.
 
 /* -------------------------------------------- next to a full phone system */
 

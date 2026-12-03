@@ -1,6 +1,6 @@
 import { AgentIcon } from "./agent-icon";
 import {
-  AudioLines, AudioWaveform, Briefcase, Building2, CircleHelp, Code, FileAudio, House, PhoneCall, Mic, Phone, Search, ShieldAlert, ShieldCheck, Tag, UserRoundPlus, Waypoints, type LucideIcon,
+  AudioLines, AudioWaveform, Briefcase, Building2, Car, CircleHelp, Code, FileAudio, Hammer, House, PhoneCall, Mic, Phone, Search, ShieldAlert, ShieldCheck, Tag, UserRoundPlus, Waypoints, type LucideIcon,
 } from "lucide-react";
 
 // The public site's product navigation, shared by the desktop mega menu and
@@ -53,6 +53,26 @@ export const NAV_PRODUCTS: NavProduct[] = [
       { href: "/faq#topic-recording", title: "Echo questions", desc: "Recording, AI, workspaces", icon: CircleHelp },
     ],
   },
+];
+
+// The Industries menu (desktop columns; one list on phones).
+export const NAV_INDUSTRIES: { name: string; icon: Icon; links: { href: string; title: string }[] }[] = [
+  {
+    name: "Home services", icon: Hammer,
+    links: [
+      { href: "/for/home-services", title: "All trades" }, { href: "/for/electricians", title: "Electricians" }, { href: "/for/plumbers", title: "Plumbers" }, { href: "/for/painters", title: "Painters" },
+      { href: "/for/landscaping", title: "Landscaping" }, { href: "/for/home-improvement", title: "Home improvement" }, { href: "/for/handyman", title: "Handyman" },
+    ],
+  },
+  {
+    name: "Real estate", icon: House,
+    links: [
+      { href: "/for/real-estate", title: "Real estate agents" }, { href: "/for/real-estate-brokerages", title: "Brokerages" }, { href: "/for/loan-officers", title: "Loan officers" },
+      { href: "/for/appraisers", title: "Appraisers" }, { href: "/for/title-escrow", title: "Title and escrow" },
+    ],
+  },
+  { name: "Automotive", icon: Car, links: [{ href: "/for/car-dealerships", title: "Car dealerships" }, { href: "/for/auto-service", title: "Service and parts" }] },
+  { name: "Professional", icon: Briefcase, links: [{ href: "/for/insurance", title: "Insurance agencies" }, { href: "/for/law-firms", title: "Law firms" }] },
 ];
 
 export const NAV_MORE = [

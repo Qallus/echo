@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  ArrowRight, AudioLines, Bot, CalendarClock, CalendarDays, CircleDollarSign, Clock3, Ear, Gavel, Headset, Languages, MessageSquareText, Moon,
+  ArrowRight, AudioLines, Bot, CalendarClock, CalendarDays, CircleDollarSign, Clock3, Headset, Languages, MessageSquareText, Moon,
   PhoneForwarded, Rocket, Search, ShieldCheck, Sparkles, Sun, UserRoundCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,20 +16,20 @@ export const metadata = {
 };
 
 const STEPS = [
-  { icon: Bot, title: "Your Redial AI answers every call", desc: "It greets callers by your business name, answers common questions, screens spam, and books or takes messages on its own." },
+  { icon: Bot, title: "Your Redial AI answers every call", desc: "It greets callers by your business name, answers common questions, screens spam and takes messages on its own." },
   { icon: Search, title: "Pick your Live Agents", desc: "Browse real, vetted people. Hear their voice samples and compare skills, languages, experience, availability and rates." },
   { icon: CalendarDays, title: "Book the coverage you need", desc: "Per minute when calls need a person, scheduled shifts for lunch or launch day, or a monthly block of hours." },
-  { icon: PhoneForwarded, title: "The AI hands off, with context", desc: "When a caller asks for a person or the AI hits its limits, it transfers to your Live Agent, who sees who's calling and why before saying hello." },
-  { icon: CircleDollarSign, title: "Pay through Redial", desc: "One bill for every agent. Disputes are covered for 72 hours, and every call is recorded and summarized by Echo." },
+  { icon: PhoneForwarded, title: "A person picks up when you can't", desc: "Your phone rings first. If you don't answer, the call goes to your Live Agent, who sees the number and why they're calling." },
+  { icon: CircleDollarSign, title: "Pay through Redial", desc: "One bill for every agent. You have 72 hours to report a problem." },
 ];
 
-const DOES = [
-  { icon: Headset, title: "Answer", desc: "Greet callers in your business's name using your script and FAQs." },
-  { icon: PhoneForwarded, title: "Transfer", desc: "Warm-transfer to anyone in your Redial directory: a teammate, a desk phone or a department." },
-  { icon: CalendarClock, title: "Schedule", desc: "Book, confirm and reschedule appointments on your calendar." },
-  { icon: MessageSquareText, title: "Follow up", desc: "Take detailed messages and send follow-up texts or emails from Redial." },
-  { icon: Sparkles, title: "Get AI help live", desc: "Mirror suggests answers from your business info while they talk." },
-  { icon: Bot, title: "Hand back to the AI", desc: "Return the caller to your Redial AI to finish booking or take a message." },
+const DOES: { icon: typeof Headset; title: string; desc: string; soon?: boolean }[] = [
+  { icon: Headset, title: "Answer", desc: "Greet callers in your business's name using the script you wrote." },
+  { icon: Bot, title: "Know why they're calling", desc: "Your agent sees what Redial learned before the call reached them." },
+  { icon: MessageSquareText, title: "Keep you posted", desc: "Message each other on Redial. No phone numbers shared." },
+  { icon: PhoneForwarded, title: "Transfer", desc: "Put a caller through to your team, with a heads-up first.", soon: true },
+  { icon: CalendarClock, title: "Schedule", desc: "Book and change appointments for you.", soon: true },
+  { icon: Sparkles, title: "Follow your playbook", desc: "Call steps, talk track, products and services on their screen.", soon: true },
 ];
 
 const USES = [
@@ -42,11 +42,11 @@ const USES = [
 ];
 
 const FAQ = [
-  { q: "Does the AI still answer first?", a: "Yes. Your Redial AI answers every call, handles what it can, and transfers to your Live Agent when a caller needs a person or asks for one. You choose the rules: always offer a person, only for certain questions, or only after hours." },
-  { q: "What happens if the Live Agent doesn't pick up?", a: "If they don't answer within about 20 seconds, your Redial AI takes the call back and takes a message. You're not billed for transfers that weren't answered." },
+  { q: "Does the AI still answer first?", a: "Yes. Your Redial AI answers every call, handles what it can, and rings you when a caller needs a person. If you don't pick up and your Live Agent is on, the call goes to them." },
+  { q: "What happens if the Live Agent doesn't pick up?", a: "If they don't answer within about 20 seconds, the caller can leave a message. You're not billed for calls they didn't answer." },
   { q: "How is a Live Agent billed?", a: "On-demand is billed per connected minute, weekly. Shifts are authorized when you book and charged after the shift. Monthly plans include a block of hours, then per-minute. Redial adds a service fee to the agent's rate, shown before you book." },
-  { q: "Can I listen to calls or take over?", a: "Yes. With Redial's live controls you can listen silently, send the agent private notes during the call, or take over the call yourself. Every call is recorded and summarized by Echo for both of you." },
-  { q: "Will the Live Agent see my customers' phone numbers?", a: "Calls reach the agent through Redial, never their personal phone, and messages between you and the agent stay on Redial. Agents can't download recordings." },
+  { q: "Can I listen to calls or take over?", a: "Not yet on Live Agent calls. Listening in, coaching and taking over work on calls your Redial AI is handling. You can message your agent any time." },
+  { q: "Will the Live Agent see my customers' phone numbers?", a: "Calls reach the agent through Redial, never their personal phone, and messages between you and the agent stay on Redial. They do see the caller's number on their screen during the call." },
   { q: "How are Live Agents vetted?", a: "Every profile is reviewed by the Redial team before it goes live, voice samples and photos are moderated, and identity is verified. Background-checked agents show a badge." },
   { q: "Can I choose agents by accent, age or gender?", a: "No. You can filter by skills, languages, industries, availability, experience and rate. Voice samples let you hear tone and clarity; they aren't for screening personal traits." },
 ];
@@ -59,12 +59,13 @@ export default async function HowItWorksPage() {
     <>
       <section className="mx-auto w-full max-w-6xl px-4 pt-16 pb-12 sm:px-6 sm:pt-24">
         <p className="text-sm font-medium text-muted-foreground">Redial Live Agents · How it works</p>
-        <h1 className="mt-3 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">Live Agents. Answer, transfer, schedule and more, on demand.</h1>
+        <h1 className="mt-3 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">Live Agents. Real people for your calls, on demand.</h1>
         <p className="mt-5 max-w-2xl text-lg text-muted-foreground">
-          Live Agents answer, transfer and schedule calls for your business. Your Redial AI handles the routine calls; vetted people take the calls that need a human touch.
+          Live Agents answer calls for your business. Your Redial AI handles the routine calls; vetted people take the calls that need a human touch.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button size="lg" nativeButton={false} render={<Link href="/live-agents" />}>Browse Live Agents <ArrowRight /></Button>
+          <Button size="lg" variant="outline" nativeButton={false} render={<Link href="/live-agents/for/business-playbook" />}>See what agents see</Button>
           <InterestButton kind="business" size="lg" variant="outline" skills={skills} source="/live-agents/how-it-works">Request coverage</InterestButton>
         </div>
       </section>
@@ -93,33 +94,25 @@ export default async function HowItWorksPage() {
           <div>
             <p className="text-sm font-medium text-muted-foreground">The handoff</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Your Live Agent knows why they&apos;re calling before they say hello.</h2>
-            <p className="mt-4 text-muted-foreground">The Redial AI captures the caller&apos;s name, reason and details, then transfers to your Live Agent&apos;s Agent Desk. They see a call card with your script, FAQs and directory, and Mirror suggests answers as they talk.</p>
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              {[{ icon: Ear, t: "Listen in", d: "Hear the call silently" }, { icon: MessageSquareText, t: "Coach", d: "Send private notes" }, { icon: Gavel, t: "Take over", d: "Step into the call" }].map(({ icon: Icon, t, d }) => (
-                <div key={t} className="rounded-xl border bg-background p-3"><Icon className="size-4" /><p className="mt-2 text-sm font-medium">{t}</p><p className="text-xs text-muted-foreground">{d}</p></div>
-              ))}
-            </div>
+            <p className="mt-4 text-muted-foreground">The Redial AI finds out why they&apos;re calling, then sends the call to your Live Agent&apos;s Agent Desk. They see your business name, the caller&apos;s number, the reason and your script.</p>
           </div>
           {/* An illustration of the Agent Desk call card. */}
           <div className="rounded-3xl bg-[radial-gradient(120%_120%_at_0%_0%,#3f3f46_0%,#18181b_55%,#09090b_100%)] p-5 text-white shadow-xl sm:p-7" aria-hidden>
             <div className="flex items-center justify-between text-xs text-white/60">
               <span className="inline-flex items-center gap-1.5"><AudioLines className="size-4 text-white/80" /> REDIAL · Agent Desk</span>
-              <span className="inline-flex items-center gap-1.5"><span className="size-2 animate-pulse rounded-full bg-emerald-400" /> Incoming transfer</span>
+              <span className="inline-flex items-center gap-1.5"><span className="size-2 animate-pulse rounded-full bg-emerald-400" /> Incoming call</span>
             </div>
             <div className="mt-5 rounded-2xl bg-white/10 p-4">
-              <p className="text-xs tracking-wide text-white/60 uppercase">Sonoran Smiles Dental</p>
-              <p className="mt-1 text-lg font-semibold">Elena Ruiz · existing patient</p>
-              <p className="mt-1 text-sm text-white/70">Wants to move Thursday&apos;s cleaning to a morning next week.</p>
-              <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-                {["Prefers Spanish", "Mornings only", "Insurance on file"].map((t) => <span key={t} className="rounded-full bg-white/10 px-2 py-0.5">{t}</span>)}
-              </div>
+              <p className="text-xs tracking-wide text-white/60 uppercase">Desert Air</p>
+              <p className="mt-1 text-lg font-semibold">(602) 555-0147</p>
+              <p className="mt-1 text-sm text-white/70">Redial captured: AC is blowing warm air.</p>
             </div>
             <div className="mt-3 rounded-2xl border border-white/10 p-4">
-              <p className="inline-flex items-center gap-1.5 text-xs text-white/60"><Sparkles className="size-3.5" /> Mirror suggests</p>
-              <p className="mt-1 text-sm">&ldquo;Dr. Patel has Tuesday at 8:30 or Wednesday at 9:00 open.&rdquo;</p>
+              <p className="inline-flex items-center gap-1.5 text-xs text-white/60"><MessageSquareText className="size-3.5" /> How Desert Air wants calls answered</p>
+              <p className="mt-1 text-sm">&ldquo;Thanks for calling Desert Air. Ask for the address first.&rdquo;</p>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
-              <span className="rounded-xl bg-white/10 py-2.5 text-center">Let AI handle</span>
+              <span className="rounded-xl bg-white/10 py-2.5 text-center">Let it go to voicemail</span>
               <span className="rounded-xl bg-emerald-500 py-2.5 text-center font-medium text-neutral-950">Answer</span>
             </div>
           </div>
@@ -131,8 +124,8 @@ export default async function HowItWorksPage() {
           <p className="text-sm font-medium text-muted-foreground">On every call</p>
           <h2 className="mt-2 max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">What a Live Agent can do for your callers</h2>
           <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {DOES.map(({ icon: Icon, title, desc }) => (
-              <div key={title} className="rounded-2xl border p-6"><Icon className="size-5" /><h3 className="mt-4 font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{desc}</p></div>
+            {DOES.map(({ icon: Icon, title, desc, soon }) => (
+              <div key={title} className={soon ? "rounded-2xl border border-dashed p-6" : "rounded-2xl border p-6"}><div className="flex items-center justify-between"><Icon className="size-5" />{soon && <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-medium">Coming soon</span>}</div><h3 className="mt-4 font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{desc}</p></div>
             ))}
           </div>
         </div>

@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Code, Mail, Menu, Tag } from "lucide-react";
+import { ArrowRight, Building2, ChevronLeft, ChevronRight, Code, Mail, Menu, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { NAV_MORE, NAV_PRODUCTS } from "./nav-links";
+import { NAV_INDUSTRIES, NAV_MORE, NAV_PRODUCTS, type NavProduct } from "./nav-links";
 import { AppCard } from "./site-nav";
 
+const SECTIONS: NavProduct[] = [
+  ...NAV_PRODUCTS,
+  { name: "Industries", tagline: "Made for your kind of work", icon: Building2, links: NAV_INDUSTRIES.flatMap((g) => g.links.map((l) => ({ ...l, desc: g.name, icon: g.icon }))) },
+];
 const MORE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = { "/pricing": Tag, "/developers": Code, "/contact": Mail };
 
 // Phone and tablet menu for the public site header (the desktop navigation is
@@ -22,8 +26,8 @@ export function MarketingMobileMenu({ signedIn }: { signedIn: boolean }) {
   const [shown, setShown] = useState<string | null>(null);
   const close = () => setOpen(false);
   const pick = (name: string) => { setShown(name); setSection(name); };
-  const current = NAV_PRODUCTS.find((p) => p.name === section);
-  const drawn = NAV_PRODUCTS.find((p) => p.name === shown);
+  const current = SECTIONS.find((p) => p.name === section);
+  const drawn = SECTIONS.find((p) => p.name === shown);
   const panel = "absolute inset-0 flex flex-col transition-transform duration-300 ease-out motion-reduce:transition-none";
 
   return (
@@ -40,7 +44,7 @@ export function MarketingMobileMenu({ signedIn }: { signedIn: boolean }) {
             <ScrollArea className="min-h-0 flex-1" scrollbarClassName="w-2 py-2 pr-0.5" thumbClassName="bg-foreground/15 hover:bg-foreground/30">
               <nav aria-label="Site sections" className="px-3 py-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
                 <ul className="divide-y">
-                  {NAV_PRODUCTS.map(({ name, tagline, icon: Icon }) => (
+                  {SECTIONS.map(({ name, tagline, icon: Icon }) => (
                     <li key={name}>
                       <button type="button" onClick={() => pick(name)} aria-haspopup="true"
                         className="flex w-full items-center gap-4 rounded-lg px-2 py-4 text-left hover:bg-muted active:bg-muted">
@@ -53,7 +57,7 @@ export function MarketingMobileMenu({ signedIn }: { signedIn: boolean }) {
                       </button>
                     </li>
                   ))}
-                  {NAV_MORE.filter((l) => !NAV_PRODUCTS.some((p) => p.name === l.label)).map((l) => {
+                  {NAV_MORE.filter((l) => !SECTIONS.some((p) => p.name === l.label)).map((l) => {
                     const Icon = MORE_ICONS[l.href] ?? ArrowRight;
                     return (
                       <li key={l.href}>

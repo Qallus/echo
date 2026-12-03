@@ -1,3 +1,4 @@
+import { BoltOn } from "@/components/marketing/bolt-on";
 import {
   CalendarClock, FileAudio, MessageSquareText, Mic, PhoneIncoming, PictureInPicture2, Plug, Search, ShieldCheck, Sparkles, UsersRound,
 } from "lucide-react";
@@ -66,6 +67,7 @@ export default async function LandingPage() {
       <LiveControlsSection />
       <UseCasesSection />
       <KeepNumberSection />
+      <BoltOn />
       <NumbersCtaSection />
       <PhoneServiceSection />
 

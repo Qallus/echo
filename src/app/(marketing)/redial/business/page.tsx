@@ -1,6 +1,7 @@
+import { BoltOn } from "@/components/marketing/bolt-on";
 import Link from "next/link";
 import {
-  ArrowRight, Bot, BookOpen, CalendarClock, Clock, FileText, Hammer, Home, PhoneForwarded, PhoneMissed, Scale, Scissors, ShieldAlert, Stethoscope,
+  ArrowRight, Bot, BookOpen, CalendarClock, Clock, FileText, Hammer, Home, PhoneForwarded, PhoneMissed, Scale, Scissors, ShieldAlert, Car,
   UsersRound, Wrench,
 } from "lucide-react";
 import { FaqSection } from "@/components/marketing/faq-list";
@@ -32,7 +33,7 @@ const HELPS = [
   { icon: UsersRound, title: "One line, the whole team", desc: "Share a line and choose what each person can do: read, listen, guide or take over." },
 ];
 const INDUSTRIES = [
-  { icon: Hammer, label: "Contractors and trades" }, { icon: Home, label: "Real estate" }, { icon: Stethoscope, label: "Clinics and practices" },
+  { icon: Hammer, label: "Contractors and trades" }, { icon: Home, label: "Real estate" }, { icon: Car, label: "Car dealerships" },
   { icon: Scissors, label: "Salons and studios" }, { icon: Scale, label: "Law offices" }, { icon: Wrench, label: "Home services" },
 ];
 const FAQ = ALL_FAQ.filter((f) => [
@@ -99,6 +100,7 @@ export default function RedialBusinessPage() {
         </div>
       </section>
 
+      <BoltOn />
       <PricingPreviewSection />
       <FaqSection items={FAQ} />
       <FinalCta title="Put {agent} on your business line." sub="Set up takes about five minutes, and you keep your number." business />

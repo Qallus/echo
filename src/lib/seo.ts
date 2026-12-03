@@ -1,5 +1,6 @@
 import { findPlans, type Product } from "@/lib/billing/catalog";
 import { COMPANY, SOCIAL } from "@/lib/company";
+import { AGENT_LANDINGS, agentLandingPath } from "@/lib/marketing/agent-landings";
 import { LANDINGS, landingPath } from "@/lib/marketing/landing";
 
 // What search engines and AI assistants read about Redial: the public pages
@@ -32,6 +33,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/signup", title: "Create an account", summary: "Start free with Redial.", priority: 0.6, change: "yearly" },
   { path: "/features", title: "Features", summary: "Everything Redial does, by feature and by industry.", priority: 0.8, change: "monthly" },
   ...LANDINGS.map((l): PublicPage => ({ path: landingPath(l), title: l.name, summary: l.metaDescription, priority: l.kind === "compare" ? 0.6 : 0.7, change: "monthly" })),
+  ...AGENT_LANDINGS.map((p): PublicPage => ({ path: agentLandingPath(p), title: p.name, summary: p.metaDescription, priority: 0.5, change: "monthly" })),
   { path: "/trust", title: "Trust", summary: "How Redial keeps calls and data safe, and what it doesn't offer yet.", priority: 0.6, change: "monthly" },
   { path: "/integrations", title: "Integrations", summary: "What Redial connects to: phones, Claude, ChatGPT, a REST API and webhooks.", priority: 0.6, change: "monthly" },
   { path: "/privacy", title: "Privacy policy", summary: "How Redial handles your data.", priority: 0.3, change: "yearly" },

@@ -6,14 +6,16 @@ import {
 import { Named } from "@/components/marketing/agent-name";
 import { FinalCta } from "@/components/marketing/home/final-cta";
 import { LandingDemo } from "@/components/marketing/landing-demo";
+import { BoltOn } from "@/components/marketing/bolt-on";
 import { JsonLd } from "@/components/marketing/json-ld";
 import { Button } from "@/components/ui/button";
+import { LIVE_AGENT_BILLING, PRICES_CHECKED } from "@/lib/marketing/comparisons";
 import { LANDINGS, landingPath, type Landing, type LandingIcon } from "@/lib/marketing/landing";
 import { breadcrumbJsonLd, SITE } from "@/lib/seo";
 
 // One layout for the feature, industry and comparison pages (and the ad
-// pages, with `ad`): hero, the problem, what Redial does, how to start, a
-// "which fits" comparison, questions, related pages and a final call to action.
+// pages, with `ad`): hero, the problem, what Redial does, a side by
+// side comparison, how it fits with what you have, how to start, questions, related pages and a final call to action.
 
 const ICONS: Record<LandingIcon, LucideIcon> = {
   bot: Bot, shield: ShieldCheck, "phone-forward": PhoneForwarded, "phone-missed": PhoneMissed, clock: Clock, file: FileText, calendar: CalendarClock,
@@ -48,10 +50,10 @@ export function LandingPage({ page, ad, headline, lead }: { page: Landing; ad?: 
           {ad && <Button size="lg" variant="outline" nativeButton={false} render={<Link href="/book" />}>Book a demo</Button>}
         </div>
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          {["Start free", "Keep your number", "Set up in about five minutes"].map((t) => <span key={t} className="inline-flex items-center gap-1.5"><Check className="size-4" /> {t}</span>)}
+          {[page.kind === "feature" ? "Start free" : "Works with your phones", "Keep your number", "Set up in about five minutes"].map((t) => <span key={t} className="inline-flex items-center gap-1.5"><Check className="size-4" /> {t}</span>)}
         </p>
         </div>
-        <LandingDemo kind={page.kind} slug={page.slug} name={page.name} />
+        <LandingDemo kind={page.kind} slug={page.slug} name={page.name} scenes={page.scenes} />
       </section>
 
       <section className="border-t">
@@ -69,19 +71,9 @@ export function LandingPage({ page, ad, headline, lead }: { page: Landing; ad?: 
         </div>
       </section>
 
-      {page.fit && (
-        <section className="border-t">
-          <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Which one fits you?</h2>
-            <p className="mt-2 max-w-2xl text-muted-foreground">Both are good tools built for different jobs. Here&apos;s an honest way to choose.</p>
-            <div className="mt-8 grid gap-4 md:grid-cols-2">
-              <FitList title={`${page.fit.them} may fit better if…`} items={page.fit.themPoints} />
-              <FitList title="Redial fits better if…" items={page.fit.us} strong />
-            </div>
-            <p className="mt-4 text-xs text-muted-foreground">{page.fit.them} is a trademark of its owner. This page describes Redial; check {page.fit.them}&apos;s own site for its current features and prices.</p>
-          </div>
-        </section>
-      )}
+      {page.versus && <Versus {...page.versus} />}
+
+      <BoltOn />
 
       <section className="border-t">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
@@ -142,13 +134,48 @@ function Card({ icon, title, desc, muted, heading: H }: { icon: LandingIcon; tit
   );
 }
 
-function FitList({ title, items, strong }: { title: string; items: string[]; strong?: boolean }) {
+// Checked facts, side by side.
+function Versus({ them, title, sub, rows, note, sources }: NonNullable<Landing["versus"]>) {
   return (
-    <div className={strong ? "rounded-2xl border-2 border-foreground p-6" : "rounded-2xl border p-6"}>
-      <h3 className="font-semibold">{title}</h3>
-      <ul className="mt-4 space-y-2 text-sm">
-        {items.map((t) => <li key={t} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0" /><span><Named text={t} /></span></li>)}
-      </ul>
+    <section className="border-t">
+      <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+        <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h2>
+        <p className="mt-2 max-w-2xl text-muted-foreground">{sub}</p>
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          <VersusCard name="Redial" rows={rows.map((r) => [r.label, r.us])} strong />
+          <VersusCard name={them} rows={rows.flatMap((r) => (r.them ? [[r.label, r.them]] : []))} />
+        </div>
+        <p className="mt-4 max-w-3xl text-xs text-muted-foreground">
+          {note} {them} facts read on {sources.join(" and ")} on {PRICES_CHECKED} and may have changed. Taxes and fees not included. {them} is a trademark of its owner, which isn&apos;t affiliated with Redial.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function VersusCard({ name, rows, strong }: { name: string; rows: string[][]; strong?: boolean }) {
+  return (
+    <div className={strong ? "rounded-2xl bg-foreground p-6 text-background" : "rounded-2xl border p-6"}>
+      <h3 className="text-lg font-semibold">{name}</h3>
+      <dl className="mt-4 divide-y divide-current/15">
+        {rows.map(([label, value]) => (
+          <div key={label} className="py-3">
+            <dt className="text-xs opacity-75">{label}</dt>
+            <dd className="mt-0.5 font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {strong && (
+        <div className="mt-3 rounded-xl border border-current/25 p-4">
+          <p className="font-semibold">Want a real person too? Add Live Agents</p>
+          <dl className="mt-3 space-y-2 text-sm">
+            {LIVE_AGENT_BILLING.map((x) => (
+              <div key={x.label} className="grid gap-x-3 sm:grid-cols-[6rem_minmax(0,1fr)]"><dt className="font-medium">{x.label}</dt><dd className="opacity-80">{x.text}</dd></div>
+            ))}
+          </dl>
+          <p className="mt-3 text-xs opacity-75">Optional. Each agent sets a rate, and a service fee is shown before you book. <Link href="/live-agents/how-it-works#pricing" className="underline underline-offset-2">See Live Agent rates</Link></p>
+        </div>
+      )}
     </div>
   );
 }

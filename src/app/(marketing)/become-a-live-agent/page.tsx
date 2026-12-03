@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FaqSection } from "@/components/marketing/faq-list";
 import { InterestButton } from "@/components/live-agents/interest-dialog";
 import { getUser } from "@/lib/data";
+import { AGENT_LANDINGS, agentLandingPath } from "@/lib/marketing/agent-landings";
 import { getFees, listSkills } from "@/lib/live-agents/data";
 import { feeSplit, money } from "@/lib/live-agents/types";
 
@@ -19,7 +20,7 @@ const PERKS = [
   { icon: Banknote, title: "Set your own rates", desc: "Per minute, per hour or monthly. You see what you'll take home before you accept any offer." },
   { icon: CalendarRange, title: "Work your hours", desc: "Set a weekly schedule, flip on \"Available now\" when you have time, and pause your listing whenever you like." },
   { icon: Home, title: "Work from anywhere", desc: "Answer from your browser or the Redial app. Your personal number is never shared." },
-  { icon: Sparkles, title: "AI does the busywork", desc: "The Redial AI answers first, screens spam and tells you who's calling and why. Mirror suggests answers while you talk." },
+  { icon: Sparkles, title: "AI does the busywork", desc: "The Redial AI answers first, screens spam and tells you who's calling and why. Each business gives you a script." },
   { icon: Star, title: "Build a reputation", desc: "Reviews, badges and a Redial Certified mark help businesses find you and book again." },
   { icon: Shield, title: "Paid through Redial", desc: "Businesses pay Redial up front, and you're paid weekly by direct deposit through Stripe." },
 ];
@@ -41,9 +42,9 @@ const NEEDS = [
 const FAQ = [
   { q: "Am I an employee of Redial?", a: "No. Live Agents are independent professionals who choose their own clients, rates and hours. Redial provides the platform, the calls, the AI tools and the payments." },
   { q: "How do I get paid?", a: "Businesses pay Redial, and Redial pays you weekly by direct deposit through Stripe, after a short hold so disputes can be settled. Stripe handles tax forms." },
-  { q: "How much does Redial keep?", a: "Redial keeps a percentage of your rate to cover payments, call routing, recording and support. You see your take-home amount on every offer before you accept." },
+  { q: "How much does Redial keep?", a: "Redial keeps a percentage of your rate to cover payments, call routing and support. You see your take-home amount on every offer before you accept." },
   { q: "Do I need a business phone line?", a: "No. Calls reach you in your browser or the Redial app. Your personal number is never shared with businesses or callers." },
-  { q: "What kinds of calls will I take?", a: "Whatever you list: answering and transferring, booking appointments, intake, dispatch, order taking, support, bilingual calls and more. Businesses share a script and FAQs for every engagement." },
+  { q: "What kinds of calls will I take?", a: "Whatever you list: answering, intake, order taking, support, bilingual calls and more. Each business can share a script. Transfers and scheduling are coming to the Agent Desk." },
   { q: "Can I work for more than one business?", a: "Yes. You choose how many businesses you'll cover at once, and you can pause your listing any time." },
 ];
 
@@ -80,6 +81,12 @@ export default async function BecomeALiveAgentPage() {
           </div>
         </div>
       </section>
+
+      <nav aria-label="Pages for you" className="border-t">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-4 py-8 sm:px-6">
+          {AGENT_LANDINGS.filter((p) => p.kind !== "playbook").map((p) => <Link key={p.slug} href={agentLandingPath(p)} className="rounded-full border px-4 py-2 text-sm hover:bg-muted">{p.name}</Link>)}
+        </div>
+      </nav>
 
       <section className="border-t">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
