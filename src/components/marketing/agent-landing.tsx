@@ -30,7 +30,7 @@ export function AgentLandingPage({ page, start, takeHome }: { page: AgentLanding
   const second = page.kind === "join" ? { href: "/live-agents/for/agent-desk", label: "See the Agent Desk" } : page.kind === "desk" ? { href: "/become-a-live-agent", label: "How it works" } : { href: "/live-agents/how-it-works", label: "How it works" };
   const desk = (
     <>
-      <p className="mb-5 max-w-2xl text-sm text-muted-foreground">A preview of what we&apos;re building: call steps, talk track, people and extensions, transfer queues, products and services. Names and prices are made up.</p>
+      <p className="mb-5 max-w-2xl text-sm text-muted-foreground">A sample desk with made-up names and prices. Call steps, talk track, people, extensions and products work today. Transfers, queues and live call status are coming soon.</p>
       <DeskMonitor start={page.kind === "playbook" ? 1 : 0} />
     </>
   );

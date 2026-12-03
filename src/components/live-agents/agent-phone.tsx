@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
 import { Mic, MicOff, Phone, PhoneIncoming, PhoneOff, Power } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PlaybookView } from "@/components/live-agents/playbook-view";
+import { Pick } from "@/components/ui/pick";
 import { agentDeskToken } from "@/lib/live-agents/agent-actions";
+import type { Playbook } from "@/lib/live-agents/playbook";
 import { cn } from "@/lib/utils";
 
 type Incoming = { business: string; caller: string; reason: string; engagement: string };
@@ -15,8 +18,13 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 
 // The Agent Desk phone. Turn it on while you can take calls: a business's
 // missed calls (and, soon, the AI's handoffs) ring here with a call card.
-// Scripts come from the booking, so the agent knows how to answer.
-export function AgentPhone({ scripts }: { scripts: Record<string, { business: string; script: string | null }> }) {
+// Each booking brings its script and the business's playbook (call steps, people,
+// products). Between calls the agent can open any client's playbook to practice.
+export type DeskClient = { business: string; script: string | null; playbook: Playbook | null };
+
+export function AgentPhone({ clients, agentName }: { clients: Record<string, DeskClient>; agentName: string }) {
+  const ids = Object.keys(clients);
+  const [picked, setPicked] = useState(ids[0] ?? "");
   const [state, setState] = useState<State>("off");
   const [error, setError] = useState<string>();
   const [info, setInfo] = useState<Incoming | null>(null);
@@ -65,7 +73,11 @@ export function AgentPhone({ scripts }: { scripts: Record<string, { business: st
 
   function turnOff() { device.current?.destroy(); device.current = null; reset(); setState("off"); }
 
-  const script = info?.engagement ? scripts[info.engagement]?.script : null;
+  const script = info?.engagement ? clients[info.engagement]?.script : null;
+  const deskId = info ? info.engagement : clients[picked] ? picked : ids[0];
+  const client = deskId ? clients[deskId] : undefined;
+  const book = client?.playbook;
+  const hasBook = book && book.steps.length + book.people.length + book.products.length > 0;
 
   return (
     <section className={cn("rounded-2xl border p-5", state === "ringing" && "border-emerald-500 ring-2 ring-emerald-500/40")}>
@@ -77,7 +89,7 @@ export function AgentPhone({ scripts }: { scripts: Record<string, { business: st
           <div>
             <p className="font-semibold">Agent Desk phone</p>
             <p className="text-xs text-muted-foreground">
-              {state === "off" ? "Off. Turn it on when you can take calls." : state === "starting" ? "Turning on…" : state === "ready" ? "Ready. Keep this page open; calls ring here." : state === "ringing" ? "Incoming transfer" : `On a call · ${clock(seconds)}`}
+              {state === "off" ? "Off. Turn it on when you can take calls." : state === "starting" ? "Turning on…" : state === "ready" ? "Ready. Keep this page open; calls ring here." : state === "ringing" ? "Incoming call" : `On a call · ${clock(seconds)}`}
             </p>
           </div>
         </div>
@@ -88,7 +100,7 @@ export function AgentPhone({ scripts }: { scripts: Record<string, { business: st
 
       {info && (state === "ringing" || state === "on-call") && (
         <div className="mt-4 space-y-3 rounded-xl bg-muted/50 p-4">
-          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{state === "ringing" ? "Incoming transfer" : "On the call"} · {info.business}</p>
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{state === "ringing" ? "Incoming call" : "On the call"} · {info.business}</p>
           <p className="text-lg font-semibold">{info.caller ? pretty(info.caller) : "Caller"}</p>
           {info.reason && <p className="text-sm text-muted-foreground">Redial captured: {info.reason}</p>}
           {script && <div className="rounded-lg border bg-background p-3 text-sm whitespace-pre-wrap"><p className="mb-1 text-xs font-medium text-muted-foreground">How {info.business} wants calls answered</p>{script}</div>}
@@ -108,6 +120,16 @@ export function AgentPhone({ scripts }: { scripts: Record<string, { business: st
         </div>
       )}
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+
+      {client && (
+        <div className="mt-4 space-y-3 border-t pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold">{client.business} playbook</p>
+            {!info && ids.length > 1 && <Pick label="Business" size="sm" className="w-56" value={deskId} onChange={setPicked} options={ids.map((id) => ({ value: id, label: clients[id].business }))} />}
+          </div>
+          {hasBook ? <PlaybookView key={`${deskId}-${info ? "call" : "idle"}`} playbook={book} business={client.business} agent={agentName} /> : <p className="text-sm text-muted-foreground">{client.business} hasn&apos;t written a playbook yet.</p>}
+        </div>
+      )}
     </section>
   );
 }

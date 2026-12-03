@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Check, Clock, Headset, Mic, Package, PhoneForwarded, PhoneOff, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// A clickable picture of the Agent Desk being built: the call steps, what to
+// A clickable sample of the Agent Desk (transfers and queues are still being built): the call steps, what to
 // say at each one, and the business's people, queues and products. It plays
 // by itself until someone clicks. All names and prices are made up.
 
@@ -87,7 +87,7 @@ function DeskPreview({ start = 0 }: { start?: number }) {
     <div className="overflow-hidden rounded-3xl border bg-background shadow-xl lg:rounded-xl">
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-3">
         <span className="flex items-center gap-2 text-sm font-semibold"><Headset className="size-4" /> Agent Desk</span>
-        <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-medium">Preview · coming soon</span>
+        <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-medium">Sample</span>
         <div className="ml-auto flex items-center gap-1" role="group" aria-label="Choose a business">
           <span className="mr-1 hidden text-xs text-muted-foreground lg:inline">Your businesses</span>
           {CLIENTS.map((x, i) => (

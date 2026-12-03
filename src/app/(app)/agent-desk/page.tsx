@@ -12,6 +12,7 @@ import { myLiveAgent, profileGaps, profileStrength } from "@/lib/live-agents/age
 import { AGENT_STATUS } from "@/lib/live-agents/setup";
 import { requireUser } from "@/lib/data";
 import { listThreads, myEngagements } from "@/lib/live-agents/messages";
+import { playbooksFor } from "@/lib/live-agents/playbook-data";
 import { engagementLabel, offerPrice } from "@/lib/live-agents/types";
 
 export const metadata = { title: "Agent Desk · Redial Live Agents" };
@@ -55,6 +56,7 @@ export default async function AgentDeskPage({ searchParams }: { searchParams: Pr
   const work = engagements.filter((e) => e.side === "agent");
   const offers = work.filter((e) => e.status === "offered" && e.offeredBy === "business");
   const booked = work.filter((e) => e.status === "accepted" || e.status === "active");
+  const { byWorkspace } = await playbooksFor([...new Set(booked.map((e) => e.workspaceId))]);
   const unread = (threads ?? []).filter((t) => t.side === "agent" && t.unread).length;
   const line = (e: (typeof work)[number]) => {
     const p = offerPrice(e);
@@ -83,9 +85,10 @@ export default async function AgentDeskPage({ searchParams }: { searchParams: Pr
         <p className="mt-6 flex gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm"><Info className="mt-0.5 size-4 shrink-0" /><span><span className="font-medium">The Redial team asked for a few changes:</span> {agent.reviewNote}</span></p>
       )}
 
+      <div className="mt-6 empty:hidden">{agent.status === "live" && <AgentPhone agentName={first} clients={Object.fromEntries(booked.map((e) => [e.id, { business: e.counterpart, script: e.script, playbook: byWorkspace[e.workspaceId] ?? null }]))} />}</div>
+
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
-          {agent.status === "live" && <AgentPhone scripts={Object.fromEntries(booked.map((e) => [e.id, { business: e.counterpart, script: e.script }]))} />}
           <section className="rounded-2xl border p-5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-semibold">Your profile</h2>
@@ -140,7 +143,7 @@ export default async function AgentDeskPage({ searchParams }: { searchParams: Pr
             <h2 className="font-semibold">Coming to your Agent Desk</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               {[
-                { icon: PhoneIncoming, t: "Incoming transfers", d: "Answer calls in your browser, with the caller's details, the business's script and live AI suggestions." },
+                { icon: PhoneIncoming, t: "Transfers and queues", d: "Send a caller to the right person, with a heads-up first." },
                 { icon: CalendarRange, t: "Shifts calendar", d: "Your booked shifts and monthly clients in one place." },
               ].map(({ icon: Icon, t, d }) => (
                 <div key={t} className="rounded-2xl border border-dashed p-4"><Icon className="size-5 text-muted-foreground" /><p className="mt-3 font-medium">{t}</p><p className="text-sm text-muted-foreground">{d}</p></div>

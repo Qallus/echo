@@ -29,7 +29,7 @@ const DOES: { icon: typeof Headset; title: string; desc: string; soon?: boolean 
   { icon: MessageSquareText, title: "Keep you posted", desc: "Message each other on Redial. No phone numbers shared." },
   { icon: PhoneForwarded, title: "Transfer", desc: "Put a caller through to your team, with a heads-up first.", soon: true },
   { icon: CalendarClock, title: "Schedule", desc: "Book and change appointments for you.", soon: true },
-  { icon: Sparkles, title: "Follow your playbook", desc: "Call steps, talk track, products and services on their screen.", soon: true },
+  { icon: Sparkles, title: "Follow your playbook", desc: "Call steps, what to say, your team and your products on their screen." },
 ];
 
 const USES = [

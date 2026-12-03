@@ -122,6 +122,7 @@ export function isActive(href: string, pathname: string, search: URLSearchParams
 export const AGENT_TABS = (liveAgent: boolean) => [
   { href: "/agents", label: "Search Live Agents", exact: true },
   { href: "/agents/mine", label: "My Live Agents" },
+  { href: "/agents/playbook", label: "Playbook" },
   { href: "/hiring", label: "Hiring" },
   { href: "/messages", label: "Messages" },
   { href: "/agent-desk", label: liveAgent ? "Agent Desk" : "Become an agent", exact: true },
