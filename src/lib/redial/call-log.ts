@@ -42,25 +42,27 @@ export async function saveCallRecording(db: Db, callId: string, recordingUrl: st
 }
 
 // What each call cost Redial (staff only, redial_call_costs), from the comms
-// cron: calls that ended over two minutes ago and have no costs yet. Twilio
-// prices a leg a little after it ends, and never prices one nobody answered,
-// so only answered legs are waited for. After an hour, a leg still without a
-// price is worked out from the rates instead.
+// cron: calls that ended over two minutes ago. Twilio can take hours to price
+// an answered leg, so it's worked out from the rates first ("waiting") and
+// checked again every half hour, for a week, until Twilio's price replaces it.
 export async function fillCallCosts(db: Db, limit = 25): Promise<number> {
-  const [{ data, error }, { data: setting }] = await Promise.all([
-    db.from("redial_calls").select("id, twilio_sid, direction, duration_seconds, ai_seconds, line_type, caller_id_name, recording_path, ended_at, recording:recordings!redial_calls_recording_id_fkey(duration_sec), redial_call_costs(call_id), live:redial_live_sessions(agent_call_sid, people:redial_live_participants(call_sid, joined_at, left_at))")
-      .is("redial_call_costs", null).not("twilio_sid", "is", null)
-      .lt("ended_at", new Date(Date.now() - 2 * 60_000).toISOString()).gt("ended_at", new Date(Date.now() - 60 * 24 * 3600_000).toISOString())
-      .order("cost_checked_at", { ascending: true, nullsFirst: true }).limit(limit),
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const cols = "id, twilio_sid, direction, duration_seconds, ai_seconds, line_type, caller_id_name, recording_path, ended_at, recording:recordings!redial_calls_recording_id_fkey(duration_sec), live:redial_live_sessions(agent_call_sid, people:redial_live_participants(call_sid, joined_at, left_at))";
+  const [fresh, again, { data: setting }] = await Promise.all([
+    db.from("redial_calls").select(`${cols}, redial_call_costs(call_id)`).is("redial_call_costs", null).not("twilio_sid", "is", null)
+      .lt("ended_at", ago(2 * 60_000)).gt("ended_at", ago(60 * DAY)).order("cost_checked_at", { ascending: true, nullsFirst: true }).limit(limit),
+    db.from("redial_calls").select(`${cols}, redial_call_costs!inner(call_id)`).contains("redial_call_costs.items", JSON.stringify([{ source: "waiting" }]))
+      .lt("cost_checked_at", ago(30 * 60_000)).order("cost_checked_at", { ascending: true }).limit(limit),
     db.from("platform_settings").select("value").eq("key", "call_rates").maybeSingle(),
   ]);
-  if (error) { console.error("[call costs]", error.message); return 0; }
+  for (const e of [fresh.error, again.error]) if (e) console.error("[call costs]", e.message);
   const rates = parseRates(setting?.value);
   let filled = 0;
-  for (const c of (data ?? []) as unknown as CostCall[]) {
-    const items = await callItems(c, rates);
-    const now = new Date().toISOString();
-    await db.from("redial_calls").update({ cost_checked_at: now }).eq("id", c.id);
+  const jobs = [...(fresh.data ?? []).map((c) => ({ c, recheck: false })), ...(again.data ?? []).map((c) => ({ c, recheck: true }))];
+  for (const job of jobs) {
+    const c = job.c as unknown as CostCall;
+    const items = await callItems(c, rates, job.recheck);
+    await db.from("redial_calls").update({ cost_checked_at: new Date().toISOString() }).eq("id", c.id);
     if (!items) continue;
     const { error: e } = await db.from("redial_call_costs").upsert({ call_id: c.id, items, cents: Math.round(total(items) * 10_000) / 10_000 });
     if (e) console.error("[call costs]", c.id, e.message); else filled++;
@@ -68,6 +70,7 @@ export async function fillCallCosts(db: Db, limit = 25): Promise<number> {
   return filled;
 }
 
+const DAY = 24 * 3600_000;
 type Live = { agent_call_sid: string | null; people: { call_sid: string; joined_at: string; left_at: string | null }[] };
 type CostCall = {
   id: string; twilio_sid: string; direction: string; duration_seconds: number | null; ai_seconds: number | null; line_type: string | null;
@@ -75,8 +78,9 @@ type CostCall = {
 };
 const mins = (n: number) => `${n} min`;
 
-// Null: Twilio hasn't priced it yet; try again on the next run.
-async function callItems(c: CostCall, r: CallRates): Promise<CostItem[] | null> {
+// Null: Twilio couldn't be read, or the call isn't over; keep what there is and
+// try again later.
+async function callItems(c: CostCall, r: CallRates, recheck: boolean): Promise<CostItem[] | null> {
   const live = Array.isArray(c.live) ? c.live[0] : c.live;
   const extra = [...new Set([live?.agent_call_sid, ...(live?.people ?? []).map((p) => p.call_sid)])].filter((x): x is string => Boolean(x) && x !== c.twilio_sid);
   const [parent, children, ...others] = await Promise.all([
@@ -84,8 +88,8 @@ async function callItems(c: CostCall, r: CallRates): Promise<CostItem[] | null> 
     twilioRequest("/Calls.json", { ParentCallSid: c.twilio_sid, PageSize: "50" }, "GET"),
     ...extra.map((sid) => twilioRequest(`/Calls/${sid}.json`, {}, "GET")),
   ]);
-  const old = Date.parse(c.ended_at) < Date.now() - 3600_000;
-  if ((!parent.ok || !children.ok || others.some((o) => !o.ok)) && !old) return null;
+  const age = Date.now() - Date.parse(c.ended_at);
+  if ((!parent.ok || !children.ok || others.some((o) => !o.ok)) && (recheck || age < DAY)) return null;
 
   const bySid = new Map<string, Record<string, unknown>>();
   for (const l of [parent.ok ? parent.data : null, ...((children.data.calls ?? []) as Record<string, unknown>[]), ...others.filter((o) => o.ok).map((o) => o.data)]) if (l?.sid) bySid.set(String(l.sid), l);
@@ -93,8 +97,7 @@ async function callItems(c: CostCall, r: CallRates): Promise<CostItem[] | null> 
   for (const l of bySid.values()) {
     const seconds = Number(l.duration ?? 0) || 0;
     const price = l.price == null ? null : Math.abs(Number(l.price)) * 100;
-    if (["queued", "ringing", "in-progress"].includes(String(l.status)) && !old) return null;
-    if (price == null && seconds > 0 && !old) return null;
+    if (["queued", "ringing", "in-progress"].includes(String(l.status)) && age < DAY) return null;
     const incoming = l.direction === "inbound";
     const ends = `${l.to ?? ""} ${l.from ?? ""}`;
     const soft = incoming ? /^(sip|client):/i.test(String(l.from ?? "")) : /(sip|client|app):/i.test(String(l.to ?? ""));
@@ -103,7 +106,7 @@ async function callItems(c: CostCall, r: CallRates): Promise<CostItem[] | null> 
     const n = minutesUp(seconds);
     items.push({
       group: "phone", label, detail: seconds ? mins(n) : "Not answered",
-      cents: price ?? n * (soft ? r.sip : incoming ? r.inbound : r.outbound), source: price != null || !seconds ? "billed" : "estimate",
+      cents: price ?? n * (soft ? r.sip : incoming ? r.inbound : r.outbound), source: price != null || !seconds ? "billed" : age < 7 * DAY ? "waiting" : "estimate",
     });
   }
   if (!parent.ok) {

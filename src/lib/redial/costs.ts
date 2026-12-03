@@ -3,7 +3,7 @@
 // these rates (Admin → Redial → Costs). Defaults are the US list prices read
 // from twilio.com, x.ai and openai.com on 2026-12-03.
 
-export type CostItem = { group: "phone" | "recording" | "ai" | "lookup"; label: string; detail?: string; cents: number; source: "billed" | "estimate" | "unpriced" };
+export type CostItem = { group: "phone" | "recording" | "ai" | "lookup"; label: string; detail?: string; cents: number; source: "billed" | "waiting" | "estimate" | "unpriced" };
 export type CallRates = {
   inbound: number; outbound: number; sip: number; conference: number; stream: number; recording: number;
   voiceAi: number; lineLookup: number; callerName: number; number: number; transcript: number; summary: number;

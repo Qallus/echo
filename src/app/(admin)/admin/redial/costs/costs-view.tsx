@@ -23,10 +23,11 @@ export type PlanRow = { id: string; name: string; pack: boolean; minutes: number
 const GROUPS: { id: CostItem["group"]; label: string }[] = [
   { id: "phone", label: "Phone (Twilio)" }, { id: "recording", label: "Recording (Twilio)" }, { id: "lookup", label: "Number checks (Twilio)" }, { id: "ai", label: "AI" },
 ];
-const SOURCE = { billed: "Twilio's price", estimate: "Estimate", unpriced: "No price set" };
+const SOURCE = { billed: "Twilio's price", waiting: "Estimate until Twilio's price arrives", estimate: "Estimate", unpriced: "No price set" };
 const name = (c: CostRow) => c.other_number?.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3") ?? `${c.direction === "outbound" ? "Outgoing" : "Incoming"} call`;
 const icon = (c: CostRow) => <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted">{c.direction === "outbound" ? <PhoneOutgoing className="size-4" /> : <PhoneIncoming className="size-4" />}</span>;
-const amount = (c: CostRow) => (c.ended ? money(total(c.items)) : "Waiting for Twilio");
+const waiting = (c: CostRow) => c.items.some((i) => i.source === "waiting");
+const amount = (c: CostRow) => (c.ended ? `${waiting(c) ? "About " : ""}${money(total(c.items))}` : "Not checked yet");
 
 export function CostsView({ calls, days, open, plans, initialRates, card, readOnly }: {
   calls: CostRow[]; days: number; open: string | null; plans: PlanRow[]; initialRates: CallRates; card: { percent: number; fixed: number }; readOnly: boolean;
@@ -43,7 +44,7 @@ export function CostsView({ calls, days, open, plans, initialRates, card, readOn
         {[7, 30, 90, 365].map((d) => <Button key={d} size="sm" variant={d === days ? "default" : "outline"} nativeButton={false} render={<Link href={`/admin/redial/costs?days=${d}`} />}>{d === 365 ? "1 year" : `${d} days`}</Button>)}
       </div>
       <div className="stat-row grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Total cost" value={money(sum)} hint={`${priced.length} of ${calls.length} calls priced`} />
+        <StatCard label="Total cost" value={money(sum)} hint={`${priced.length} of ${calls.length} calls${priced.some(waiting) ? `, ${priced.filter(waiting).length} waiting for Twilio's price` : " priced"}`} />
         <StatCard label="Average per call" value={priced.length ? money(sum / priced.length) : "—"} />
         <StatCard label="Average per minute" value={talk > 0 ? money(sum / talk) : "—"} hint={`${talk.toFixed(1)} minutes of calls`} />
         <StatCard label="One assistant minute" value={money(screeningMinute(initialRates))} hint="Call + audio + AI voice" />
@@ -67,7 +68,7 @@ export function CostsView({ calls, days, open, plans, initialRates, card, readOn
           searchText={(c) => [name(c), c.line_label, c.owner_email].filter(Boolean).join(" ")} date={(c) => c.started_at}
           filters={[
             { id: "all", label: "All", test: () => true }, { id: "in", label: "Inbound", test: (c) => c.direction !== "outbound" }, { id: "out", label: "Outbound", test: (c) => c.direction === "outbound" },
-            { id: "ai", label: "With the assistant", test: (c) => Boolean(c.ai_seconds) }, { id: "wait", label: "Waiting", test: (c) => !c.ended },
+            { id: "ai", label: "With the assistant", test: (c) => Boolean(c.ai_seconds) }, { id: "wait", label: "Waiting for Twilio", test: (c) => !c.ended || waiting(c) },
           ]}
           columns={[
             { id: "call", label: "Call", sort: name, cell: (c) => <span className="flex items-center gap-2.5">{icon(c)}<span className="font-medium">{name(c)}</span></span> },
@@ -96,7 +97,8 @@ function Breakdown({ call: c }: { call: CostRow }) {
         <StatCard label="Redial pays" value={c.ended ? money(t) : "—"} />
         <StatCard label="Customer pays" value={userCost(c.ai_seconds)} hint="From their monthly plan" />
       </div>
-      {!c.ended && <p className="rounded-xl border p-4 text-sm">Twilio hasn&apos;t priced this call yet. It usually takes a few minutes, and an hour at most.</p>}
+      {!c.ended && <p className="rounded-xl border p-4 text-sm">The first estimate appears a few minutes after the call ends.</p>}
+      {waiting(c) && <p className="rounded-xl border p-4 text-sm">Twilio hasn&apos;t sent its final price yet, which can take hours. We check every half hour and update this for you.</p>}
       {GROUPS.map((g) => {
         const rows = c.items.filter((i) => i.group === g.id);
         return rows.length > 0 && (
