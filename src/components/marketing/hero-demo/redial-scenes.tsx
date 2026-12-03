@@ -19,8 +19,8 @@ const CALLER = "Dana Ortiz";
 const COMPANY = "Summit Roofing";
 const NUMBER = "(480) 555-0142";
 
-function Bubble({ who, children }: { who: "ai" | "caller" | "you"; children: React.ReactNode }) {
-  const label = who === "ai" ? "{agent} · your agent" : who === "caller" ? CALLER : "You";
+export function Bubble({ who, name = CALLER, children }: { who: "ai" | "caller" | "you"; name?: string; children: React.ReactNode }) {
+  const label = who === "ai" ? "{agent} · your agent" : who === "caller" ? name : "You";
   return (
     <div className={cn("flex max-w-[88%] gap-2 rounded-2xl px-3 py-2 text-[13px] leading-snug", who === "caller" ? "ml-auto rounded-br-sm bg-primary/10" : who === "you" ? "rounded-bl-sm bg-emerald-500/10" : "rounded-bl-sm bg-muted")}>
       {who === "ai" ? <Bot className="mt-0.5 size-3.5 shrink-0" /> : <User className="mt-0.5 size-3.5 shrink-0" />}
@@ -175,7 +175,7 @@ const AGENT_CONTROLS = [
 ];
 
 // While the agent talks: listen, guide, take over, transfer.
-function AgentControls({ active }: { active?: string }) {
+export function AgentControls({ active }: { active?: string }) {
   return (
     <div className="mt-3 grid grid-cols-4 gap-2">
       {AGENT_CONTROLS.map(({ key, icon: Icon, label }) => (
@@ -191,7 +191,7 @@ function AgentControls({ active }: { active?: string }) {
 }
 
 // Once you're talking: an ordinary call.
-function YourControls() {
+export function YourControls() {
   return (
     <div className="mt-3 grid grid-cols-4 gap-2 text-[11px]">
       {[{ icon: MicOff, label: "Mute" }, { icon: Grid3x3, label: "Keypad" }, { icon: Volume2, label: "Speaker" }].map(({ icon: Icon, label }) => (
@@ -365,7 +365,7 @@ function TransferScene({ t }: SceneProps) {
 // to read, so the whole demo plays this many times slower.
 const SLOW = 1.5;
 
-function slowed({ Scene, ms, cursor, ...rest }: DemoScene): DemoScene {
+export function slowed({ Scene, ms, cursor, ...rest }: DemoScene): DemoScene {
   return {
     ...rest,
     ms: ms * SLOW,

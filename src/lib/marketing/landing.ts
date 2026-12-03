@@ -525,7 +525,7 @@ export const BASE: Record<Landing["kind"], string> = { feature: "/features", ind
 export const landingPath = (l: Landing) => `${BASE[l.kind]}/${l.slug}`;
 
 // Ad landing pages (/lp/<slug>): a focused version of one page above, with
-// the ad's headline, no site menu, and a promo code on signup so each
+// the ad's headline and a promo code on signup so each
 // campaign's signups can be told apart. Not indexed (robots noindex).
 export type AdLanding = { slug: string; base: string; headline: string; lead: string; promo?: string };
 export const AD_LANDINGS: AdLanding[] = [

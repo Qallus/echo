@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { Named } from "@/components/marketing/agent-name";
 import { FinalCta } from "@/components/marketing/home/final-cta";
+import { LandingDemo } from "@/components/marketing/landing-demo";
 import { JsonLd } from "@/components/marketing/json-ld";
 import { Button } from "@/components/ui/button";
 import { LANDINGS, landingPath, type Landing, type LandingIcon } from "@/lib/marketing/landing";
@@ -36,9 +37,10 @@ export function LandingPage({ page, ad, headline, lead }: { page: Landing; ad?: 
       {!ad && <JsonLd data={breadcrumbJsonLd(path, page.name)} />}
       <JsonLd data={{ "@context": "https://schema.org", "@type": "FAQPage", url: `${SITE}${path}`, mainEntity: page.faq.map((f) => ({ "@type": "Question", name: plain(f.q), acceptedAnswer: { "@type": "Answer", text: plain(f.a) } })) }} />
 
-      <section className="mx-auto w-full max-w-6xl px-4 pt-16 pb-12 sm:px-6 sm:pt-24">
+      <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pt-16 pb-12 sm:px-6 sm:pt-24 lg:grid-cols-[minmax(0,1fr)_22rem] lg:py-14">
+        <div>
         <p className="text-sm font-medium text-muted-foreground">{page.eyebrow}</p>
-        <h1 className="mt-3 max-w-4xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl"><Named text={headline ?? page.title} /></h1>
+        <h1 className="mt-3 max-w-4xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl lg:text-5xl xl:text-6xl"><Named text={headline ?? page.title} /></h1>
         <p className="mt-5 max-w-2xl text-lg text-muted-foreground"><Named text={lead ?? page.lead} /></p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button size="lg" nativeButton={false} render={<Link href={signup} />}>{page.business ? "Set up your business line" : "Start free"} <ArrowRight /></Button>
@@ -48,6 +50,8 @@ export function LandingPage({ page, ad, headline, lead }: { page: Landing; ad?: 
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {["Start free", "Keep your number", "Set up in about five minutes"].map((t) => <span key={t} className="inline-flex items-center gap-1.5"><Check className="size-4" /> {t}</span>)}
         </p>
+        </div>
+        <LandingDemo kind={page.kind} slug={page.slug} name={page.name} />
       </section>
 
       <section className="border-t">

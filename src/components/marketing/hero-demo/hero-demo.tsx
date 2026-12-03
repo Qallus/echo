@@ -154,7 +154,7 @@ export function DeviceDemo({ scenes: SCENES, title, Logo = AudioLines, onLoop, p
         <span className={cn("absolute top-[28%] -left-[3px] h-[11%] w-[3px] rounded-l bg-neutral-700", desk("md:hidden"))} />
         <span className={cn("absolute top-[24%] -right-[3px] h-[14%] w-[3px] rounded-r bg-neutral-700", desk("md:hidden"))} />
 
-        <div ref={screenRef} className={cn("relative aspect-[375/812] overflow-hidden rounded-[2.6rem] bg-background", desk("md:aspect-[16/10] md:rounded-md"))}>
+        <div ref={screenRef} className={cn("relative isolate aspect-[375/812] overflow-hidden rounded-[2.6rem] bg-background", desk("md:aspect-[16/10] md:rounded-md"))}>
           <div ref={canvasRef} className={cn("@container absolute top-0 left-0 flex h-[812px] w-[375px] origin-top-left flex-col", desk("md:h-[525px] md:w-[840px]"))}>
             {/* Phone: status bar and app header. */}
             <div className={cn("flex h-12 shrink-0 items-end justify-between px-8 pb-1.5 text-[13px] font-semibold", desk("md:hidden"), full && "absolute inset-x-0 top-0 z-10", full === "dark" && "text-white")}>
