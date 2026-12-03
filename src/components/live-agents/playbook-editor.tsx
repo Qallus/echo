@@ -11,7 +11,7 @@ import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { PLAYBOOK_MAX, STARTER_STEPS, type Playbook, type PlaybookPart } from "@/lib/live-agents/playbook";
-import { savePlaybookPart } from "@/lib/live-agents/playbook-actions";
+import { savePlaybookPart, saveTransferNumber } from "@/lib/live-agents/playbook-actions";
 
 // A business writes its playbook here: call steps, people and products. Each
 // row opens in a side panel. The preview shows what its Live Agents see.
@@ -32,7 +32,7 @@ const PARTS: Record<PlaybookPart, { title: string; one: string; desc: string; ic
     sub: (r) => [r.job, r.ext && `ext. ${r.ext}`, r.status === "away" ? "Away" : "Available"].filter(Boolean).join(" · "),
     fields: [
       { key: "name", label: "Name", max: 60, required: true }, { key: "job", label: "Job", max: 60 },
-      { key: "ext", label: "Extension", max: 6, hint: "Numbers only, up to 6." }, { key: "status", label: "Available now", max: 10, status: true },
+      { key: "ext", label: "Extension", max: 6, hint: "Numbers only, up to 6." }, { key: "phone", label: "Transfer number", max: 24, hint: "Optional. Agents can send calls here but never see the number." }, { key: "status", label: "Available now", max: 10, status: true },
     ],
   },
   products: {
@@ -42,9 +42,10 @@ const PARTS: Record<PlaybookPart, { title: string; one: string; desc: string; ic
 };
 const ORDER: PlaybookPart[] = ["steps", "people", "products"];
 
-export function PlaybookEditor({ workspaces, playbooks }: { workspaces: { id: string; name: string }[]; playbooks: Record<string, Playbook> }) {
+export function PlaybookEditor({ workspaces, playbooks, numbers }: { workspaces: { id: string; name: string }[]; playbooks: Record<string, Playbook>; numbers: Record<string, Record<string, string>> }) {
   const [ws, setWs] = useState(workspaces[0].id);
   const [books, setBooks] = useState(playbooks);
+  const [phones, setPhones] = useState(numbers);
   const [edit, setEdit] = useState<{ part: PlaybookPart; row: Row; isNew: boolean } | null>(null);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
@@ -52,13 +53,20 @@ export function PlaybookEditor({ workspaces, playbooks }: { workspaces: { id: st
   const business = workspaces.find((w) => w.id === ws)!.name;
   const rowsOf = (part: PlaybookPart) => book[part] as unknown as Row[];
 
-  const save = (part: PlaybookPart, rows: Row[]) => start(async () => {
+  // `person`: also save (or, with "", remove) that person's transfer number.
+  const save = (part: PlaybookPart, rows: Row[], person?: { id: string; phone: string }) => start(async () => {
     setError(undefined);
+    if (person && person.phone.trim() !== (phones[ws]?.[person.id] ?? "")) {
+      const n = await saveTransferNumber(ws, person.id, person.phone);
+      if (n.error) { setError(n.error); return; }
+      setPhones((x) => ({ ...x, [ws]: { ...x[ws], [person.id]: n.number ?? "" } }));
+    }
     const r = await savePlaybookPart(ws, part, rows as never);
     if (r.error) { setError(r.error); return; }
     setBooks((b) => ({ ...b, [ws]: { ...b[ws], [part]: rows } }));
     setEdit(null);
   });
+  const open = (part: PlaybookPart, r: Row) => setEdit({ part, row: part === "people" ? { ...r, phone: phones[ws]?.[r.id] ?? "" } : { ...r }, isNew: false });
   const add = (part: PlaybookPart) => setEdit({ part, isNew: true, row: { id: crypto.randomUUID(), ...(part === "people" ? { status: "available" } : {}) } });
   const move = (part: PlaybookPart, i: number, by: number) => {
     const rows = [...rowsOf(part)];
@@ -70,7 +78,8 @@ export function PlaybookEditor({ workspaces, playbooks }: { workspaces: { id: st
     const missing = PARTS[edit.part].fields.find((f) => f.required && !edit.row[f.key]?.trim());
     if (missing) { setError(`Add: ${missing.label.toLowerCase()}.`); return; }
     const rows = rowsOf(edit.part);
-    save(edit.part, edit.isNew ? [...rows, edit.row] : rows.map((r) => (r.id === edit.row.id ? edit.row : r)));
+    const { phone = "", ...row } = edit.row;
+    save(edit.part, edit.isNew ? [...rows, row as Row] : rows.map((r) => (r.id === row.id ? (row as Row) : r)), edit.part === "people" ? { id: row.id, phone } : undefined);
   };
   const close = () => { setEdit(null); setError(undefined); };
 
@@ -97,7 +106,7 @@ export function PlaybookEditor({ workspaces, playbooks }: { workspaces: { id: st
                 <ol className="mt-4 divide-y rounded-xl border">
                   {rows.map((r, i) => (
                     <li key={r.id} className="flex items-center gap-1 p-2">
-                      <button type="button" onClick={() => setEdit({ part, row: { ...r }, isNew: false })} className="min-w-0 flex-1 rounded-lg px-2 py-1 text-left hover:bg-muted">
+                      <button type="button" onClick={() => open(part, r)} className="min-w-0 flex-1 rounded-lg px-2 py-1 text-left hover:bg-muted">
                         <span className="block truncate text-sm font-medium">{part === "steps" ? `${i + 1}. ` : ""}{r.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">{sub(r)}</span>
                       </button>
@@ -106,7 +115,7 @@ export function PlaybookEditor({ workspaces, playbooks }: { workspaces: { id: st
                         <Button size="icon-sm" variant="ghost" disabled={pending || i === 0} aria-label={`Move ${r.name} up`} onClick={() => move(part, i, -1)}><ArrowUp /></Button>
                         <Button size="icon-sm" variant="ghost" disabled={pending || i === rows.length - 1} aria-label={`Move ${r.name} down`} onClick={() => move(part, i, 1)}><ArrowDown /></Button>
                       </>}
-                      <Button size="icon-sm" variant="ghost" disabled={pending} aria-label={`Edit ${r.name}`} onClick={() => setEdit({ part, row: { ...r }, isNew: false })}><Pencil /></Button>
+                      <Button size="icon-sm" variant="ghost" disabled={pending} aria-label={`Edit ${r.name}`} onClick={() => open(part, r)}><Pencil /></Button>
                     </li>
                   ))}
                 </ol>
@@ -128,7 +137,7 @@ export function PlaybookEditor({ workspaces, playbooks }: { workspaces: { id: st
           <div className="flex items-center gap-2">
             <Button disabled={pending} onClick={saveEdit}>{pending ? "Saving…" : "Save"}</Button>
             <Button variant="outline" onClick={close}>Cancel</Button>
-            {!edit.isNew && <Button variant="ghost" className="ml-auto text-destructive" disabled={pending} onClick={() => save(edit.part, rowsOf(edit.part).filter((r) => r.id !== edit.row.id))}><Trash2 /> Remove</Button>}
+            {!edit.isNew && <Button variant="ghost" className="ml-auto text-destructive" disabled={pending} onClick={() => save(edit.part, rowsOf(edit.part).filter((r) => r.id !== edit.row.id), edit.part === "people" ? { id: edit.row.id, phone: "" } : undefined)}><Trash2 /> Remove</Button>}
           </div>
         )}>
         {edit && (
@@ -141,7 +150,7 @@ export function PlaybookEditor({ workspaces, playbooks }: { workspaces: { id: st
                   <Label htmlFor={id}>{f.label}</Label>
                   {f.status ? <Switch id={id} className="block" checked={edit.row.status !== "away"} onCheckedChange={(on) => set(on ? "available" : "away")} />
                     : f.long ? <Textarea id={id} rows={4} maxLength={f.max} value={edit.row[f.key] ?? ""} onChange={(e) => set(e.target.value)} />
-                      : <Input id={id} maxLength={f.max} inputMode={f.key === "ext" ? "numeric" : undefined} value={edit.row[f.key] ?? ""} onChange={(e) => set(f.key === "ext" ? e.target.value.replace(/\D/g, "") : e.target.value)} />}
+                      : <Input id={id} maxLength={f.max} inputMode={f.key === "ext" ? "numeric" : f.key === "phone" ? "tel" : undefined} value={edit.row[f.key] ?? ""} onChange={(e) => set(f.key === "ext" ? e.target.value.replace(/\D/g, "") : e.target.value)} />}
                   {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
                 </div>
               );

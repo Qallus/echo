@@ -36,6 +36,16 @@ export async function liveAgentForLine(db: SupabaseClient, lineId: string): Prom
   return null;
 }
 
+// The agent on one booking, to ring again after a transfer nobody took.
+export async function handoffFor(db: SupabaseClient, engagementId: string): Promise<Handoff | null> {
+  const { data } = await db.from("live_agent_engagements")
+    .select("id, type, workspace_id, agent_id, live_agents!inner (user_id, status), live_agent_threads!inner (business_name, blocked_by)")
+    .eq("id", engagementId).eq("status", "active").maybeSingle();
+  const e = data as unknown as { id: string; type: string; workspace_id: string; agent_id: string; live_agents: { user_id: string | null; status: string }; live_agent_threads: { business_name: string; blocked_by: string | null } } | null;
+  if (!e?.live_agents.user_id || !["live", "paused"].includes(e.live_agents.status) || e.live_agent_threads.blocked_by) return null;
+  return { engagementId: e.id, agentId: e.agent_id, agentUserId: e.live_agents.user_id, workspaceId: e.workspace_id, businessName: e.live_agent_threads.business_name, type: e.type };
+}
+
 // Starts a call session and returns the TwiML that rings the agent's browser.
 // The Dial action comes back to the dial webhook with &agent=<session>.
 export async function ringLiveAgent(db: SupabaseClient, h: Handoff, o: { callId: string; lineNumber: string; caller: string | null; reason: string | null }): Promise<string | null> {
@@ -46,5 +56,5 @@ export async function ringLiveAgent(db: SupabaseClient, h: Handoff, o: { callId:
   const params = [
     ["business", h.businessName], ["engagement", h.engagementId], ["session", s.id], ["caller", o.caller ?? ""], ["reason", o.reason ?? ""],
   ].map(([k, v]) => `<Parameter name="${k}" value="${xml(v.slice(0, 200))}"/>`).join("");
-  return `<Say>One moment while I connect you.</Say><Dial timeout="20" callerId="${xml(o.lineNumber)}" action="${xml(redialUrl("dial", o.callId, `&agent=${s.id}`))}"><Client><Identity>${liveAgentIdentity(h.agentUserId)}</Identity>${params}</Client></Dial>`;
+  return `<Say>One moment while I connect you.</Say><Dial timeout="20" callerId="${xml(o.lineNumber)}" action="${xml(redialUrl("dial", o.callId, `&agent=${s.id}`))}"><Client statusCallback="${xml(redialUrl("live-agent", o.callId, `&s=${s.id}&step=leg`))}" statusCallbackEvent="answered completed"><Identity>${liveAgentIdentity(h.agentUserId)}</Identity>${params}</Client></Dial>`;
 }

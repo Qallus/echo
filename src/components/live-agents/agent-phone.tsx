@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { PlaybookView } from "@/components/live-agents/playbook-view";
 import { Pick } from "@/components/ui/pick";
 import { agentDeskToken } from "@/lib/live-agents/agent-actions";
+import { transferCall } from "@/lib/live-agents/playbook-actions";
 import type { Playbook } from "@/lib/live-agents/playbook";
 import { cn } from "@/lib/utils";
 
-type Incoming = { business: string; caller: string; reason: string; engagement: string };
+type Incoming = { business: string; caller: string; reason: string; engagement: string; session: string };
 type State = "off" | "starting" | "ready" | "ringing" | "on-call";
 
 const pretty = (n: string) => n.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
@@ -20,7 +21,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 // missed calls (and, soon, the AI's handoffs) ring here with a call card.
 // Each booking brings its script and the business's playbook (call steps, people,
 // products). Between calls the agent can open any client's playbook to practice.
-export type DeskClient = { business: string; script: string | null; playbook: Playbook | null };
+export type DeskClient = { business: string; script: string | null; playbook: Playbook | null; transfer: string[] };
 
 export function AgentPhone({ clients, agentName }: { clients: Record<string, DeskClient>; agentName: string }) {
   const ids = Object.keys(clients);
@@ -28,6 +29,7 @@ export function AgentPhone({ clients, agentName }: { clients: Record<string, Des
   const [state, setState] = useState<State>("off");
   const [error, setError] = useState<string>();
   const [info, setInfo] = useState<Incoming | null>(null);
+  const [sent, setSent] = useState<string>();
   const [muted, setMuted] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const device = useRef<Device | null>(null);
@@ -53,8 +55,9 @@ export function AgentPhone({ clients, agentName }: { clients: Record<string, Des
       const d = new TwilioDevice(r.token, { codecPreferences: [TwilioCall.Codec.Opus, TwilioCall.Codec.PCMU], closeProtection: true });
       d.on("incoming", (c: Call) => {
         const p = c.customParameters;
-        setInfo({ business: p.get("business") ?? "A business", caller: p.get("caller") ?? "", reason: p.get("reason") ?? "", engagement: p.get("engagement") ?? "" });
+        setInfo({ business: p.get("business") ?? "A business", caller: p.get("caller") ?? "", reason: p.get("reason") ?? "", engagement: p.get("engagement") ?? "", session: p.get("session") ?? "" });
         call.current = c;
+        setSent(undefined);
         setState("ringing");
         c.on("accept", () => { setSeconds(0); setState("on-call"); });
         c.on("disconnect", reset); c.on("cancel", reset); c.on("reject", reset);
@@ -73,6 +76,12 @@ export function AgentPhone({ clients, agentName }: { clients: Record<string, Des
 
   function turnOff() { device.current?.destroy(); device.current = null; reset(); setState("off"); }
 
+  // Sending the call on ends this leg; Redial rings back if nobody takes it.
+  const send = async (personId: string, name: string, note: string) => {
+    const r = await transferCall(info?.session ?? "", personId, note);
+    if (r.ok) setSent(name);
+    return r.error;
+  };
   const script = info?.engagement ? clients[info.engagement]?.script : null;
   const deskId = info ? info.engagement : clients[picked] ? picked : ids[0];
   const client = deskId ? clients[deskId] : undefined;
@@ -119,6 +128,7 @@ export function AgentPhone({ clients, agentName }: { clients: Record<string, Des
           </div>
         </div>
       )}
+      {sent && <p role="status" className="mt-3 rounded-lg bg-emerald-500/10 p-3 text-sm">Call sent to {sent}. If they don&apos;t take it, it rings you again.</p>}
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
 
       {client && (
@@ -127,7 +137,7 @@ export function AgentPhone({ clients, agentName }: { clients: Record<string, Des
             <p className="text-sm font-semibold">{client.business} playbook</p>
             {!info && ids.length > 1 && <Pick label="Business" size="sm" className="w-56" value={deskId} onChange={setPicked} options={ids.map((id) => ({ value: id, label: clients[id].business }))} />}
           </div>
-          {hasBook ? <PlaybookView key={`${deskId}-${info ? "call" : "idle"}`} playbook={book} business={client.business} agent={agentName} /> : <p className="text-sm text-muted-foreground">{client.business} hasn&apos;t written a playbook yet.</p>}
+          {hasBook ? <PlaybookView key={`${deskId}-${info ? "call" : "idle"}`} playbook={book} business={client.business} agent={agentName} transfer={info && state === "on-call" ? { people: client.transfer, send } : undefined} /> : <p className="text-sm text-muted-foreground">{client.business} hasn&apos;t written a playbook yet.</p>}
         </div>
       )}
     </section>

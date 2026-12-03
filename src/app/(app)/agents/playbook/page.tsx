@@ -1,7 +1,7 @@
 import { AgentTabs } from "@/components/live-agents/agent-tabs";
 import { PlaybookEditor } from "@/components/live-agents/playbook-editor";
 import { listWorkspaces, requireUser } from "@/lib/data";
-import { playbooksFor } from "@/lib/live-agents/playbook-data";
+import { playbooksFor, transferNumbers } from "@/lib/live-agents/playbook-data";
 
 export const metadata = { title: "Playbook · Live Agents · Redial" };
 
@@ -9,7 +9,8 @@ export const metadata = { title: "Playbook · Live Agents · Redial" };
 export default async function PlaybookPage() {
   await requireUser();
   const mine = (await listWorkspaces()).filter((w) => w.role === "owner" || w.role === "admin");
-  const { ready, byWorkspace } = await playbooksFor(mine.map((w) => w.id));
+  const ids = mine.map((w) => w.id);
+  const [{ ready, byWorkspace }, numbers] = await Promise.all([playbooksFor(ids), transferNumbers(ids)]);
   return (
     <div className="w-full space-y-5 px-4 py-6 sm:px-6 lg:px-8 2xl:px-10">
       <div className="max-md:sr-only">
@@ -19,7 +20,7 @@ export default async function PlaybookPage() {
       <AgentTabs />
       {!mine.length ? <p className="text-sm text-muted-foreground">Only a business&apos;s owners and admins can edit its playbook.</p>
         : !ready ? <p className="text-sm text-muted-foreground">The playbook couldn&apos;t load. Please try again soon.</p>
-          : <PlaybookEditor workspaces={mine.map((w) => ({ id: w.id, name: w.isPersonal ? "Personal" : w.name }))} playbooks={byWorkspace} />}
+          : <PlaybookEditor workspaces={mine.map((w) => ({ id: w.id, name: w.isPersonal ? "Personal" : w.name }))} playbooks={byWorkspace} numbers={numbers} />}
     </div>
   );
 }

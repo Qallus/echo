@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { Check, PhoneForwarded } from "lucide-react";
 import { fillIn, type Playbook } from "@/lib/live-agents/playbook";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +10,20 @@ import { cn } from "@/lib/utils";
 
 const TABS = ["People", "Products"] as const;
 
-export function PlaybookView({ playbook, business, agent }: { playbook: Playbook; business: string; agent: string }) {
+// `transfer` is set during a call: who can take it, and how to send it.
+export type DeskTransfer = { people: string[]; send: (personId: string, name: string, note: string) => Promise<string | undefined> };
+
+export function PlaybookView({ playbook, business, agent, transfer }: { playbook: Playbook; business: string; agent: string; transfer?: DeskTransfer }) {
+  const [to, setTo] = useState<string>();
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const send = async (id: string, name: string) => {
+    if (!transfer) return;
+    setSending(true); setProblem(undefined);
+    setProblem(await transfer.send(id, name, note));
+    setSending(false);
+  };
   const [step, setStep] = useState(0);
   const [tab, setTab] = useState<(typeof TABS)[number]>("People");
   const [find, setFind] = useState("");
@@ -62,10 +75,24 @@ export function PlaybookView({ playbook, business, agent }: { playbook: Playbook
         <input aria-label={`Find in ${tab.toLowerCase()}`} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find" className="mt-2 w-full rounded-lg border bg-transparent px-3 py-1.5 text-base sm:text-sm" />
         <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto">
           {tab === "People" ? (shownPeople.length ? shownPeople.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 rounded-xl bg-muted/50 p-3 text-sm">
+            <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-muted/50 p-3 text-sm">
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", p.status === "available" ? "bg-emerald-600" : "bg-zinc-400")} />
               <span className="min-w-0 flex-1 leading-tight"><span className="block font-medium break-words">{p.name}</span><span className="text-xs text-muted-foreground">{[p.job, p.status === "available" ? "Available" : "Away"].filter(Boolean).join(" · ")}</span></span>
               {p.ext && <span className="text-xs whitespace-nowrap">ext. {p.ext}</span>}
+              {transfer?.people.includes(p.id) && p.status === "available" && to !== p.id && (
+                <button type="button" onClick={() => { setTo(p.id); setNote(""); setProblem(undefined); }} aria-label={`Transfer to ${p.name}`} className="flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"><PhoneForwarded className="size-3.5" /> Transfer</button>
+              )}
+              {transfer && to === p.id && (
+                <div className="basis-full space-y-2">
+                  <input autoFocus aria-label={`Note for ${p.name}`} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who's calling and why" className="w-full rounded-lg border bg-background px-3 py-2 text-base sm:text-sm" />
+                  <p className="text-xs text-muted-foreground">{p.name} hears your note, then presses 1. If they don&apos;t, the call rings you again.</p>
+                  {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
+                  <div className="flex gap-2">
+                    <button type="button" disabled={sending} onClick={() => send(p.id, p.name)} className="flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{sending ? "Sending…" : "Send call"}</button>
+                    <button type="button" disabled={sending} onClick={() => setTo(undefined)} className="rounded-lg border px-3 py-2 text-xs">Cancel</button>
+                  </div>
+                </div>
+              )}
             </li>
           )) : none) : shownProducts.length ? shownProducts.map((p) => (
             <li key={p.id} className="rounded-xl bg-muted/50 p-3 text-sm">
