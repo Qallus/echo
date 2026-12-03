@@ -53,7 +53,7 @@ export default async function LiveAgentsPage({ searchParams }: { searchParams: P
             <div key={t.label} className="rounded-2xl border bg-card p-4">
               <p className="text-xs text-muted-foreground">{t.label}</p>
               <p className="mt-1 text-xl font-semibold sm:text-2xl">
-                {t.value} {t.extra && <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400">● {t.extra}</span>}
+                {t.value} {t.extra && <span className="text-sm font-medium text-emerald-700 dark:text-emerald-400">● {t.extra}</span>}
               </p>
             </div>
           ))}

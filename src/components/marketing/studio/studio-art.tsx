@@ -86,7 +86,7 @@ export function StudioArt({ className }: { className?: string }) {
                   <div className="flex items-center gap-3">
                     <div key={engine.id} className="hero-in w-28 shrink-0 rounded-lg border border-primary bg-primary/10 px-2.5 py-1.5">
                       <p className="text-xs font-semibold">{engine.voice}</p>
-                      <p className="text-[10px] text-muted-foreground">{engine.detail}</p>
+                      <p className="text-[10px] text-foreground/70">{engine.detail}</p>
                     </div>
                     <p className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">&ldquo;{SCRIPT}&rdquo;</p>
                   </div>

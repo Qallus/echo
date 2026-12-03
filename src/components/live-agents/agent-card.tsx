@@ -39,7 +39,7 @@ export function AgentCard({ agent: a, skills, hiring, layout = "grid", active, o
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             <AgentBadges badges={a.badges} demo={a.isDemo} />
-            <span className={cn("text-xs", a.availableNow ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
+            <span className={cn("text-xs", a.availableNow ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
               {a.availableNow ? "● Available now" : "○ By schedule"}
             </span>
           </div>

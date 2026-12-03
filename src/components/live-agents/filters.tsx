@@ -96,7 +96,7 @@ export function ViewToggle({ view }: { view: Filters["view"] }) {
   return (
     <div className="inline-flex rounded-lg border bg-card p-1" role="group" aria-label="View">
       {opts.map(({ id, label, icon: Icon }) => (
-        <button key={id} type="button" aria-pressed={view === id} onClick={() => go(id)}
+        <button key={id} type="button" aria-label={label} aria-pressed={view === id} onClick={() => go(id)}
           className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition", view === id ? "bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>
           <Icon className="size-3.5" /> <span className={cn(id === "grid" && "hidden sm:inline")}>{label}</span>
         </button>

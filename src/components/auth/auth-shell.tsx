@@ -6,7 +6,7 @@ export function AuthShell({ title, subtitle, children, footer, tags }: {
   title: string; subtitle?: string; children: React.ReactNode; footer?: React.ReactNode; tags?: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-muted/40 px-4 py-10">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-muted/40 px-4 py-10">
       <div className="w-full max-w-sm space-y-6 rounded-xl border bg-background p-8 shadow-sm">
         <div className="space-y-2 text-center">
           <div className="flex items-center justify-center gap-2">
@@ -22,6 +22,6 @@ export function AuthShell({ title, subtitle, children, footer, tags }: {
       <SiteAnalytics />
       {/* Tracking tags: passed in by the server pages (signup, login); this shell is also used by client pages. */}
       {tags}
-    </div>
+    </main>
   );
 }

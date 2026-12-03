@@ -133,7 +133,7 @@ export default function RecordingStudioPage() {
             {[
               { name: "Main greeting", meta: "Greeting · 0:12", status: "Live", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
               { name: "Sales and service menu", meta: "Phone menu · 0:18", status: "Approved", tone: "bg-sky-500/15 text-sky-700 dark:text-sky-300" },
-              { name: "After hours", meta: "Greeting · 0:15", status: "In review", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+              { name: "After hours", meta: "Greeting · 0:15", status: "In review", tone: "bg-amber-500/15 text-amber-800 dark:text-amber-300" },
               { name: "Hold music with update", meta: "Hold message · 0:45", status: "Draft", tone: "bg-muted text-muted-foreground" },
             ].map((r) => (
               <div key={r.name} className="flex items-center gap-3 rounded-xl border bg-card p-3">
