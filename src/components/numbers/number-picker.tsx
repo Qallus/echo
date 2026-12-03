@@ -5,45 +5,16 @@ import { useCallback, useEffect, useState, useSyncExternalStore, useTransition }
 import { Check, Loader2, MapPin, MessageSquare, Phone, Search, ShoppingCart, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Pick } from "@/components/ui/pick";
 import { cn } from "@/lib/utils";
 import { PICK_KEY, toDigits, type NumberResult } from "./keypad";
+import { REGIONS, STATE_NAMES, type Place } from "./places";
 import { addToCart } from "@/lib/billing/cart";
 
 // Search real, available phone numbers and get one: "Get this number" keeps
 // the pick in this browser and puts a Phone number in the cart ($5/mo, or
 // $2.50/mo with a Redial plan). It's bought from Twilio after payment (Stripe
 // webhook -> lib/redial/numbers.ts). Numbers aren't held until then.
-
-// Popular places by region. A chip with a city searches that city within the
-// area code (Vancouver WA shares 360 with much of western Washington).
-type Place = { label: string; area: string; city?: string; state?: string };
-const REGIONS: { name: string; places: Place[] }[] = [
-  { name: "Arizona", places: [
-    { label: "Phoenix", area: "602" }, { label: "East Valley", area: "480" }, { label: "West Valley", area: "623" },
-    { label: "Tucson", area: "520" }, { label: "Flagstaff", area: "928" },
-  ] },
-  { name: "Pacific Northwest", places: [
-    { label: "Seattle", area: "206" }, { label: "Tacoma", area: "253" }, { label: "Vancouver, WA", area: "360", city: "Vancouver", state: "WA" },
-    { label: "Bellevue / Everett", area: "425" }, { label: "Spokane", area: "509" }, { label: "Portland", area: "503" },
-  ] },
-  { name: "California & West", places: [
-    { label: "Los Angeles", area: "213" }, { label: "San Francisco", area: "415" }, { label: "San Diego", area: "619" },
-    { label: "San Jose", area: "408" }, { label: "Sacramento", area: "916" }, { label: "Las Vegas", area: "702" },
-    { label: "Salt Lake City", area: "801" }, { label: "Denver", area: "303" },
-  ] },
-  { name: "Texas & Central", places: [
-    { label: "Dallas", area: "214" }, { label: "Houston", area: "713" }, { label: "Austin", area: "512" }, { label: "San Antonio", area: "210" },
-    { label: "Chicago", area: "312" }, { label: "Minneapolis", area: "612" }, { label: "Kansas City", area: "816" }, { label: "Detroit", area: "313" },
-  ] },
-  { name: "Southeast", places: [
-    { label: "Atlanta", area: "404" }, { label: "Miami", area: "305" }, { label: "Orlando", area: "407" }, { label: "Tampa", area: "813" },
-    { label: "Charlotte", area: "704" }, { label: "Nashville", area: "615" },
-  ] },
-  { name: "Northeast", places: [
-    { label: "New York", area: "212" }, { label: "Brooklyn / Queens", area: "718" }, { label: "Boston", area: "617" },
-    { label: "Philadelphia", area: "215" }, { label: "Washington, DC", area: "202" }, { label: "Columbus", area: "614" },
-  ] },
-];
 
 type Picked = { number: string; display: string; place: string | null; at: number };
 const listeners = new Set<() => void>();
@@ -75,13 +46,14 @@ export function NumberPicker({ compact = false }: { compact?: boolean }) {
   const [contains, setContains] = useState("");
   const [region, setRegion] = useState(REGIONS[0].name);
   const [place, setPlace] = useState<Place | null>(null);
+  const [state, setState] = useState("");
   const [results, setResults] = useState<NumberResult[] | null>(null);
   const [note, setNote] = useState<string>();
   const [pending, start] = useTransition();
   const raw = useSyncExternalStore(subscribe, readPick, () => null);
   const picked = (() => { try { return raw ? (JSON.parse(raw) as Picked) : null; } catch { return null; } })();
 
-  const run = useCallback((a: string, c: string, k: "local" | "tollfree", at?: Place | null) => start(async () => {
+  const run = useCallback((a: string, c: string, k: "local" | "tollfree", at?: { city?: string; state: string } | null) => start(async () => {
     setNote(undefined);
     const qs = new URLSearchParams({ type: k, ...(a ? { area: a } : {}), ...(c ? { contains: c } : {}), ...(at?.city ? { city: at.city } : {}), ...(at?.state ? { state: at.state } : {}) });
     const res = await fetch(`/api/numbers/search?${qs}`).catch(() => null);
@@ -90,7 +62,7 @@ export function NumberPicker({ compact = false }: { compact?: boolean }) {
     setResults(data.numbers ?? []);
     setNote(data.error ?? data.note);
   }), []);
-  const search = (a = area, c = contains, k = kind, at: Place | null = place?.area === a ? place : null) => run(a, c, k, at);
+  const search = (a = area, c = contains, k = kind) => run(a, c, k, place?.area === a ? place : state ? { state } : null);
 
   // A first look on /numbers: local numbers in the first area code.
   useEffect(() => { if (!compact) run(REGIONS[0].places[0].area, "", "local"); }, [compact, run]);
@@ -119,8 +91,12 @@ export function NumberPicker({ compact = false }: { compact?: boolean }) {
             </button>
           ))}
         </div>
-        <div className="grid gap-2 sm:grid-cols-[9rem_1fr_auto]">
-          <Input inputMode="numeric" maxLength={3} placeholder={kind === "local" ? "Area code" : "800, 888…"} value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, ""))} aria-label="Area code" />
+        <div className={cn("grid gap-2", kind === "local" ? "sm:grid-cols-[12rem_8rem_1fr_auto]" : "sm:grid-cols-[9rem_1fr_auto]")}>
+          {kind === "local" && (
+            <Pick label="State" value={state || "any"} onChange={(v) => { const st = v === "any" ? "" : v; setState(st); setPlace(null); setArea(""); run("", contains, "local", st ? { state: st } : null); }}
+              options={[{ value: "any", label: "Any state" }, ...STATE_NAMES.map(([value, label]) => ({ value, label }))]} />
+          )}
+          <Input inputMode="numeric" maxLength={3} placeholder={kind === "local" ? "Area code" : "800, 888…"} value={area} onChange={(e) => { setArea(e.target.value.replace(/\D/g, "")); setState(""); }} aria-label="Area code" />
           <Input placeholder="Digits or a word, e.g. 2255 or CALL" maxLength={10} value={contains} onChange={(e) => setContains(e.target.value)} aria-label="Digits or a word the number should contain" />
           <Button type="submit" disabled={pending}>{pending ? <Loader2 className="animate-spin" /> : <Search />} Search</Button>
         </div>
@@ -134,7 +110,7 @@ export function NumberPicker({ compact = false }: { compact?: boolean }) {
             </div>
             <div className="flex flex-wrap gap-1.5">
               {REGIONS.find((r) => r.name === region)!.places.map((p) => (
-                <button key={p.label} type="button" onClick={() => { setArea(p.area); setPlace(p); run(p.area, contains, "local", p); }}
+                <button key={p.label} type="button" onClick={() => { setArea(p.area); setPlace(p); setState(""); run(p.area, contains, "local", p); }}
                   className={cn("rounded-full border px-3 py-1 text-xs font-medium", place?.label === p.label ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
                   {p.label} <span className="tabular-nums">{p.area}</span>
                 </button>

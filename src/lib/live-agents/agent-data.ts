@@ -21,10 +21,10 @@ export type MyLiveAgent = LiveAgent & {
 
 const COLS = `id, handle, display_name, headline, bio, city, region, time_zone, geo_lat, geo_lng, years_experience, languages, industries, skills, equipment, workspace,
   experience, per_minute_cents, hourly_cents, retainer_cents, retainer_hours, availability, available_now, avatar_url, is_demo, indexable,
-  rating, review_count, engagement_count, reply_minutes, badges, created_at, status, setup_step, review_note, submitted_at, approved_at,
+  rating, review_count, engagement_count, reply_minutes, badges, created_at, status, setup_step, submitted_at, approved_at,
   live_agent_voice_samples (id, title, transcript, storage_path, duration_s, featured, ai_voice, sort, status)`;
 
-type MyRow = Row & { status: MyLiveAgent["status"]; setup_step: number; review_note: string | null; submitted_at: string | null; approved_at: string | null };
+type MyRow = Row & { status: MyLiveAgent["status"]; setup_step: number; submitted_at: string | null; approved_at: string | null };
 
 export const myLiveAgent = cache(async (): Promise<MyLiveAgent | null> => {
   const user = await getUser();
@@ -33,9 +33,11 @@ export const myLiveAgent = cache(async (): Promise<MyLiveAgent | null> => {
   const { data, error } = await supabase.from("live_agents").select(COLS).eq("user_id", user.id).maybeSingle();
   if (error || !data) return null;
   const r = data as unknown as MyRow;
+  // The staff note is only readable by the agent themselves.
+  const { data: note } = await supabase.rpc("my_live_agent_note");
   return {
     ...toAgent(r),
-    status: r.status, setupStep: r.setup_step, reviewNote: r.review_note, submittedAt: r.submitted_at, approvedAt: r.approved_at,
+    status: r.status, setupStep: r.setup_step, reviewNote: (note as string | null) ?? null, submittedAt: r.submitted_at, approvedAt: r.approved_at,
     avatarPath: r.avatar_url,
     clipStatus: Object.fromEntries((r.live_agent_voice_samples ?? []).map((s: SampleRow) => [s.id, (s.status ?? "pending") as VoiceClipStatus])),
   };

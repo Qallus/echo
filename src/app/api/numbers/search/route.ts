@@ -51,10 +51,11 @@ export async function GET(req: Request) {
 
   // Popular area codes run out (Phoenix's 480 and 602 often do): show other
   // numbers in the same state instead of nothing.
-  const fallbackState = type === "Local" && area ? AREA_STATE[area] : undefined;
+  const fallbackState = type === "Local" && area ? (STATES.has(state) ? state : AREA_STATE[area]) : undefined;
   if (!numbers.length && fallbackState) {
     const rest: Record<string, string> = { ...params, InRegion: fallbackState };
     delete rest.AreaCode;
+    delete rest.InLocality;
     const again = await twilioRequest(`/AvailablePhoneNumbers/US/${type}.json`, rest, "GET");
     numbers = again.ok ? toResults(again.data, type) : [];
     if (numbers.length) note = `No (${area}) numbers are available right now. Here are other ${fallbackState} numbers.`;

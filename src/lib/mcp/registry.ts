@@ -606,7 +606,7 @@ export const RESOURCES: Resource[] = [
     name: "live_agent_profile", domain: "live_agents", title: "Live Agent profiles",
     description: "Live Agent profiles: every live one, plus your own (any status). As an agent you can update your own profile's details, rates (cents) and availability; submitting for review and status changes happen in the Agent Desk. Rates: per_minute_cents 10-1000, hourly_cents 1000-20000, retainer_cents 10000-2000000.",
     table: "live_agents", access: {}, create: false, delete: false,
-    select: "id, user_id, handle, display_name, headline, bio, city, region, time_zone, years_experience, languages, industries, skills, experience, per_minute_cents, hourly_cents, retainer_cents, retainer_hours, availability, available_now, avatar_url, status, review_note, rating, review_count, engagement_count, reply_minutes, badges, is_demo, created_at, updated_at",
+    select: "id, user_id, handle, display_name, headline, bio, city, region, time_zone, years_experience, languages, industries, skills, experience, per_minute_cents, hourly_cents, retainer_cents, retainer_hours, availability, available_now, avatar_url, status, rating, review_count, engagement_count, reply_minutes, badges, is_demo, created_at, updated_at",
     listSelect: "id, handle, display_name, headline, city, region, languages, skills, per_minute_cents, hourly_cents, available_now, status, rating, review_count, is_demo, created_at",
     fields: z.object({
       headline: s(90).min(4), bio: s(600).nullable(), city: s(60), region: s(30), time_zone: s(40), years_experience: z.number().int().min(0).max(60),
