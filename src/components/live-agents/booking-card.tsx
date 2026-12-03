@@ -43,7 +43,7 @@ export function BookingCard({ agent: a, fees, name, preview = false, hiring = { 
         </div>
       )}
       <ul className="space-y-2 text-sm">
-        {["Your Redial AI answers first, then transfers", "Listen in, coach or take over any call", "Every call recorded and summarized by Echo", "Pay through Redial; disputes covered for 72 hours"].map((t) => (
+        {["Your Redial AI answers first", "Calls you miss go to your Live Agent", "They see your script and why the caller is calling", "Pay through Redial, with 72 hours to report a problem"].map((t) => (
           <li key={t} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> {t}</li>
         ))}
       </ul>

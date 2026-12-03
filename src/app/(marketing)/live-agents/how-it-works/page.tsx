@@ -17,7 +17,7 @@ export const metadata = {
 
 const STEPS = [
   { icon: Bot, title: "Your Redial AI answers every call", desc: "It greets callers by your business name, answers common questions, screens spam and takes messages on its own." },
-  { icon: Search, title: "Pick your Live Agents", desc: "Browse real, vetted people. Hear their voice samples and compare skills, languages, experience, availability and rates." },
+  { icon: Search, title: "Pick your Live Agents", desc: "Browse real people our team has reviewed. Hear their voice samples and compare skills, languages, experience, availability and rates." },
   { icon: CalendarDays, title: "Book the coverage you need", desc: "Per minute when calls need a person, scheduled shifts for lunch or launch day, or a monthly block of hours." },
   { icon: PhoneForwarded, title: "A person picks up when you can't", desc: "Your phone rings first. If you don't answer, the call goes to your Live Agent, who sees the number and why they're calling." },
   { icon: CircleDollarSign, title: "Pay through Redial", desc: "One bill for every agent. You have 72 hours to report a problem." },
@@ -47,7 +47,7 @@ const FAQ = [
   { q: "How is a Live Agent billed?", a: "On-demand is billed per connected minute, weekly. Shifts are authorized when you book and charged after the shift. Monthly plans include a block of hours, then per-minute. Redial adds a service fee to the agent's rate, shown before you book." },
   { q: "Can I listen to calls or take over?", a: "Not yet on Live Agent calls. Listening in, coaching and taking over work on calls your Redial AI is handling. You can message your agent any time." },
   { q: "Will the Live Agent see my customers' phone numbers?", a: "Calls reach the agent through Redial, never their personal phone, and messages between you and the agent stay on Redial. They do see the caller's number on their screen during the call." },
-  { q: "How are Live Agents vetted?", a: "Every profile is reviewed by the Redial team before it goes live, voice samples and photos are moderated, and identity is verified. Background-checked agents show a badge." },
+  { q: "How are Live Agents vetted?", a: "Every profile is reviewed by the Redial team before it goes live, and we check voice samples and photos. Stripe verifies an agent's identity before paying them. A badge on the profile shows any extra checks." },
   { q: "Can I choose agents by accent, age or gender?", a: "No. You can filter by skills, languages, industries, availability, experience and rate. Voice samples let you hear tone and clarity; they aren't for screening personal traits." },
 ];
 
@@ -61,7 +61,7 @@ export default async function HowItWorksPage() {
         <p className="text-sm font-medium text-muted-foreground">Redial Live Agents · How it works</p>
         <h1 className="mt-3 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">Live Agents. Real people for your calls, on demand.</h1>
         <p className="mt-5 max-w-2xl text-lg text-muted-foreground">
-          Live Agents answer calls for your business. Your Redial AI handles the routine calls; vetted people take the calls that need a human touch.
+          Live Agents answer calls for your business. Your Redial AI handles the routine calls; people we&apos;ve reviewed take the calls that need a human touch.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button size="lg" nativeButton={false} render={<Link href="/live-agents" />}>Browse Live Agents <ArrowRight /></Button>
@@ -149,7 +149,7 @@ export default async function HowItWorksPage() {
           <h2 className="mt-2 max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Each Live Agent sets their rate. You see the total before you book.</h2>
           <div className="mt-10 grid gap-4 md:grid-cols-3">
             {[
-              { t: "On-demand", p: "Per connected minute", d: "A person only when a call needs one. 1-minute minimum per call, billed weekly. Unanswered transfers are free." },
+              { t: "On-demand", p: "Per connected minute", d: "A person only when a call needs one. 1-minute minimum per call, billed weekly. Unanswered calls are free." },
               { t: "Shifts", p: "Per hour", d: "Book a block of time: lunch, a launch day, Saturday mornings. Authorized when you book, charged after the shift." },
               { t: "Monthly", p: "A block of hours", d: "A regular virtual receptionist. Hours included each month, then per minute. Cancel any month." },
             ].map((c) => (

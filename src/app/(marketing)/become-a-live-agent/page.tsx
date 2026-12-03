@@ -110,7 +110,7 @@ export default async function BecomeALiveAgentPage() {
             <ul className="mt-6 grid gap-3 sm:grid-cols-2">
               {NEEDS.map(({ icon: Icon, label }) => <li key={label} className="flex items-center gap-3 rounded-xl border bg-background p-4 text-sm"><Icon className="size-4 shrink-0" /> {label}</li>)}
             </ul>
-            <p className="mt-4 text-sm text-muted-foreground">You&apos;ll also verify your ID, and you can add an optional background check for a badge on your profile.</p>
+            <p className="mt-4 text-sm text-muted-foreground">Stripe verifies your ID before you get paid.</p>
           </div>
           <div>
             <h2 className="text-3xl font-semibold tracking-tight">What you take home</h2>
