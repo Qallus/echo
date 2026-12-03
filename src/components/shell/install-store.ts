@@ -51,7 +51,16 @@ export async function startInstall() {
   }
 }
 
-export type Guide = { where: string; steps: string[]; wrongBrowser?: boolean };
+export type Guide = { where: string; steps: string[]; wrongBrowser?: boolean; help?: { q: string; a: string }[] };
+
+// When the menu has no "Add to Home screen" or "Install app".
+const ANDROID_HELP = [
+  { q: "The menu is short, or says Open in Chrome", a: "You're inside another app. Tap Open in Chrome. If you don't see it, copy the link below, open Chrome from its own icon, and paste it in the address bar." },
+  { q: "You see Downloads but not Add to Home screen", a: "Keep scrolling down the menu. It's below Downloads. Web apps don't show in Downloads." },
+  { q: "The page is dark and says Incognito", a: "Incognito can't install apps. Open Redial in a normal tab." },
+  { q: "It still isn't there", a: "Open the Play Store and update Google Chrome and Google Play services. Restart your phone and try again." },
+  { q: "Nothing worked", a: "Your phone's home screen may not allow web apps. Redial still works in Chrome: tap the star in Chrome's menu to save it as a bookmark." },
+];
 
 // The steps for the browser this person is using.
 export function installGuide(ua: string, touchPoints: number): Guide {
@@ -72,6 +81,7 @@ export function installGuide(ua: string, touchPoints: number): Guide {
   if (/Android/.test(ua)) return {
     where: /Firefox/.test(ua) ? "On Firefox for Android" : "On Android (Chrome)",
     steps: ["Tap the three dots in the corner of the browser.", "Tap Add to Home screen or Install app.", "Tap Install. Wait for your phone to finish.", "Go to your Home screen or app list and tap Redial."],
+    ...(/Firefox/.test(ua) ? {} : { help: ANDROID_HELP }),
   };
   if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Edg|Firefox/.test(ua)) return {
     where: "On Mac (Safari)", steps: ["Open the File menu at the top of the screen.", "Click Add to Dock.", "Click Add.", "Click Redial in your Dock."],

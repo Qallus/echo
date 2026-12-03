@@ -124,7 +124,7 @@ ${sources ? `\n${sources}` : ""}`;
     const started = Date.now();
     try {
       const { output, usage } = await generateText({ model: picked.model, system, prompt: `The call so far (newest last):\n${transcript}`, output: Output.object({ schema }) });
-      void logUsage(db, { feature: "mirror", resolved: picked, fallback: i > 0, settings, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs: Date.now() - started });
+      void logUsage(db, { feature: "mirror", callId, resolved: picked, fallback: i > 0, settings, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs: Date.now() - started });
       const seen = new Set((before ?? []).map((b) => b.title.toLowerCase()));
       type Row = { call_id: string; line_id: string; kind: string; title: string; body: string; source: string; subject?: string };
       const rows: Row[] = output.suggestions.slice(0, 3).filter((x) => x.title.trim() && x.body.trim() && !seen.has(x.title.trim().toLowerCase()))
@@ -138,7 +138,7 @@ ${sources ? `\n${sources}` : ""}`;
       return;
     } catch (e) {
       const message = `${picked.label}: ${e instanceof Error ? e.message : String(e)}`;
-      void logUsage(db, { feature: "mirror", resolved: picked, fallback: i > 0, settings, ok: false, error: message, latencyMs: Date.now() - started });
+      void logUsage(db, { feature: "mirror", callId, resolved: picked, fallback: i > 0, settings, ok: false, error: message, latencyMs: Date.now() - started });
     }
   }
 }

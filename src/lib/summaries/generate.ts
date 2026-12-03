@@ -90,7 +90,7 @@ The recording was made on ${recordedOn} (${new Date(rec.created_at).toLocaleDate
   let lastError = "No AI model is configured.";
   for (const [i, picked] of attempts.entries()) {
     const started = Date.now();
-    const usage = { workspaceId: rec.workspace_id, feature: opts.feature ?? "summary", resolved: picked, fallback: i > 0, settings } as const;
+    const usage = { workspaceId: rec.workspace_id, recordingId, feature: opts.feature ?? "summary", resolved: picked, fallback: i > 0, settings } as const;
     try {
       const { output, usage: tokens } = await generateText({
         model: picked.model, system, prompt: `Recording: "${rec.title}"\n\nTranscript:\n${transcript}`, output: Output.object({ schema }),

@@ -21,7 +21,7 @@ export type Call = {
   category: Category | null; urgency: "low" | "normal" | "high" | null; transcript: Turn[]; duration_seconds: number | null;
   recording_path: string | null; started_at: string; ended_at: string | null; read_at: string | null; archived_at: string | null;
   // The call log (migration 20261116150000); absent before it runs.
-  direction?: "inbound" | "outbound"; to_number?: string | null; recording_id?: string | null; cost_cents?: number | null; notes?: string | null;
+  direction?: "inbound" | "outbound"; to_number?: string | null; recording_id?: string | null; ai_seconds?: number | null; notes?: string | null;
   verdict?: "legit" | "unverified" | "likely_scam" | null;
   risk_signals?: { code: string; detail: string }[] | null;
   echo?: EchoCall | null;

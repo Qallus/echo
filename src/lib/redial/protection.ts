@@ -212,7 +212,7 @@ What Redial already checked: ${checked}.`;
     const started = Date.now();
     try {
       const { output, usage } = await generateText({ model: picked.model, system, prompt: text, output: Output.object({ schema: review }) });
-      void logUsage(db, { feature: "summary", resolved: picked, fallback: i > 0, settings, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs: Date.now() - started });
+      void logUsage(db, { feature: "summary", callId, resolved: picked, fallback: i > 0, settings, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs: Date.now() - started });
       const found = output.signals.filter((c) => RISK_SIGNALS[c]).map((c) => ({ code: c, detail: RISK_SIGNALS[c] }));
       // A family claim with money pressure, never verified, is a likely scam even if the model hedged.
       const codes = new Set([...found.map((f) => f.code as string), ...((call.risk_signals ?? []) as Signal[]).map((s) => s.code)]);
@@ -223,7 +223,7 @@ What Redial already checked: ${checked}.`;
       return;
     } catch (e) {
       const message = `${picked.label}: ${e instanceof Error ? e.message : String(e)}`;
-      void logUsage(db, { feature: "summary", resolved: picked, fallback: i > 0, settings, ok: false, error: message, latencyMs: Date.now() - started });
+      void logUsage(db, { feature: "summary", callId, resolved: picked, fallback: i > 0, settings, ok: false, error: message, latencyMs: Date.now() - started });
     }
   }
 }

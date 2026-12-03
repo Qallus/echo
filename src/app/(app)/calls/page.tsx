@@ -46,7 +46,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
           </nav>
         )}
       </div>
-      <CallsView key={line.id} line={line} access={line.access} {...detail} usage={usage} initialCall={call ?? null} initialTab={tab ?? null} canCrm={can(staff, "crm.manage")} protection={protection}
+      <CallsView key={line.id} line={line} access={line.access} {...detail} usage={usage} initialCall={call ?? null} initialTab={tab ?? null} canCrm={can(staff, "crm.manage")} accounting={can(staff, "billing.view")} protection={protection}
         ownerFirst={profile.fullName?.trim().split(/\s+/)[0] ?? "you"} />
     </div>
   );

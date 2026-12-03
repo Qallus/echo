@@ -59,7 +59,7 @@ export async function POST(req: Request) {
       abortSignal: req.signal,
       onError: ({ error }) => console.error(`[chat:${body.modelId}:${picked.keySource}]`, error),
       onFinish: ({ totalUsage }) => void logUsage(supabase, {
-        workspaceId, feature: "chat", resolved: picked, fallback, settings, latencyMs: Date.now() - started,
+        workspaceId, recordingId: typeof body.recordingId === "string" ? body.recordingId : null, feature: "chat", resolved: picked, fallback, settings, latencyMs: Date.now() - started,
         inputTokens: totalUsage.inputTokens, outputTokens: totalUsage.outputTokens,
       }),
     });
@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     if (failed !== null || first === null) {
       lastError = failed instanceof Error ? failed.message : failed ? String(failed) : "no text";
       if (picked.keyId) await reportKeyFailure(supabase, picked.keyId, failed ?? "returned no text");
-      void logUsage(supabase, { workspaceId, feature: "chat", resolved: picked, fallback, settings, ok: false, error: lastError, latencyMs: Date.now() - started });
+      void logUsage(supabase, { workspaceId, recordingId: typeof body.recordingId === "string" ? body.recordingId : null, feature: "chat", resolved: picked, fallback, settings, ok: false, error: lastError, latencyMs: Date.now() - started });
       continue;
     }
 

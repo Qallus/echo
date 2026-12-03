@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { deleteRecording, fetchRecording, verifyTwilio } from "@/lib/comms/twilio";
+import { logUsage } from "@/lib/ai/providers";
 import { isUuid } from "@/lib/data";
 import { saveCallRecording } from "@/lib/redial/call-log";
 import { secret } from "@/lib/secrets";
@@ -48,6 +49,7 @@ export async function POST(req: Request) {
       try {
         const setting = await getTranscriptionSetting(db);
         const result = await transcribeWithOpenAI(audio, `${id}.mp3`, setting.model, seconds, key);
+        void logUsage(db, { feature: "transcription", callId: id, resolved: { provider: "gpt", modelName: setting.model, keySource: "echo" }, audioSeconds: seconds });
         text = result.segments.map((s) => s.text).join(" ").trim();
       } catch (e) {
         console.error("[redial voicemail transcript]", e instanceof Error ? e.message : e);

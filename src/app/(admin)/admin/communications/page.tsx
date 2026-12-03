@@ -48,7 +48,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
           calls: (
             <div className="space-y-8">
               {hasLines
-                ? <PhoneCenter {...phone} canCrm={can(staff, "crm.manage")} people={phonePeople} />
+                ? <PhoneCenter {...phone} canCrm={can(staff, "crm.manage")} accounting={can(staff, "billing.view")} people={phonePeople} />
                 : <CallsPanel calls={calls} people={phonePeople} ready={canCall} number={number} readOnly={readOnly} />}
               {hasLines && calls.length > 0 && (
                 <CallsPanel calls={calls} people={phonePeople} ready={canCall} number={number} readOnly={readOnly} showPad={false} heading="Older calls on the admin browser phone" />

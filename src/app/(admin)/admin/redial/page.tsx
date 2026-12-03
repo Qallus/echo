@@ -30,7 +30,8 @@ export default async function RedialAdminPage() {
   const live = new Set((routing ?? []).filter((r) => r.live_routing).map((r) => r.id));
 
   return (
-    <AdminPage title="Redial" description="AI call screening lines. Call content stays private to each member.">
+    <AdminPage title="Redial" description="AI call screening lines. Call content stays private to each member."
+      actions={can(staff, "billing.view") && <Link href="/admin/redial/costs" className="text-sm font-medium underline underline-offset-4">Call costs and plan profit</Link>}>
       <div className="stat-row grid grid-cols-2 gap-3 lg:grid-cols-6">
         <StatCard label="Waiting for a number" value={((setups ?? []) as SetupRow[]).filter((x) => x.status === "submitted").length} />
         <StatCard label="Open ports" value={((ports ?? []) as PortQueueRow[]).filter((x) => !["completed", "rejected", "cancelled"].includes(x.status)).length} />

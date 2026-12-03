@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, CircleCheck, Copy, Download, Hand, LoaderCircle } from "lucide-react";
+import { Check, ChevronDown, CircleCheck, Copy, Download, Hand, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import { installGuide, installPhase, isStandalone, startInstall, subscribeInstall, type Guide, type InstallPhase } from "@/components/shell/install-store";
@@ -101,6 +101,7 @@ function Find() {
 
 function Steps({ guide }: { guide: Guide }) {
   const [copied, setCopied] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   return (
     <div className="space-y-3">
       <p className="text-sm font-semibold">{guide.where}</p>
@@ -109,7 +110,15 @@ function Steps({ guide }: { guide: Guide }) {
           <li key={s} className="flex gap-3"><span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background">{i + 1}</span><span className="pt-0.5">{s}</span></li>
         ))}
       </ol>
-      {guide.wrongBrowser && (
+      {guide.help && (
+        <details className="group rounded-2xl border" open={helpOpen} onToggle={(e) => setHelpOpen(e.currentTarget.open)}>
+          <summary className="flex min-h-12 cursor-pointer items-center gap-2 px-4 font-semibold"><span className="flex-1">Don&apos;t see Add to Home screen?</span><ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary>
+          <dl className="space-y-4 border-t p-4 text-sm">
+            {guide.help.map((h) => <div key={h.q}><dt className="font-semibold">{h.q}</dt><dd className="text-muted-foreground">{h.a}</dd></div>)}
+          </dl>
+        </details>
+      )}
+      {(guide.wrongBrowser || helpOpen) && (
         <Button variant="outline" className="w-full" onClick={() => navigator.clipboard.writeText(window.location.origin).then(() => setCopied(true)).catch(() => {})}>
           {copied ? <><Check /> Copied</> : <><Copy /> Copy link</>}
         </Button>

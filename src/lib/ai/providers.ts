@@ -133,6 +133,8 @@ export type UsageRow = {
   resolved: Pick<Resolved, "provider" | "modelName" | "keySource">; fallback?: boolean;
   inputTokens?: number; outputTokens?: number; audioSeconds?: number; ok?: boolean; latencyMs?: number; error?: string;
   settings?: AiSettings;
+  /** What it was for (the call cost breakdown). callId: server jobs only. */
+  recordingId?: string | null; callId?: string | null;
 };
 
 // One ai_usage row per AI call (never throws: usage logging mustn't break a request).
@@ -147,6 +149,7 @@ export async function logUsage(supabase: SupabaseClient, u: UsageRow) {
       key_source: u.resolved.keySource, fallback: u.fallback ?? false,
       input_tokens: u.inputTokens ?? null, output_tokens: u.outputTokens ?? null, audio_seconds: u.audioSeconds ?? null,
       cost_cents: cost, ok: u.ok ?? true, latency_ms: u.latencyMs ?? null, error: u.error?.slice(0, 500) ?? null,
+      ...(u.recordingId ? { recording_id: u.recordingId } : {}), ...(u.callId ? { call_id: u.callId } : {}),
     });
     if (error) console.error("[ai usage]", error.message);
   } catch (e) {

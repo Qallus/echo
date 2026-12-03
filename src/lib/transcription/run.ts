@@ -42,7 +42,7 @@ export async function runTranscription(supabase: SupabaseClient, recordingId: st
 
     const setting = await getTranscriptionSetting(supabase);
     const fileName = rec.storage_path.split("/").pop() ?? "audio.webm";
-    const result = await transcribe(supabase, audio, fileName, setting.model, rec.duration_sec, rec.workspace_id);
+    const result = await transcribe(supabase, audio, fileName, setting.model, rec.duration_sec, rec.workspace_id, recordingId);
     if (!result.segments.length) throw new Error("No speech was found in this recording.");
 
     // New segments go after the old ones, then the old ones are removed, so a
@@ -80,7 +80,7 @@ export async function runTranscription(supabase: SupabaseClient, recordingId: st
 
 // The customer's own OpenAI key first (if they've added one), then Echo's.
 // Each attempt is logged in ai_usage.
-async function transcribe(supabase: SupabaseClient, audio: Blob, fileName: string, model: TranscriptionSetting["model"], durationSec: number, workspaceId: string) {
+async function transcribe(supabase: SupabaseClient, audio: Blob, fileName: string, model: TranscriptionSetting["model"], durationSec: number, workspaceId: string, recordingId: string) {
   const own = (await customerKeys(supabase, workspaceId)).find((k) => k.provider === "gpt");
   const attempts: { key: string; keyId?: string; source: "own" | "echo" }[] = [];
   if (own) {
@@ -92,7 +92,7 @@ async function transcribe(supabase: SupabaseClient, audio: Blob, fileName: strin
 
   for (const [i, a] of attempts.entries()) {
     const started = Date.now();
-    const usage = { workspaceId, feature: "transcription", fallback: i > 0, resolved: { provider: "gpt", modelName: model, keySource: a.source } } as const;
+    const usage = { workspaceId, recordingId, feature: "transcription", fallback: i > 0, resolved: { provider: "gpt", modelName: model, keySource: a.source } } as const;
     try {
       const result = await transcribeWithOpenAI(audio, fileName, model, durationSec, a.key);
       void logUsage(supabase, { ...usage, audioSeconds: result.durationSec ?? durationSec, latencyMs: Date.now() - started });
@@ -110,8 +110,6 @@ async function transcribe(supabase: SupabaseClient, audio: Blob, fileName: strin
 // never sits on "Transcribing…": the scheduled job calls this every few
 // minutes with the service-role client. A job counts as cut off once it has
 // shown "processing" for STALE_MS; anything older than a day is left alone.
-// Note: the ai_usage row can't be written from here (it needs the signed-in
-// user), so a resumed job's cost isn't logged there.
 export async function resumeStuckTranscriptions(db: SupabaseClient, max = 2): Promise<string[]> {
   const now = Date.now();
   const { data } = await db.from("recordings").select("id")

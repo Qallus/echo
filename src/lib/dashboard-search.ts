@@ -87,6 +87,7 @@ export const DASH_ENTRIES: DashEntry[] = [
   { cat: "admin", title: "Documents", href: "/admin/documents", desc: "Contracts, proposals and files", icon: "folder-open", permission: "crm.view", keywords: "files contract proposal" },
   { cat: "admin", title: "Automation", href: "/admin/automation", desc: "Automated workflows", icon: "workflow", permission: "comms.view" },
   { cat: "admin", title: "Redial (admin)", href: "/admin/redial", desc: "Lines, numbers and voice gateway", icon: "phone-call", permission: "users.view", keywords: "lines numbers gateway repair sip" },
+  { cat: "admin", title: "Call costs", href: "/admin/redial/costs", desc: "What calls cost and what plans earn", icon: "phone-call", permission: "billing.view", keywords: "accounting twilio ai profit margin" },
   { cat: "admin", title: "Live Agents (admin)", href: "/admin/live-agents", desc: "Review, contact and manage Live Agents", icon: "headset", permission: "marketplace.view", keywords: "review approve block archive agents" },
   { cat: "admin", title: "Billing (admin)", href: "/admin/billing", desc: "Catalog, orders, promo codes and Stripe", icon: "credit-card", permission: "billing.view", keywords: "stripe catalog orders refunds promo coupon" },
   { cat: "admin", title: "AI", href: "/admin/ai", desc: "AI providers and usage", icon: "bot", permission: "ai.view" },
