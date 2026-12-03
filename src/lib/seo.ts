@@ -32,6 +32,8 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/signup", title: "Create an account", summary: "Start free with Redial.", priority: 0.6, change: "yearly" },
   { path: "/features", title: "Features", summary: "Everything Redial does, by feature and by industry.", priority: 0.8, change: "monthly" },
   ...LANDINGS.map((l): PublicPage => ({ path: landingPath(l), title: l.name, summary: l.metaDescription, priority: l.kind === "compare" ? 0.6 : 0.7, change: "monthly" })),
+  { path: "/trust", title: "Trust", summary: "How Redial keeps calls and data safe, and what it doesn't offer yet.", priority: 0.6, change: "monthly" },
+  { path: "/integrations", title: "Integrations", summary: "What Redial connects to: phones, Claude, ChatGPT, a REST API and webhooks.", priority: 0.6, change: "monthly" },
   { path: "/privacy", title: "Privacy policy", summary: "How Redial handles your data.", priority: 0.3, change: "yearly" },
   { path: "/delete-account", title: "Delete your account", summary: "How to delete your Redial account and data, and what's kept.", priority: 0.2, change: "yearly" },
   { path: "/terms", title: "Terms of service", summary: "The terms for using Redial.", priority: 0.3, change: "yearly" },

@@ -153,7 +153,7 @@ const sections: LegalSection[] = [
     title: "Your choices and rights",
     body: (
       <>
-        <p>You can view and edit your profile, change notification settings, export recordings and delete recordings in the app. To delete your whole account, email us. Depending on where you live (for example California, the EU or the UK), you may also have the right to access, correct, delete or port your personal information, and to object to or restrict certain processing.</p>
+        <p>You can view and edit your profile, change notification settings, export recordings and delete recordings in the app. To delete your whole account, use <Link href="/settings/account#delete">Settings → Account → Delete account</Link>, or see <Link href="/delete-account">other ways to ask</Link>. Depending on where you live (for example California, the EU or the UK), you may also have the right to access, correct, delete or port your personal information, and to object to or restrict certain processing.</p>
         <p>To make a request, email <a href={`mailto:${COMPANY.email}`}>{COMPANY.email}</a>. We&apos;ll verify your identity and reply within 30 days. We won&apos;t discriminate against you for exercising your rights. If a request concerns a recording that someone else made in their workspace, we&apos;ll refer you to them, because they control that content.</p>
       </>
     ),
