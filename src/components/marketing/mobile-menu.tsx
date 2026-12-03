@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { NAV_INDUSTRIES, NAV_MORE, NAV_PRODUCTS, type NavProduct } from "./nav-links";
+import { InstallAppButton } from "@/components/shell/install-app";
 import { AppCard } from "./site-nav";
 
 const SECTIONS: NavProduct[] = [
@@ -80,6 +81,7 @@ export function MarketingMobileMenu({ signedIn }: { signedIn: boolean }) {
                     </>
                   )}
                 </div>
+                <InstallAppButton hideWhenInstalled label="Install web app" size="default" className="mt-2 [&_button]:h-9" />
                 <AppCard onNavigate={close} className="mt-4" />
               </nav>
             </ScrollArea>

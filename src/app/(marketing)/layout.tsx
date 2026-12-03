@@ -86,17 +86,18 @@ export default async function MarketingLayout({ children }: { children: React.Re
             ))}
           </nav>
         </div>
-        <div className="border-t">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 text-xs text-muted-foreground sm:px-6 md:flex-row md:items-center">
+        <div className="border-t" data-footer-bar>
+          {/* Room at the bottom for the help button until it fits beside the content. */}
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] min-[1360px]:pb-6 text-xs text-muted-foreground sm:px-6 md:flex-row md:items-center">
             <p>© {new Date().getFullYear()} Qallus LLC. Redial is a product of Qallus LLC.</p>
             <div className="flex gap-4">
               <Link href="/terms" className="hover:text-foreground">Terms of Service</Link>
               <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
               <CookieSettings className="hover:text-foreground" />
             </div>
-            <div className="flex flex-wrap items-start gap-2 md:ml-auto">
-              <InstallAppButton hideWhenInstalled label="Install web app" className="[&_button]:h-9" />
-              <AppBadges source="footer" signedIn={!!user} size="sm" />
+            <div className="grid w-full gap-2 sm:max-w-sm md:ml-auto md:flex md:w-auto md:max-w-none md:items-start">
+              <InstallAppButton hideWhenInstalled label="Install web app" className="[&_button]:!h-11 [&_button]:text-foreground md:[&_button]:!h-9" />
+              <AppBadges source="footer" signedIn={!!user} size="sm" className="grid grid-cols-2 md:flex md:flex-nowrap [&>button]:h-11 md:[&>button]:h-9" />
             </div>
           </div>
         </div>

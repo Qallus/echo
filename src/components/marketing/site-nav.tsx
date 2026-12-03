@@ -81,9 +81,9 @@ export function AppCard({ onNavigate, className }: { onNavigate?: () => void; cl
     <div className={cn("relative flex flex-col overflow-hidden rounded-xl bg-[radial-gradient(120%_90%_at_0%_0%,#3f3f46_0%,#18181b_55%,#09090b_100%)] p-4 text-white", className)}>
       <span className="pointer-events-none absolute -top-10 -right-10 size-32 rounded-full bg-white/10 blur-2xl" />
       <p className="text-[11px] font-medium tracking-[0.18em] text-white/60 uppercase">Phone numbers</p>
-      <p className="mt-2 text-lg leading-snug font-semibold">Get the perfect number</p>
+      <p className="mt-2 text-lg leading-snug font-semibold">Search and purchase a new number</p>
       <p className="mt-1 text-xs leading-relaxed text-white/70">Local, toll-free, or one that spells your name. Ready in minutes, answered by your assistant. $5/mo, or $2.50/mo with any plan.</p>
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <div className="mt-3 mb-4 flex flex-wrap gap-1.5">
         {["Seattle 206", "Phoenix 602", "Austin 512", "Toll-free 888"].map((t) => (
           <Link key={t} href="/numbers" onClick={onNavigate} className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] tabular-nums ring-1 ring-white/15 hover:bg-white/20">{t}</Link>
         ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Handshake, Headset, Mail, Phone, Sparkles, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -38,6 +38,16 @@ const ITEMS = [
 export function HelpFab() {
   const hidden = useSyncExternalStore(subscribe, readHidden, () => false);
   const [open, setOpen] = useState(false);
+  // At the bottom of the page only the round button stays, so the "Need help?"
+  // label never covers the app store buttons.
+  const [atFooter, setAtFooter] = useState(false);
+  useEffect(() => {
+    const bar = document.querySelector("[data-footer-bar]");
+    if (!bar) return;
+    const seen = new IntersectionObserver(([e]) => setAtFooter(e.isIntersecting));
+    seen.observe(bar);
+    return () => seen.disconnect();
+  }, []);
 
   if (hidden) {
     return (
@@ -51,7 +61,7 @@ export function HelpFab() {
 
   return (
     <div className="fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2 sm:right-6 sm:bottom-6">
-      <div className="hidden items-center rounded-full border bg-background shadow-md sm:flex">
+      <div className={cn("hidden items-center rounded-full border bg-background shadow-md", !atFooter && "sm:flex")}>
         <button type="button" onClick={() => { setOpen(false); setHidden(true); }} aria-label="Hide the help button" title="Hide"
           className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:text-foreground">
           <ChevronRight className="size-4" />

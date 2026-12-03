@@ -81,7 +81,7 @@ function Badge({ platform, onOpen, small }: { platform: Platform; onOpen: (p: Pl
     </>
   );
   const style = cn("inline-flex items-center border border-white/15 bg-black text-white shadow-sm transition hover:bg-neutral-800 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-    small ? "h-9 gap-1.5 rounded-lg px-2.5 [&_svg]:size-4" : "h-12 min-w-40 gap-2.5 rounded-xl px-3.5");
+    small ? "h-9 justify-center gap-1.5 rounded-lg whitespace-nowrap px-2.5 [&_svg]:size-4" : "h-12 min-w-40 gap-2.5 rounded-xl px-3.5");
   const url = STORE_URLS[platform];
   if (url) return <a href={url} className={style} target="_blank" rel="noopener noreferrer">{inner}</a>;
   return <button type="button" className={style} onClick={() => onOpen(platform)} aria-haspopup="dialog">{inner}</button>;

@@ -24,7 +24,7 @@ export function NumbersCtaSection() {
       <div className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[1fr_26rem] lg:items-center">
         <div>
           <p className="text-sm font-medium text-muted-foreground">Phone numbers</p>
-          <h2 className="mt-2 max-w-xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Get the perfect number.</h2>
+          <h2 className="mt-2 max-w-xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Search and purchase a new number.</h2>
           <p className="mt-4 max-w-xl text-lg text-muted-foreground">
             Pick a real local or toll-free number for your business, your side project or a parent&apos;s home line. <span className="font-medium text-foreground">$5 a month</span>, or <span className="font-medium text-foreground">$2.50 a month</span> with any Redial plan.
           </p>
