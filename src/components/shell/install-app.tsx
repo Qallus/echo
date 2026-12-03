@@ -1,68 +1,118 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, Download } from "lucide-react";
+import { Check, CircleCheck, Copy, Download, Hand, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { ResponsivePanel } from "@/components/ui/responsive-panel";
+import { installGuide, installPhase, isStandalone, startInstall, subscribeInstall, type Guide, type InstallPhase } from "@/components/shell/install-store";
 
-// "Install app": installs Redial as an app (PWA) where the browser offers it
-// (Chrome, Edge, Android); on Safari, iPhone and iPad it explains Add to Home
-// Screen / Add to Dock. Used on the dashboard, in the sidebar, the website
-// footer and the app-store window.
-type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
+// "Install app": installs Redial as an app (PWA). Tapping it always opens a
+// window that says what's happening now and what to do next. Used on the
+// dashboard, in the sidebar, the website menu, footer and app-store window.
 
-const standalone = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
-const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
-const isSafari = () => /Safari/.test(navigator.userAgent) && !/Chrome|CriOS|Edg|FxiOS|Firefox/.test(navigator.userAgent);
 const noop = () => () => {};
-
-// Chrome fires beforeinstallprompt once, often before this button mounts, so
-// keep it at module level for every button on the page.
-let saved: InstallEvent | null = null;
-const listeners = new Set<() => void>();
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); saved = e as InstallEvent; listeners.forEach((l) => l()); });
-  window.addEventListener("appinstalled", () => { saved = null; listeners.forEach((l) => l()); });
-}
 
 export function InstallAppButton({ className, label = "Install app", hideWhenInstalled = false, variant = "outline", size = "sm" }: {
   className?: string; label?: string; hideWhenInstalled?: boolean; variant?: "outline" | "default" | "ghost"; size?: "sm" | "default";
 }) {
-  const [event, setEvent] = useState<InstallEvent | null>(null);
-  const [done, setDone] = useState(false);
-  const [help, setHelp] = useState(false);
-  const installed = useSyncExternalStore(noop, standalone, () => false);
-  const ios = useSyncExternalStore(noop, isIos, () => false);
-  const safari = useSyncExternalStore(noop, isSafari, () => false);
+  const [open, setOpen] = useState(false);
+  const phase = useSyncExternalStore(subscribeInstall, installPhase, () => "idle" as InstallPhase);
+  const inApp = useSyncExternalStore(noop, isStandalone, () => false);
 
-  useEffect(() => {
-    const sync = () => { setEvent(saved); if (!saved && standalone()) setDone(true); };
-    sync();
-    listeners.add(sync);
-    return () => { listeners.delete(sync); };
-  }, []);
-
-  if (installed || done) {
-    return hideWhenInstalled ? null : <Button variant={variant} size={size} disabled className={className}><Check /> Installed</Button>;
-  }
-  const install = async () => {
-    if (!event) { setHelp((h) => !h); return; }
-    await event.prompt();
-    if ((await event.userChoice).outcome === "accepted") setDone(true);
-    saved = null;
-    setEvent(null);
-  };
+  if (inApp) return hideWhenInstalled ? null : <Button variant={variant} size={size} disabled className={className}><Check /> Installed</Button>;
+  const busy = phase === "asking" || phase === "installing";
   return (
-    <div className={cn("min-w-0", className)}>
-      <Button variant={variant} size={size} className="w-full" onClick={install} aria-expanded={event ? undefined : help}><Download /> {label}</Button>
-      {help && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {ios
-            ? "In Safari, tap Share (the square with an arrow), then Add to Home Screen. Redial opens full screen from your Home Screen."
-            : safari
-              ? "In Safari, choose File, then Add to Dock."
-              : "In Chrome or Edge, open the browser menu and choose Install Redial (or Cast, save and share, then Install page as app). On Android, choose Add to Home screen."}
-        </p>
+    <div className={className ? `min-w-0 ${className}` : "min-w-0"}>
+      <Button variant={variant} size={size} className="w-full" aria-haspopup="dialog" onClick={() => { startInstall(); setOpen(true); }}>
+        {busy ? <LoaderCircle className="animate-spin" /> : phase === "done" ? <Check /> : <Download />}
+        {busy ? "Installing…" : phase === "done" ? "Installed" : label}
+      </Button>
+      <InstallPanel open={open} onOpenChange={setOpen} phase={phase} />
+    </div>
+  );
+}
+
+const TITLE: Record<InstallPhase, string> = {
+  idle: "Install Redial", asking: "Tap Install on your screen", installing: "Installing Redial…", done: "Redial is installed", cancelled: "Redial wasn't installed", manual: "Install Redial in 4 steps",
+};
+
+function InstallPanel({ open, onOpenChange, phase }: { open: boolean; onOpenChange: (o: boolean) => void; phase: InstallPhase }) {
+  // After a while with no answer from the browser, show the steps by hand too.
+  const [slow, setSlow] = useState<InstallPhase>();
+  useEffect(() => {
+    if (!open || (phase !== "asking" && phase !== "installing")) return;
+    const t = setTimeout(() => setSlow(phase), phase === "asking" ? 6000 : 30_000);
+    return () => clearTimeout(t);
+  }, [open, phase]);
+  const isSlow = slow === phase;
+  const guide = open ? installGuide(navigator.userAgent, navigator.maxTouchPoints) : null;
+  const close = () => onOpenChange(false);
+
+  return (
+    <ResponsivePanel open={open} onOpenChange={onOpenChange} id="install-app" defaultWidth={440} title={TITLE[phase]}
+      footer={<Button size="lg" variant={phase === "done" ? "default" : "outline"} className="w-full" onClick={close}>{phase === "done" ? "Got it" : "Close"}</Button>}>
+      <div className="space-y-5 pb-2" role="status">
+        {phase === "asking" && <>
+          <Big icon={<Hand className="size-8" />} text="Your browser is asking if you want to install Redial." sub="Tap Install in that box." />
+          {isSlow && guide && <div className="space-y-3 border-t pt-4"><p className="font-semibold">Don&apos;t see a box? Do this:</p><Steps guide={guide} /></div>}
+        </>}
+        {phase === "installing" && <>
+          <Big icon={<LoaderCircle className="size-8 animate-spin" />} text="Your phone or computer is adding Redial now." sub="This can take up to a minute. You can keep using this page." />
+          {isSlow && <><p className="rounded-xl border p-4 text-sm">Still waiting? It may already be done. Look for Redial on your home screen or in your apps.</p><Find /></>}
+        </>}
+        {phase === "done" && <>
+          <Big good icon={<CircleCheck className="size-8" />} text="All done. Redial is on your device." sub="Open it from the Redial icon, then sign in once." />
+          <Find />
+        </>}
+        {phase === "cancelled" && guide && <>
+          <p>You closed the install box, so nothing was added. To try again, do this:</p>
+          <Steps guide={guide} />
+        </>}
+        {(phase === "manual" || phase === "idle") && guide && <>
+          <p className="text-muted-foreground">{guide.wrongBrowser ? "Redial can't be installed from here. Use these steps." : "Your browser needs you to do this part. It takes about 20 seconds."}</p>
+          <Steps guide={guide} />
+          {!guide.wrongBrowser && <p className="text-sm text-muted-foreground">Already installed it? Look for the Redial icon on your home screen or in your apps.</p>}
+        </>}
+      </div>
+    </ResponsivePanel>
+  );
+}
+
+function Big({ icon, text, sub, good }: { icon: React.ReactNode; text: string; sub: string; good?: boolean }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-2xl bg-muted/60 p-6 text-center">
+      <span className={good ? "text-emerald-700 dark:text-emerald-400" : ""}>{icon}</span>
+      <p className="text-lg font-semibold text-balance">{text}</p>
+      <p className="text-balance text-muted-foreground">{sub}</p>
+    </div>
+  );
+}
+
+// What the icon looks like and where it lands.
+function Find() {
+  return (
+    <div className="flex items-center gap-4 rounded-2xl border p-4">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icons/icon-192.png" alt="The Redial app icon" width={56} height={56} className="size-14 shrink-0 rounded-xl border" />
+      <p className="text-sm"><span className="block font-semibold">Look for this icon</span>On a phone: your home screen or app list. On a computer: your desktop, Dock or Start menu.</p>
+    </div>
+  );
+}
+
+function Steps({ guide }: { guide: Guide }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm font-semibold">{guide.where}</p>
+      <ol className="space-y-3">
+        {guide.steps.map((s, i) => (
+          <li key={s} className="flex gap-3"><span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background">{i + 1}</span><span className="pt-0.5">{s}</span></li>
+        ))}
+      </ol>
+      {guide.wrongBrowser && (
+        <Button variant="outline" className="w-full" onClick={() => navigator.clipboard.writeText(window.location.origin).then(() => setCopied(true)).catch(() => {})}>
+          {copied ? <><Check /> Copied</> : <><Copy /> Copy link</>}
+        </Button>
       )}
     </div>
   );

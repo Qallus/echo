@@ -4,6 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import { ThemeProvider } from "@/components/theme";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ServiceWorker } from "@/components/shell/service-worker";
+import { INSTALL_SCRIPT } from "@/components/shell/install-store";
 import { COMPANY } from "@/lib/company";
 import "./globals.css";
 
@@ -36,6 +37,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // suppressHydrationWarning: next-themes sets the class before React hydrates.
     <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
       <body className="min-h-full">
+        {/* Catches the browser's install offer, which can come before React loads. */}
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_SCRIPT }} />
         <ThemeProvider>
           <TooltipProvider>{children}</TooltipProvider>
         </ThemeProvider>
