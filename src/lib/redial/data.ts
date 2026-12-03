@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { getUser } from "@/lib/data";
+import type { CallCosts, CostItem } from "./costs";
 import { MIRROR_DEFAULTS, type MirrorSettings } from "./mirror";
 import type { Access, Call, Callback, EchoCall, Line, ListEntry, Turn } from "./types";
 
@@ -11,6 +12,15 @@ import type { Access, Call, Callback, EchoCall, Line, ListEntry, Turn } from "./
 const CALL_COLS = "id, line_id, from_number, caller_id_name, status, reason, caller_name, purpose, callback_number, message, summary, category, urgency, duration_seconds, recording_path, started_at, ended_at, read_at, archived_at";
 // The call log's columns (migration 20261116150000); used when they exist.
 const LOG_COLS = `${CALL_COLS}, direction, to_number, recording_id, ai_seconds, notes, verdict, risk_signals`;
+
+// Staff with billing.view: what each recent call cost Redial (the database
+// checks). Null for everyone else.
+export async function staffCallCosts(allowed: boolean): Promise<CallCosts | null> {
+  if (!allowed) return null;
+  const { data, error } = await (await createClient()).rpc("admin_call_costs", { p_days: 365 });
+  if (error) { console.error("[call costs]", error.message); return {}; }
+  return Object.fromEntries((data as { id: string; ended: boolean; items: CostItem[] }[]).filter((r) => r.ended).map((r) => [r.id, r.items]));
+}
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 async function lineCalls(supabase: Db, lineId: string) {

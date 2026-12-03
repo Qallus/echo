@@ -7,9 +7,12 @@ import { loadCatalog, loadFullCatalog } from "@/lib/billing/catalog-server";
 import { churn30, mrr, revenue } from "@/lib/billing/metrics";
 import { getBillingSettings } from "@/lib/billing/settings";
 import { stripe, stripeReady } from "@/lib/billing/stripe";
+import { isUuid } from "@/lib/data";
+import { parseRates } from "@/lib/redial/costs";
 import { createClient } from "@/lib/supabase/server";
 import { BillingSettingsForm } from "./billing-settings-form";
 import { CatalogEditor } from "./catalog-editor";
+import { CostsView, PlanProfit, type CostRow, type PlanRow } from "./costs-view";
 import { OrdersTable, type OrderRow } from "./orders-table";
 import { PromoCodes } from "./promo-codes";
 import { SubscriptionsList } from "./subscriptions-list";
@@ -42,14 +45,40 @@ async function promoCodes(supabase: Awaited<ReturnType<typeof createClient>>): P
   }
 }
 
-// Revenue, the store catalog, orders and refunds, subscriptions, promotion
+// What calls cost Redial and the plans to compare them with. The database
+// checks billing.view again; no call content.
+async function loadCallCosts(supabase: Awaited<ReturnType<typeof createClient>>, days: number, call?: string) {
+  const one = call && isUuid(call) ? call : null;
+  const [list, single, setting, products] = await Promise.all([
+    supabase.rpc("admin_call_costs", { p_days: days }),
+    one ? supabase.rpc("admin_call_costs", { p_call: one }) : Promise.resolve({ data: [] }),
+    supabase.from("platform_settings").select("value").eq("key", "call_rates").maybeSingle(),
+    supabase.from("catalog_products").select("id, name, kind, minutes, catalog_prices(unit_amount, interval)").eq("meter", "redial").eq("active", true).in("kind", ["plan", "pack"]),
+  ]);
+  if (list.error) console.error("[call costs]", list.error.message);
+  const calls = (list.data ?? []) as CostRow[];
+  const opened = ((single.data ?? []) as CostRow[])[0];
+  type Product = { id: string; name: string; kind: string; minutes: number | null; catalog_prices: { unit_amount: number | null; interval: string | null }[] };
+  const plans: PlanRow[] = ((products.data ?? []) as Product[]).flatMap((p) => {
+    const price = p.catalog_prices.find((x) => x.interval === "month") ?? p.catalog_prices.find((x) => !x.interval);
+    return price?.unit_amount ? [{ id: p.id, name: p.name, pack: p.kind === "pack", minutes: p.minutes ?? 0, price: price.unit_amount }] : [];
+  }).sort((a, b) => Number(a.pack) - Number(b.pack) || a.price - b.price);
+  return { calls: opened && !calls.some((c) => c.id === opened.id) ? [opened, ...calls] : calls, open: one, plans, rates: parseRates(setting.data?.value) };
+}
+
+// Revenue, call costs, plan profit, the store catalog, orders and refunds, subscriptions, promotion
 // codes and billing settings.
-export default async function AdminBillingPage() {
+const TABS = ["overview", "costs", "profit", "catalog", "orders", "subscriptions", "codes", "sms", "settings"];
+
+export default async function AdminBillingPage({ searchParams }: { searchParams: Promise<{ tab?: string; call?: string; days?: string }> }) {
+  const { tab, call, days: d } = await searchParams;
+  const days = [7, 30, 90, 365].includes(Number(d)) ? Number(d) : 30;
   const staff = await requireStaff("billing.view");
   const manage = can(staff, "billing.manage");
   const supabase = await createClient();
   await loadCatalog();
-  const [catalog, orders, subs, settings, codes, smsBilling, smsMonth] = await Promise.all([
+  const [costs, catalog, orders, subs, settings, codes, smsBilling, smsMonth] = await Promise.all([
+    loadCallCosts(supabase, days, call),
     loadFullCatalog(supabase),
     supabase.rpc("admin_orders", { max_rows: 300 }),
     supabase.rpc("admin_subscriptions"),
@@ -69,9 +98,11 @@ export default async function AdminBillingPage() {
 
   return (
     <AdminPage title="Billing" description={connected ? "Revenue, catalog, orders and subscriptions, from Stripe." : "Stripe isn't connected yet: the catalog can be edited now; orders and revenue appear once checkout is live."}>
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue={tab && TABS.includes(tab) ? tab : "overview"}>
         <TabsList variant="line" className="max-w-full overflow-x-auto [scrollbar-width:none]">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="costs">Call costs</TabsTrigger>
+          <TabsTrigger value="profit">Plan profit</TabsTrigger>
           <TabsTrigger value="catalog">Catalog</TabsTrigger>
           <TabsTrigger value="orders">Orders</TabsTrigger>
           <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
@@ -99,6 +130,14 @@ export default async function AdminBillingPage() {
               </ul>
             </Section>
           )}
+        </TabsContent>
+
+        <TabsContent value="costs" className="pt-6">
+          <CostsView calls={costs.calls} days={days} open={costs.open} rates={costs.rates} />
+        </TabsContent>
+
+        <TabsContent value="profit" className="pt-6">
+          <PlanProfit plans={costs.plans} initialRates={costs.rates} card={{ percent: smsBilling.stripePercent, fixed: smsBilling.stripeFixedCents }} readOnly={!manage} />
         </TabsContent>
 
         <TabsContent value="catalog" className="pt-6">

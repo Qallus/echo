@@ -15,6 +15,7 @@ import { DirectorySettings } from "./directory-settings";
 import { MirrorSettingsPanel } from "./mirror-settings";
 import type { MirrorSettings } from "@/lib/redial/mirror";
 import { AssistantSettings, RulesSettings, useLineForm } from "./line-settings";
+import type { CallCosts } from "@/lib/redial/costs";
 import { PhoneCenter, isUnreadCall } from "./phone-center";
 import { UsageBar } from "./usage-button";
 import { ProtectionSettings } from "./protection-settings";
@@ -24,9 +25,9 @@ export { prettyNumber } from "./phone-center";
 
 // One Redial line: the Phone (dial pad and every call in and out), callbacks,
 // rules, the assistant, directory, Mirror and the people it's shared with.
-export function CallsView({ line, access, calls, entries, callbacks, people, directory, mirror, initialCall, initialTab, ownerFirst, usage, canCrm = false, accounting = false, protection = null }: {
+export function CallsView({ line, access, calls, entries, callbacks, people, directory, mirror, initialCall, initialTab, ownerFirst, usage, canCrm = false, costs = null, protection = null }: {
   line: Line; access: Access; calls: Call[]; entries: ListEntry[]; callbacks: Callback[]; people: LinePerson[]; directory: DirectoryEntry[]; mirror: MirrorSettings;
-  initialCall: string | null; initialTab: string | null; ownerFirst: string; usage: RedialUsage | null; canCrm?: boolean; accounting?: boolean; protection?: ProtectionData | null;
+  initialCall: string | null; initialTab: string | null; ownerFirst: string; usage: RedialUsage | null; canCrm?: boolean; costs?: CallCosts | null; protection?: ProtectionData | null;
 }) {
   const manage = allows(access, "manage_rules");
   const editDirectory = allows(access, "manage_directory");
@@ -74,7 +75,7 @@ export function CallsView({ line, access, calls, entries, callbacks, people, dir
             ))}
           </div>
           <PhoneModeContext.Provider value={mode}>
-            <PhoneCenter lines={[line]} calls={calls} entries={entries} manageLines={access.owner ? [line.id] : []} canCrm={canCrm} accounting={accounting} initialCall={initialCall} fit="space" />
+            <PhoneCenter lines={[line]} calls={calls} entries={entries} manageLines={access.owner ? [line.id] : []} canCrm={canCrm} costs={costs} initialCall={initialCall} fit="space" />
           </PhoneModeContext.Provider>
         </TabsContent>
         <TabsContent value="callbacks" className="pt-4"><Callbacks line={line} callbacks={callbacks} calls={calls} /></TabsContent>

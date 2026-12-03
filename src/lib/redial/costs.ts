@@ -1,6 +1,6 @@
 // What Redial pays for a call, and what a plan earns. All amounts in cents.
 // Twilio's own prices are used for phone time; the rest are worked out from
-// these rates (Admin → Redial → Costs). Defaults are the US list prices read
+// these rates (Admin → Billing → Plan profit). Defaults are the US list prices read
 // from twilio.com, x.ai and openai.com on 2026-12-03.
 
 export type CostItem = { group: "phone" | "recording" | "ai" | "lookup"; label: string; detail?: string; cents: number; source: "billed" | "waiting" | "estimate" | "unpriced" };
@@ -43,8 +43,11 @@ export function planProfit(priceCents: number, use: PlanUse, r: CallRates, card:
   return { cost, fees, profit: priceCents - cost - fees };
 }
 
-// What a customer sees: calls are part of the plan; the assistant's time
-// uses screening minutes.
+/** Staff only: call id → the cost items, for the call log's Cost. */
+export type CallCosts = Record<string, CostItem[]>;
+
+// What a customer pays beyond the plan is $0; the assistant's time uses
+// screening minutes.
 export function userCost(aiSeconds: number | null | undefined) {
   const n = minutesUp(aiSeconds);
   return n ? `${n} plan ${n === 1 ? "minute" : "minutes"}` : "Included";

@@ -29,8 +29,8 @@ const icon = (c: CostRow) => <span className="grid size-9 shrink-0 place-items-c
 const waiting = (c: CostRow) => c.items.some((i) => i.source === "waiting");
 const amount = (c: CostRow) => (c.ended ? `${waiting(c) ? "About " : ""}${money(total(c.items))}` : "Not checked yet");
 
-export function CostsView({ calls, days, open, plans, initialRates, card, readOnly }: {
-  calls: CostRow[]; days: number; open: string | null; plans: PlanRow[]; initialRates: CallRates; card: { percent: number; fixed: number }; readOnly: boolean;
+export function CostsView({ calls, days, open, rates }: {
+  calls: CostRow[]; days: number; open: string | null; rates: CallRates;
 }) {
   const [openId, setOpenId] = useState(open);
   const current = calls.find((c) => c.id === openId);
@@ -41,13 +41,13 @@ export function CostsView({ calls, days, open, plans, initialRates, card, readOn
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap gap-2">
-        {[7, 30, 90, 365].map((d) => <Button key={d} size="sm" variant={d === days ? "default" : "outline"} nativeButton={false} render={<Link href={`/admin/redial/costs?days=${d}`} />}>{d === 365 ? "1 year" : `${d} days`}</Button>)}
+        {[7, 30, 90, 365].map((d) => <Button key={d} size="sm" variant={d === days ? "default" : "outline"} nativeButton={false} render={<Link href={`/admin/billing?tab=costs&days=${d}`} />}>{d === 365 ? "1 year" : `${d} days`}</Button>)}
       </div>
       <div className="stat-row grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Total cost" value={money(sum)} hint={`${priced.length} of ${calls.length} calls${priced.some(waiting) ? `, ${priced.filter(waiting).length} waiting for Twilio's price` : " priced"}`} />
         <StatCard label="Average per call" value={priced.length ? money(sum / priced.length) : "—"} />
         <StatCard label="Average per minute" value={talk > 0 ? money(sum / talk) : "—"} hint={`${talk.toFixed(1)} minutes of calls`} />
-        <StatCard label="One assistant minute" value={money(screeningMinute(initialRates))} hint="Call + audio + AI voice" />
+        <StatCard label="One assistant minute" value={money(screeningMinute(rates))} hint="Call + audio + AI voice" />
       </div>
 
       <Section title="Where the money goes">
@@ -59,12 +59,10 @@ export function CostsView({ calls, days, open, plans, initialRates, card, readOn
         </dl>
       </Section>
 
-      <PlanProfit plans={plans} initialRates={initialRates} card={card} readOnly={readOnly} />
-
       <Section title="Calls" description="Open a call for its full breakdown. What people said stays private.">
         <CollectionView<CostRow> items={calls} getId={(c) => c.id} title={name} noun={["call", "calls"]} storageKey="call-costs" defaultView="list" empty="No calls in this period."
           subtitle={(c) => [c.duration_seconds ? clock(c.duration_seconds) : null, c.line_label, c.owner_email].filter(Boolean).join(" · ")}
-          media={icon} meta={(c) => <span className="text-right"><span className="block tabular-nums">{amount(c)}</span><LocalDate iso={c.started_at} short /></span>}
+          media={icon} meta={(c) => <LocalDate iso={c.started_at} short />} badge={(c) => <span className="shrink-0 text-sm font-medium tabular-nums">{amount(c)}</span>}
           searchText={(c) => [name(c), c.line_label, c.owner_email].filter(Boolean).join(" ")} date={(c) => c.started_at}
           filters={[
             { id: "all", label: "All", test: () => true }, { id: "in", label: "Inbound", test: (c) => c.direction !== "outbound" }, { id: "out", label: "Outbound", test: (c) => c.direction === "outbound" },
@@ -120,7 +118,7 @@ function Breakdown({ call: c }: { call: CostRow }) {
   );
 }
 
-function PlanProfit({ plans, initialRates, card, readOnly }: { plans: PlanRow[]; initialRates: CallRates; card: { percent: number; fixed: number }; readOnly: boolean }) {
+export function PlanProfit({ plans, initialRates, card, readOnly }: { plans: PlanRow[]; initialRates: CallRates; card: { percent: number; fixed: number }; readOnly: boolean }) {
   const [rates, setRates] = useState(initialRates);
   const [use, setUse] = useState({ percent: 100, talk: 100, calls: 40, numbers: 1 });
   const [showRates, setShowRates] = useState(false);

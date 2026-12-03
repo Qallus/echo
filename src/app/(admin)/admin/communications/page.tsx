@@ -1,7 +1,7 @@
 import { EmailPanel } from "@/components/admin/comms/email-panel";
 import { CallsPanel } from "@/components/admin/comms/calls-panel";
 import { PhoneCenter } from "@/components/redial/phone-center";
-import { phoneCenterData } from "@/lib/redial/data";
+import { phoneCenterData, staffCallCosts } from "@/lib/redial/data";
 import { InboxPanel } from "@/components/admin/comms/inbox-panel";
 import { NotificationsPanel } from "@/components/admin/comms/notifications-panel";
 import { TextsPanel } from "@/components/admin/comms/texts-panel";
@@ -31,7 +31,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
     listTexts(), listCalls(), listOptOuts(), listAutomations(), listCampaigns(), listAudiences(), listScheduled(),
   ]);
   const knownTags = [...new Set(contacts.flatMap((c) => c.tags ?? []))].sort();
-  const [canText, canCall, number, cronSecret, phone] = await Promise.all([textsReady(), callsReady(), phoneNumber(), secret("CRON_SECRET"), phoneCenterData()]);
+  const [canText, canCall, number, cronSecret, phone, costs] = await Promise.all([textsReady(), callsReady(), phoneNumber(), secret("CRON_SECRET"), phoneCenterData(), staffCallCosts(can(staff, "billing.view"))]);
   const phonePeople = contacts.map((c) => ({ id: c.id, name: contactName(c), phone: c.phone }));
   const unreadTexts = texts.filter((t) => t.direction === "inbound" && !t.read_at).length;
   const initial: CommsTab = tab === "calls" ? "keypad" : TABS.includes(tab as CommsTab) && (tab !== "notifications" || showNotifications) ? (tab as CommsTab) : "keypad";
@@ -48,7 +48,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
           calls: (
             <div className="space-y-8">
               {hasLines
-                ? <PhoneCenter {...phone} canCrm={can(staff, "crm.manage")} accounting={can(staff, "billing.view")} people={phonePeople} />
+                ? <PhoneCenter {...phone} canCrm={can(staff, "crm.manage")} costs={costs} people={phonePeople} />
                 : <CallsPanel calls={calls} people={phonePeople} ready={canCall} number={number} readOnly={readOnly} />}
               {hasLines && calls.length > 0 && (
                 <CallsPanel calls={calls} people={phonePeople} ready={canCall} number={number} readOnly={readOnly} showPad={false} heading="Older calls on the admin browser phone" />

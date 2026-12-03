@@ -4,19 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
-  Archive, ArchiveRestore, AudioLines, Ban, CalendarClock, CheckSquare, Mail, MailOpen, MessageSquare, Phone,
+  Archive, ArchiveRestore, AudioLines, Ban, CalendarClock, CheckSquare, Info, Mail, MailOpen, MessageSquare, Phone,
   PhoneIncoming, PhoneOutgoing, Play, RefreshCw, ShieldAlert, Square, Star, UserCheck, UserPlus, Voicemail,
 } from "lucide-react";
 import { CollectionView } from "@/components/collection/collection-view";
 import { LocalDate } from "@/components/local-date";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Pick } from "@/components/ui/pick";
 import { Textarea } from "@/components/ui/textarea";
 import { saveContact } from "@/lib/admin/actions/crm";
 import { addListEntry, saveCallNotes, updateCall, voicemailUrl } from "@/lib/redial/actions";
 import { CATEGORY_LABEL, STATUS_LABEL, normalizeNumber, type Call, type Category, type Line, type ListEntry } from "@/lib/redial/types";
-import { userCost } from "@/lib/redial/costs";
+import { money, total, userCost, type CallCosts, type CostItem } from "@/lib/redial/costs";
 import { cn } from "@/lib/utils";
 import { CallbackDialog } from "./callbacks";
 import { CHECK_SIGNALS, RISK_SIGNALS, VERDICT_LABEL, type Verdict } from "@/lib/redial/protection-shared";
@@ -37,7 +38,10 @@ const otherNumber = (c: Call) => (outgoing(c) ? c.to_number ?? null : c.from_num
 const who = (c: Call) => (outgoing(c) ? prettyNumber(c.to_number) : c.caller_name || c.caller_id_name || prettyNumber(c.from_number));
 export const isUnreadCall = (c: Call) => !outgoing(c) && !c.read_at && !c.archived_at && ["message", "completed", "missed", "connected"].includes(c.status);
 const unread = isUnreadCall;
-const costText = (c: Call) => (c.ended_at ? userCost(c.ai_seconds) : "—");
+// The price: staff see what the call cost Redial, customers what they paid
+// beyond their plan.
+const costCents = (c: Call, costs: CallCosts | null) => (costs ? (costs[c.id] ? total(costs[c.id]) : null) : c.ended_at ? 0 : null);
+const costText = (c: Call, costs: CallCosts | null) => { const n = costCents(c, costs); return n == null ? (c.ended_at ? "Pending" : "—") : money(n); };
 const statusText = (c: Call) => (outgoing(c) && c.status === "completed" ? "Answered" : STATUS_LABEL[c.status]);
 const STATUS_TONE: Record<string, string> = {
   completed: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", connected: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
@@ -66,8 +70,8 @@ const callBadges = (c: Call) => (
 
 export type DialPerson = { id: string; name: string; phone: string | null };
 
-export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false, accounting = false, initialCall = null, people = [], fit = "screen" }: {
-  lines: Line[]; calls: Call[]; entries: ListEntry[]; manageLines: string[]; canCrm?: boolean; accounting?: boolean; initialCall?: string | null;
+export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false, costs = null, initialCall = null, people = [], fit = "screen" }: {
+  lines: Line[]; calls: Call[]; entries: ListEntry[]; manageLines: string[]; canCrm?: boolean; costs?: CallCosts | null; initialCall?: string | null;
   /** "screen": keypad and log side by side on desktop, by screen width (Admin).
    *  "space": side by side only when the surrounding @container has room for both (Calls). */
   fit?: "screen" | "space";
@@ -178,7 +182,7 @@ export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false
             { id: "direction", label: "Direction", sort: (c) => (outgoing(c) ? 1 : 0), cell: (c) => <span className="text-muted-foreground">{outgoing(c) ? "Outbound" : "Inbound"}</span> },
             { id: "length", label: "Length", sort: (c) => c.duration_seconds ?? 0, cell: (c) => <span className="text-muted-foreground tabular-nums">{c.duration_seconds ? clock(c.duration_seconds) : "—"}</span> },
             ...(lines.length > 1 ? [{ id: "line", label: "Line", sort: (c: Call) => lines.find((l) => l.id === c.line_id)?.label ?? null, cell: (c: Call) => <span className="text-muted-foreground">{lines.find((l) => l.id === c.line_id)?.label ?? "—"}</span> }] : []),
-            { id: "cost", label: "Cost", sort: (c) => c.ai_seconds ?? 0, cell: (c) => <span className="text-muted-foreground tabular-nums">{costText(c)}</span> },
+            { id: "cost", label: "Cost", sort: (c) => costCents(c, costs), cell: (c) => <span className="text-muted-foreground tabular-nums">{costText(c, costs)}</span> },
             { id: "when", label: "When", sort: (c) => c.started_at, cell: (c) => <span className="text-muted-foreground"><LocalDate iso={c.started_at} short /></span> },
           ]}
           toolbar={<Button size="sm" variant="outline" disabled={refreshing} onClick={refresh}><RefreshCw className={cn(refreshing && "animate-spin")} /> Refresh</Button>}
@@ -199,7 +203,7 @@ export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false
           )}>
           {current && currentLine && (
             <CallBody key={current.id} call={current} line={currentLine} entries={entries} manage={manageLines.includes(current.line_id)} canCrm={canCrm}
-              canDial={!phone.busy && ownLines.length > 0} onCall={(n) => call(n)} showLine={lines.length > 1} accounting={accounting} />
+              canDial={!phone.busy && ownLines.length > 0} onCall={(n) => call(n)} showLine={lines.length > 1} costs={costs} />
           )}
         </ResponsivePanel>
       </div>
@@ -207,8 +211,8 @@ export function PhoneCenter({ lines, calls, entries, manageLines, canCrm = false
   );
 }
 
-function CallBody({ call: c, line, entries, manage, canCrm, canDial, onCall, showLine, accounting }: {
-  call: Call; line: Line; entries: ListEntry[]; manage: boolean; canCrm: boolean; canDial: boolean; onCall: (n: string) => void; showLine: boolean; accounting: boolean;
+function CallBody({ call: c, line, entries, manage, canCrm, canDial, onCall, showLine, costs }: {
+  call: Call; line: Line; entries: ListEntry[]; manage: boolean; canCrm: boolean; canDial: boolean; onCall: (n: string) => void; showLine: boolean; costs: CallCosts | null;
 }) {
   const [msg, setMsg] = useState<Msg>({});
   const [pending, start] = useTransition();
@@ -228,7 +232,7 @@ function CallBody({ call: c, line, entries, manage, canCrm, canDial, onCall, sho
     ["Direction", outgoing(c) ? "Outbound" : "Inbound"],
     ["Duration", c.duration_seconds ? clock(c.duration_seconds) : "—"],
     ["Date and time", <LocalDate key="d" iso={c.started_at} />],
-    ["Cost", <span key="c" className="flex flex-col items-start">{costText(c)}{accounting && <Link href={`/admin/redial/costs?call=${c.id}`} className="text-xs font-medium underline underline-offset-4">Accounting</Link>}</span>],
+    ["Cost", <CallCost key="c" call={c} costs={costs} />],
     ...(showLine ? [["Line", `${line.label} · ${prettyNumber(line.number)}`] as [string, React.ReactNode]] : []),
   ];
 
@@ -297,6 +301,39 @@ function CallBody({ call: c, line, entries, manage, canCrm, canDial, onCall, sho
       {(msg.ok || msg.error) && <p className={msg.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{msg.error ?? msg.ok}</p>}
       {scheduling && <CallbackDialog line={line} call={c} onClose={() => setScheduling(false)} />}
     </div>
+  );
+}
+
+// The price with an info icon; the icon opens the short breakdown.
+const COST_PARTS: [string, CostItem["group"][]][] = [["Phone", ["phone"]], ["Recording", ["recording"]], ["Number checks", ["lookup"]], ["AI", ["ai"]]];
+function CallCost({ call: c, costs }: { call: Call; costs: CallCosts | null }) {
+  const text = costText(c, costs);
+  if (text === "—") return <>{text}</>;
+  const items = costs?.[c.id];
+  const row = (k: string, v: string) => <div key={k} className="flex justify-between gap-4"><dt className="text-muted-foreground">{k}</dt><dd className="tabular-nums">{v}</dd></div>;
+  return (
+    <Popover>
+      <PopoverTrigger render={<button type="button" aria-label={`Cost ${text}. See details`} className="-mx-1.5 -my-1 inline-flex min-h-8 items-center gap-1.5 rounded-md px-1.5 tabular-nums hover:bg-muted" />}>
+        {text}<Info className="size-4 text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 p-4">
+        {costs ? <>
+          <p className="font-semibold">Redial&apos;s cost</p>
+          {items ? (
+            <dl className="space-y-1.5">
+              {COST_PARTS.map(([k, g]) => row(k, money(total(items.filter((i) => g.includes(i.group))))))}
+              <div className="border-t pt-1.5 font-semibold">{row("Total", text)}</div>
+            </dl>
+          ) : <p className="text-muted-foreground">The estimate appears a few minutes after the call ends.</p>}
+          {items?.some((i) => i.source === "waiting") && <p className="text-xs text-muted-foreground">Estimate until Twilio sends its price.</p>}
+          <dl>{row("Customer pays", userCost(c.ai_seconds))}</dl>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/admin/billing?tab=costs&call=${c.id}`} />}>Full breakdown</Button>
+        </> : <>
+          <p className="font-semibold">Included in your plan</p>
+          <p className="text-muted-foreground">{c.ai_seconds ? `The assistant used ${userCost(c.ai_seconds)}.` : "This call used no assistant minutes."}</p>
+        </>}
+      </PopoverContent>
+    </Popover>
   );
 }
 
