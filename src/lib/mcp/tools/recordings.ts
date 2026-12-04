@@ -73,7 +73,7 @@ export function registerRecordingTools(server: McpServer, ctx: McpContext) {
 
   defineTool(server, ctx, "recording_get", {
     title: "Get recording",
-    description: "One recording with its summary, action items and highlights. Set include_transcript for the transcript, paged by transcript_offset.",
+    description: "One recording with its summary (including its template sections), action items and highlights. Set include_transcript for the transcript, paged by transcript_offset.",
     inputSchema: z.object({
       recording_id: id("Recording"),
       include_transcript: z.boolean().default(false),
@@ -83,7 +83,7 @@ export function registerRecordingTools(server: McpServer, ctx: McpContext) {
   }, async ({ recording_id, include_transcript, transcript_offset }) => {
     const rec = await getRecording(ctx, recording_id);
     const [sum, items, hls] = await Promise.all([
-      ctx.supabase.from("summaries").select("template, model, overview, key_points, mind_map, updated_at").eq("recording_id", recording_id).maybeSingle(),
+      ctx.supabase.from("summaries").select("template, model, title, overview, sections, key_points, mind_map, updated_at").eq("recording_id", recording_id).maybeSingle(),
       ctx.supabase.from("action_items").select("id, text, owner_name, owner_role, done").eq("recording_id", recording_id).order("position"),
       ctx.supabase.from("highlights").select("id, start_sec, text").eq("recording_id", recording_id).order("start_sec"),
     ]);

@@ -1,6 +1,7 @@
 import "server-only";
 import { generateText, Output } from "ai";
 import { z } from "zod";
+import { PRODUCT_NAMES } from "@/lib/product-names";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addCallDatesToCalendar } from "./call-calendar";
 import { customerKeys, logUsage, reportKeyFailure, resolveCandidates, type ModelChoice, type Resolved } from "@/lib/ai/providers";
@@ -74,6 +75,7 @@ export async function generateSummary(supabase: SupabaseClient, recordingId: str
   const recordedOn = new Date(rec.created_at).toISOString().slice(0, 10);
   const language = opts.language || "English";
   const system = `You write meeting and call summaries for Echo. Use only what is in the transcript; never invent names, numbers or decisions.
+${PRODUCT_NAMES}
 Write in ${language}. Be specific and concise. Refer to people by name when the transcript gives one, otherwise by speaker label.
 Template: "${template.name}". Sections, in order: ${template.sections.map((s) => `"${s}"`).join(", ")}.${template.guidance ? `\n${template.guidance}` : ""}
 Highlight timestamps must come from the [Ns] markers in the transcript.

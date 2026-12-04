@@ -1,5 +1,6 @@
 import "server-only";
 import type { OpenAIModel } from "./models";
+import { TRANSCRIBE_HINT } from "@/lib/product-names";
 
 export type Segment = { speaker: string; start_sec: number; text: string };
 export type TranscriptResult = { segments: Segment[]; durationSec: number | null };
@@ -24,6 +25,7 @@ export async function transcribeWithOpenAI(audio: Blob, fileName: string, model:
     form.append("chunking_strategy", "auto"); // required for audio over 30 s
   } else {
     form.append("response_format", "json");
+    form.append("prompt", TRANSCRIBE_HINT); // spells our names right (the diarize model takes no prompt)
   }
 
   const res = await fetch(ENDPOINT, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
