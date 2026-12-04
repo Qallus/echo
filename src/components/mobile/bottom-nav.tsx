@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FeatureMenu } from "@/components/shell/feature-menu";
-import { Briefcase, Headset, LayoutGrid, Lock, Plus } from "lucide-react";
+import { AudioLines, Briefcase, Headset, LayoutGrid, Lock } from "lucide-react";
 import { useRecorder } from "@/components/recorder/recorder-provider";
 import { navItem } from "@/lib/nav";
 import type { Workspace } from "@/lib/types";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { RecordMic } from "@/components/icons/record-mic";
 
 // Sticky bottom app bar on phones. The destinations slide sideways when they
-// don't all fit; the record button stays pinned on the right.
+// don't all fit; the mic button (new recording) stays pinned on the right.
 export function BottomNav({ workspaces, phone = false, liveAgent = false, crmReady = false }: { workspaces: Workspace[]; /** Has a Redial line: show Phone. */ phone?: boolean; liveAgent?: boolean; crmReady?: boolean }) {
   const [features, setFeatures] = useState(false);
   const pathname = usePathname();
@@ -27,7 +27,7 @@ export function BottomNav({ workspaces, phone = false, liveAgent = false, crmRea
   const items = [
     pick("home"),
     ...(phone ? [pick("dialpad")] : []),
-    { href: "/studio", label: "Record", icon: RecordMic },
+    { href: "/studio", label: "Studio", icon: AudioLines },
     pick("ask"),
     pick("sms"),
     pick("contacts"),
@@ -88,7 +88,7 @@ export function BottomNav({ workspaces, phone = false, liveAgent = false, crmRea
         <div className="flex items-center border-l px-3">
           <button type="button" onClick={recorder.openMenu} aria-label="New recording" aria-haspopup="dialog"
             className="flex size-11 items-center justify-center rounded-full bg-foreground text-background shadow-md active:scale-95">
-            <Plus className="size-5" />
+            <RecordMic className="size-5" />
           </button>
         </div>
       </div>
