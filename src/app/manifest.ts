@@ -17,7 +17,8 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["business", "productivity", "communication"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+      // app-512 is icon-512 with more space around it, so Android's launch screen shows a smaller mark.
+      { src: "/icons/app-512.png", sizes: "512x512", type: "image/png" },
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [

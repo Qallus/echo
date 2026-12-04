@@ -201,8 +201,21 @@
   50% { opacity: 0.35; box-shadow: 0 0 1px 0 #34d399; }
 }
 .led-pulse { animation: led-pulse 1.8s ease-in-out infinite; }
+/* The loading screen's equalizer (src/components/shell/boot-loader.tsx): each
+   bar bounces from its centre at its own speed, like a real level meter. */
+@keyframes eq-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  20% { transform: scaleY(1); }
+  40% { transform: scaleY(0.55); }
+  60% { transform: scaleY(0.9); }
+  80% { transform: scaleY(0.45); }
+}
+.eq-bar { animation: eq-bar var(--eq-speed, 1s) ease-in-out var(--eq-delay, 0s) infinite; transform-origin: center; }
+@keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
+/* Waits a moment before showing, so fast loads don't flash it. */
+.boot-in { animation: boot-in 0.25s ease-out 0.15s both; }
 @media (prefers-reduced-motion: reduce) {
-  .hero-in, .hero-bar, .hero-dot, .hero-click, .agent-name, .led-pulse, .float-y { animation: none; }
+  .hero-in, .hero-bar, .hero-dot, .hero-click, .agent-name, .led-pulse, .float-y, .eq-bar, .boot-in { animation: none; }
 }
 
 /* Height of the phone bottom app bar (src/components/mobile/bottom-nav.tsx);
