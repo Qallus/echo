@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  AudioLines, Briefcase, ChevronLeft, ChevronRight, Download, Flag, Loader2, Lock, Maximize2, MicOff, Minus, Pause,
+  AudioLines, Briefcase, ChevronLeft, ChevronRight, Download, Flag, Loader2, Lock, Maximize2, Mic, MicOff, Minus, Pause,
   PictureInPicture2, Play, RotateCcw, Square, SquarePen, Trash2, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,8 @@ export function RecorderPanel({ inPip = false }: { inPip?: boolean }) {
 
   return (
     <div className={cn("flex flex-col bg-background text-foreground",
-      inPip ? "h-svh" : "fixed right-4 bottom-[calc(var(--bottom-nav)+1rem)] z-40 h-[30rem] max-h-[calc(100svh-var(--bottom-nav)-5rem)] w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border shadow-xl",
+      inPip ? "h-svh" : cn("fixed inset-x-2 bottom-[calc(var(--bottom-nav)+0.5rem)] z-40 h-[min(36rem,calc(100svh-var(--bottom-nav)-1rem))] rounded-2xl border shadow-2xl",
+        "md:inset-x-auto md:right-4 md:bottom-[calc(var(--bottom-nav)+1rem)] md:h-[34rem] md:max-h-[calc(100svh-var(--bottom-nav)-5rem)] md:w-[24rem]"),
       // A red edge while live, amber while paused, so it reads as recording at a glance.
       !inPip && r.status === "recording" && "border-red-500/70 ring-2 ring-red-500/25",
       !inPip && r.status === "paused" && "border-amber-500/70 ring-2 ring-amber-500/25")}>
@@ -88,13 +89,25 @@ export function RecorderPanel({ inPip = false }: { inPip?: boolean }) {
             <span className={cn("relative inline-flex size-2.5 rounded-full", r.status === "paused" ? "bg-amber-500" : "bg-red-500")} />
           </span>
           {r.status === "paused" ? "Paused" : "Live recording"}
-          <span className="ml-auto tabular-nums">{formatClock(r.elapsed)}</span>
+        </div>
+      )}
+
+      {/* The big clock: easy to read from across the table. */}
+      {recording && (
+        <div className="flex shrink-0 flex-col items-center gap-2 border-b px-3 py-4">
+          <span className={cn("relative flex size-16 items-center justify-center rounded-full",
+            r.status === "paused" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-red-500/10 text-red-600 dark:text-red-400")}>
+            {r.status === "recording" && <span className="absolute inset-0 animate-ping rounded-full bg-red-500/15" />}
+            <Mic className="relative size-7" />
+          </span>
+          <p className="text-5xl font-semibold tabular-nums" aria-live="off">{formatClock(r.elapsed)}</p>
+          <LevelMeter big analyser={r.status === "recording" ? r.analyser : null} />
         </div>
       )}
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 p-3">
         <div>
-          <h2 className="text-lg text-muted-foreground">Meeting highlights</h2>
+          <h2 className="text-sm font-medium">Notes and highlights</h2>
           <p className="truncate text-xs text-muted-foreground">{r.session.title}</p>
         </div>
 
@@ -162,25 +175,30 @@ export function RecorderPanel({ inPip = false }: { inPip?: boolean }) {
       </div>
 
       {recording && (
-        <div className={cn("flex items-center gap-2 border-t p-3", tip === 2 && "ring-2 ring-inset ring-primary")}>
+        <div className={cn("grid shrink-0 grid-cols-3 gap-2 border-t p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]", tip === 2 && "ring-2 ring-inset ring-primary")}>
           {r.status === "paused"
-            ? <Button variant="outline" size="icon-lg" aria-label="Resume" onClick={r.resume}><Play /></Button>
-            : <Button variant="outline" size="icon-lg" aria-label="Pause" onClick={r.pause}><Pause /></Button>}
-          <Button variant="outline" size="icon-lg" aria-label="Stop and save" onClick={r.stop}><Square className="fill-current" /></Button>
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm tabular-nums text-muted-foreground">
-            <LevelMeter analyser={r.status === "recording" ? r.analyser : null} />
-            {formatClock(r.elapsed)}
-          </div>
-          <Button variant="outline" size="icon-lg" aria-label="Flag this moment" onClick={r.flag}
-            className={cn(tip === 1 && "ring-2 ring-primary")}><Flag /></Button>
+            ? <BigButton icon={<Play />} label="Resume" onClick={r.resume} />
+            : <BigButton icon={<Pause />} label="Pause" onClick={r.pause} />}
+          <BigButton icon={<Square className="fill-current" />} label="Stop" aria="Stop and save" onClick={r.stop} stop />
+          <BigButton icon={<Flag />} label="Flag" aria="Flag this moment" onClick={r.flag} className={cn(tip === 1 && "ring-2 ring-primary")} />
         </div>
       )}
     </div>
   );
 }
 
-// Five bars that follow the input level.
-function LevelMeter({ analyser }: { analyser: AnalyserNode | null }) {
+function BigButton({ icon, label, aria, onClick, stop, className }: { icon: React.ReactNode; label: string; aria?: string; onClick: () => void; stop?: boolean; className?: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={aria ?? label}
+      className={cn("flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border text-sm font-medium transition-colors active:scale-95 [&_svg]:size-5",
+        stop ? "border-red-600 bg-red-600 text-white hover:bg-red-700" : "hover:bg-muted", className)}>
+      {icon}{label}
+    </button>
+  );
+}
+
+// Bars that follow the input level.
+function LevelMeter({ analyser, big }: { analyser: AnalyserNode | null; big?: boolean }) {
   const [level, setLevel] = useState(0);
   useEffect(() => {
     if (!analyser) return;
@@ -191,9 +209,9 @@ function LevelMeter({ analyser }: { analyser: AnalyserNode | null }) {
     return () => cancelAnimationFrame(raf);
   }, [analyser]);
   return (
-    <span className="flex h-4 items-end gap-0.5" aria-hidden>
-      {[0.2, 0.4, 0.6, 0.8, 1].map((t) => (
-        <span key={t} className={cn("w-0.5 rounded-full bg-muted-foreground/30", analyser && level >= t * 0.8 && "bg-foreground")}
+    <span className={cn("flex items-end", big ? "h-8 gap-1" : "h-4 gap-0.5")} aria-hidden>
+      {(big ? [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] : [0.2, 0.4, 0.6, 0.8, 1]).map((t) => (
+        <span key={t} className={cn("rounded-full bg-muted-foreground/30", big ? "w-1.5" : "w-0.5", analyser && level >= t * 0.8 && "bg-foreground")}
           style={{ height: `${30 + t * 70}%` }} />
       ))}
     </span>

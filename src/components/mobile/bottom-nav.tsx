@@ -4,8 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FeatureMenu } from "@/components/shell/feature-menu";
-import { Briefcase, Headset, LayoutGrid, Lock, Mic, Phone, Plus, Upload } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Briefcase, Headset, LayoutGrid, Lock, Plus } from "lucide-react";
 import { useRecorder } from "@/components/recorder/recorder-provider";
 import { navItem } from "@/lib/nav";
 import type { Workspace } from "@/lib/types";
@@ -87,19 +86,10 @@ export function BottomNav({ workspaces, phone = false, liveAgent = false, crmRea
         </div>
 
         <div className="flex items-center border-l px-3">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label="New recording"
-              className="flex size-11 items-center justify-center rounded-full bg-foreground text-background shadow-md active:scale-95"
-            >
-              <Plus className="size-5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="end" sideOffset={10} className="w-56">
-              <DropdownMenuItem disabled={recorder.status !== "idle"} onClick={() => recorder.openStart("meeting")}><Mic /> Record a meeting</DropdownMenuItem>
-              <DropdownMenuItem disabled={recorder.status !== "idle"} onClick={() => recorder.openStart("phone_call")}><Phone /> Record a call</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => recorder.openUpload()}><Upload /> Upload audio</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button type="button" onClick={recorder.openMenu} aria-label="New recording" aria-haspopup="dialog"
+            className="flex size-11 items-center justify-center rounded-full bg-foreground text-background shadow-md active:scale-95">
+            <Plus className="size-5" />
+          </button>
         </div>
       </div>
       <FeatureMenu open={features} onOpenChange={setFeatures} line={phone} liveAgent={liveAgent} crmReady={crmReady} />

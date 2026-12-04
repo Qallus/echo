@@ -8,6 +8,7 @@ import { extensionFor, pickMimeType, readRms, startCapture, type Capture, type C
 import { saveRecording } from "@/lib/recorder/save";
 import { formatClock } from "@/lib/format";
 import { requestTranscription } from "@/components/recording/transcribe";
+import { RecordSheet } from "./record-sheet";
 import { RecorderPanel } from "./recorder-panel";
 import { StartDialog } from "./start-dialog";
 import { UploadDialog, UploadDropZone } from "./upload-dialog";
@@ -27,6 +28,7 @@ type Ctx = {
   silent: boolean; // nothing heard for 15 seconds while recording
   pipSupported: boolean;
   inPip: boolean;
+  openMenu: () => void;
   openStart: (source: RecordingSource) => void;
   openUpload: (files?: File[]) => void;
   start: (opts: { workspace: Workspace; title: string; source: RecordingSource; mode: CaptureMode }) => Promise<void>;
@@ -83,6 +85,7 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [startSource, setStartSource] = useState<RecordingSource | null>(null);
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
   const [pip, setPip] = useState<PipWindow | null>(null);
@@ -239,7 +242,7 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
   const popOut = async () => {
     const api = documentPiP();
     if (!api || pip) return;
-    const w = await api.requestWindow({ width: 380, height: 520 });
+    const w = await api.requestWindow({ width: 400, height: 640 });
     adoptStyles(w);
     w.document.title = "Echo recorder";
     w.addEventListener("pagehide", () => setPip(null));
@@ -256,6 +259,7 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
 
   const ctx: Ctx = {
     workspaces, status, session, notes, elapsed, error, analyser, silent, pipSupported, inPip: Boolean(pip),
+    openMenu: () => setMenuOpen(true),
     openStart: (source) => { if (status === "idle") setStartSource(source); },
     openUpload: (files) => setUploadFiles(files ?? []),
     start, pause, resume, stop, addNote, flag, popOut,
@@ -270,6 +274,7 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
       {/* In Echo: the docked panel, or a "recording in the pop-out" pill while the pop-out is open. */}
       {status !== "idle" && <RecorderPanel />}
       {status !== "idle" && pip && createPortal(<RecorderPanel inPip />, pip.document.body)}
+      <RecordSheet open={menuOpen} onOpenChange={setMenuOpen} />
       <StartDialog source={startSource} onClose={() => setStartSource(null)} />
       <UploadDialog files={uploadFiles} userId={userId} onClose={() => setUploadFiles(null)} />
       <UploadDropZone onFiles={setUploadFiles} />

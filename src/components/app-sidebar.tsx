@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState, useSyncExternalStore, useTransition } from "react";
-import { Briefcase, ChevronDown, ChevronRight, Folder, FolderPlus, LayoutGrid, Lock, Mic, Phone, Plus, Upload, Users } from "lucide-react";
+import { Briefcase, ChevronDown, ChevronRight, Folder, FolderPlus, LayoutGrid, Lock, Plus, Users } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel,
   SidebarHeader, SidebarMenu, SidebarMenuAction, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
   SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, SidebarSeparator, useSidebar,
 } from "@/components/ui/sidebar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { createFolder, fileRecordings, moveRecordings, type BulkResult } from "@/lib/actions";
 import { isRecordingDrag, readDraggedIds } from "@/lib/dnd";
@@ -173,24 +172,9 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
     );
   };
 
-  const recordButton = (
-    <DropdownMenu>
-      {collapsed ? (
-        <DropdownMenuTrigger render={<Button size="icon" className="mx-auto" aria-label="New recording" title="New recording" />}>
-          <Plus />
-        </DropdownMenuTrigger>
-      ) : (
-        <DropdownMenuTrigger render={<Button className="w-full" />}>
-          <span className="size-2 rounded-full bg-red-500" /> New recording <Plus className="ml-auto" />
-        </DropdownMenuTrigger>
-      )}
-      <DropdownMenuContent className="w-60" align="start">
-        <DropdownMenuItem disabled={recorder.status !== "idle"} onClick={() => recorder.openStart("meeting")}><Mic /> Record a meeting</DropdownMenuItem>
-        <DropdownMenuItem disabled={recorder.status !== "idle"} onClick={() => recorder.openStart("phone_call")}><Phone /> Record a call</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => recorder.openUpload()}><Upload /> Upload audio</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const recordButton = collapsed
+    ? <Button size="icon" className="mx-auto" aria-label="New recording" title="New recording" aria-haspopup="dialog" onClick={recorder.openMenu}><Plus /></Button>
+    : <Button className="w-full" aria-haspopup="dialog" onClick={recorder.openMenu}><span className="size-2 rounded-full bg-red-500" /> New recording <Plus className="ml-auto" /></Button>;
 
   const contactsAt = NAV_GROUPS.findIndex((g) => g.id === "contacts");
 
