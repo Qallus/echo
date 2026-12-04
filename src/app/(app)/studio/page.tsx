@@ -1,4 +1,4 @@
-import { AudioWaveform } from "lucide-react";
+import { AudioLines } from "lucide-react";
 import { StudioView } from "@/components/studio/studio-view";
 import { requireUser } from "@/lib/data";
 import { myStudioAudio } from "@/lib/studio/data";
@@ -17,7 +17,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   return (
     <div className="w-full space-y-6 py-8 px-4 sm:px-6 lg:px-8 2xl:px-10">
       <div className="space-y-1">
-        <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight"><AudioWaveform className="size-7" /> Recording Studio</h1>
+        <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight"><AudioLines className="size-7" /> Recording Studio</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
           Greetings, phone menus, extension and hold messages for your phone line. Make one with an AI voice in four steps, record your own, or make beats and blend in music and sound effects in Sound System.
         </p>

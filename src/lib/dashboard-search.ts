@@ -49,7 +49,7 @@ export const DASH_ENTRIES: DashEntry[] = [
   { cat: "calls", title: "Fraud protection", href: "/calls?tab=protection", desc: "Code word, family and scam alerts", icon: "shield-check", keywords: "scam fraud code word family protect" },
   { cat: "calls", title: "Phones", href: "/calls/phones", desc: "Desk phones and apps on your line", icon: "smartphone", keywords: "grandstream desk phone sip device" },
   { cat: "calls", title: "Call Tree", href: "/call-tree", desc: "Greetings, menus, hours and extensions", icon: "workflow", keywords: "ivr menu hours extensions" },
-  { cat: "calls", title: "Recording Studio", href: "/studio", desc: "Greetings and prompts in your voice or AI", icon: "audio-waveform", keywords: "greeting prompt music voice" },
+  { cat: "calls", title: "Recording Studio", href: "/studio", desc: "Greetings and prompts in your voice or AI", icon: "audio-lines", keywords: "greeting prompt music voice" },
   { cat: "calls", title: "Keep your number", href: "/calls/port", desc: "Move your number to Redial", icon: "arrow-right-left", keywords: "port transfer number" },
   { cat: "calls", title: "Set up Redial", href: "/setup", desc: "The step-by-step setup", icon: "wand-sparkles", keywords: "wizard setup start" },
 
