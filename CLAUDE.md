@@ -26,7 +26,7 @@ Echo records calls and meetings and turns them into transcripts, summaries, acti
 
 ## Developer backlog
 Jeremy adds items from his phone through the Echo connector (`dev_requests` table). When the Echo MCP server is connected (`docs/MCP_CONNECTOR.md`), at the start of a session:
-1. List open items (`echo_dev_request_list`, status new/planned).
+1. Run the `recording-features` skill (`.claude/skills/recording-features/SKILL.md`): Feature request and Bug report recordings become backlog items, never twice. Then list open items (`echo_dev_request_list`, status new/planned).
 2. Ask which to take on. When starting one, set it to `in_progress` and comment. When done, set `review` and comment with a summary and the commit hash.
 
 ## Current next steps

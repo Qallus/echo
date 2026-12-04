@@ -9,7 +9,8 @@ import {
   check, confirmArg, cursorArg, cursorFilter, decodeCursor, found, id, limitArg, nextCursor, SOURCES, STATUSES,
 } from "./shared";
 
-const COLS = "id, title, workspace_id, folder_id, source, status, duration_sec, created_at, deleted_at";
+// summary_template is the recording type picked when saving (null = Adaptive).
+const COLS = "id, title, workspace_id, folder_id, source, status, summary_template, duration_sec, created_at, deleted_at";
 const TRANSCRIPT_PAGE_CHARS = 12_000;
 const MAX_TRANSCRIPT_CHARS = 200_000;
 
@@ -47,6 +48,8 @@ export function registerRecordingTools(server: McpServer, ctx: McpContext) {
       folder_id: id("Folder").optional(),
       source: z.enum(SOURCES).optional(),
       status: z.enum(STATUSES).optional(),
+      type: z.string().regex(/^[a-z0-9-]{1,40}$/).optional()
+        .describe("Recording type (summary template) picked when saving: feature-request, bug-report, sales-call. Omit for all."),
       limit: limitArg,
       cursor: cursorArg,
     }),
@@ -54,6 +57,7 @@ export function registerRecordingTools(server: McpServer, ctx: McpContext) {
   }, async (a) => {
     const ws = a.workspace_id ? await resolveWorkspace(ctx, a.workspace_id) : null;
     let q = ctx.supabase.from("recordings").select(COLS);
+    if (a.type) q = q.eq("summary_template", a.type);
     if (ws) q = q.eq("workspace_id", ws.id);
     q = a.view === "trash" ? q.not("deleted_at", "is", null) : q.is("deleted_at", null);
     if (a.view === "unfiled") q = q.is("folder_id", null);

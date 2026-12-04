@@ -15,12 +15,13 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: fals
 export function registerBacklogTools(server: McpServer, ctx: McpContext) {
   defineTool(server, ctx, "dev_request_list", {
     title: "List backlog items",
-    description: "Developer backlog items, newest first. Open items (new, planned, in progress, review) unless you pass status. Omit workspace_id for all your workspaces.",
+    description: "Developer backlog items, newest first. Open items (new, planned, in progress, review) unless you pass status. Omit workspace_id for all your workspaces. With recording_id: every item, any status, whose details link that recording (to avoid adding it twice).",
     inputSchema: z.object({
       workspace_id: workspaceArg,
       status: z.enum(STATUSES).optional(),
       area: z.enum(AREAS).optional(),
       priority: z.enum(PRIORITIES).optional(),
+      recording_id: id("Recording").optional(),
       limit: limitArg,
       cursor: cursorArg,
     }),
@@ -29,7 +30,9 @@ export function registerBacklogTools(server: McpServer, ctx: McpContext) {
     const ws = a.workspace_id ? await resolveWorkspace(ctx, a.workspace_id) : null;
     let q = ctx.supabase.from("dev_requests").select(COLS);
     if (ws) q = q.eq("workspace_id", ws.id);
-    q = a.status ? q.eq("status", a.status) : q.in("status", [...OPEN]);
+    if (a.recording_id) q = q.ilike("details", `%/recordings/${a.recording_id}%`);
+    if (a.status) q = q.eq("status", a.status);
+    else if (!a.recording_id) q = q.in("status", [...OPEN]);
     if (a.area) q = q.eq("area", a.area);
     if (a.priority) q = q.eq("priority", a.priority);
     const cursor = decodeCursor(a.cursor);
