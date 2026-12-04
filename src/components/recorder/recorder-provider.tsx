@@ -8,14 +8,15 @@ import { extensionFor, pickMimeType, readRms, startCapture, type Capture, type C
 import { saveRecording } from "@/lib/recorder/save";
 import { formatClock } from "@/lib/format";
 import { requestTranscription } from "@/components/recording/transcribe";
-import { RecordSheet } from "./record-sheet";
+import { RecordSheet, type SheetState } from "./record-sheet";
 import { RecorderPanel } from "./recorder-panel";
-import { StartDialog } from "./start-dialog";
+import { SaveSheet, type SaveDetails } from "./save-sheet";
 import { UploadDialog, UploadDropZone } from "./upload-dialog";
 
 export type Note = { startSec: number; text: string; flag?: boolean };
-export type Status = "idle" | "recording" | "paused" | "saving" | "failed";
-export type Session = { workspace: Workspace; title: string; source: RecordingSource; startedAt: string };
+// review: stopped, the audio waits in memory while the Save sheet is open.
+export type Status = "idle" | "recording" | "paused" | "review" | "saving" | "failed";
+export type Session = { source: RecordingSource; startedAt: string };
 
 type Ctx = {
   workspaces: Workspace[];
@@ -31,14 +32,15 @@ type Ctx = {
   openMenu: () => void;
   openStart: (source: RecordingSource) => void;
   openUpload: (files?: File[]) => void;
-  start: (opts: { workspace: Workspace; title: string; source: RecordingSource; mode: CaptureMode }) => Promise<void>;
+  /** Starts recording right away. Returns an error to show, or null. */
+  begin: (source: RecordingSource, mode?: CaptureMode) => Promise<string | null>;
   pause: () => void;
   resume: () => void;
   stop: () => void;
   addNote: (text: string) => void;
   flag: () => void;
   popOut: () => Promise<void>;
-  retrySave: () => void;
+  save: (details: SaveDetails) => void;
   downloadAudio: () => void;
   discard: () => void;
 };
@@ -55,6 +57,8 @@ export const useRecorder = () => {
 
 type PipWindow = Window & typeof globalThis;
 type DocumentPiP = { requestWindow: (o: { width: number; height: number }) => Promise<PipWindow> };
+// Desktop browsers can also record a shared tab (Meet, Zoom or Teams in the browser).
+export const canShareTab = () => typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getDisplayMedia) && !window.matchMedia("(pointer: coarse)").matches;
 const documentPiP = () => (typeof window !== "undefined" ? (window as unknown as { documentPictureInPicture?: DocumentPiP }).documentPictureInPicture : undefined);
 
 // Copies the app's styles into the pop-out window so the panel looks the same.
@@ -85,8 +89,7 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [startSource, setStartSource] = useState<RecordingSource | null>(null);
+  const [sheet, setSheet] = useState<SheetState | null>(null);
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
   const [pip, setPip] = useState<PipWindow | null>(null);
   const [pipSupported, setPipSupported] = useState(false);
@@ -165,16 +168,17 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
     pip?.close();
   }, [pip]);
 
-  const save = useCallback(async (s: Session) => {
-    if (!blob.current) return;
+  const save = useCallback(async (d: SaveDetails) => {
+    if (!blob.current || !session) return;
     setStatus("saving");
     setError(null);
     try {
       const mime = blob.current.type;
       const id = await saveRecording({
-        file: blob.current, fileName: `recording.${extensionFor(mime)}`, workspaceId: s.workspace.id, userId,
-        title: s.title, source: s.source, durationSec: Math.round(seconds()), createdAt: s.startedAt,
+        file: blob.current, fileName: `recording.${extensionFor(mime)}`, workspaceId: d.workspaceId, userId,
+        title: d.title, source: session.source, durationSec: Math.round(seconds()), createdAt: session.startedAt,
         highlights: notesRef.current.map((n) => ({ startSec: n.startSec, text: n.flag && !n.text ? "Flagged moment" : n.text })),
+        summaryTemplate: d.summaryTemplate, links: d.links,
       });
       await requestTranscription(id); // starts in the background; the page shows progress
       reset();
@@ -184,9 +188,9 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
       setError(e instanceof Error ? e.message : "Couldn't save the recording.");
       setStatus("failed");
     }
-  }, [reset, router, userId, seconds]);
+  }, [reset, router, userId, seconds, session]);
 
-  const start: Ctx["start"] = async ({ workspace, title, source, mode }) => {
+  const start = async (source: RecordingSource, mode: CaptureMode) => {
     const mimeType = pickMimeType();
     if (!mimeType) throw new Error("This browser can't record audio. Try Chrome, Edge, Firefox or Safari.");
     const cap = await startCapture(mode); // throws on denied permission
@@ -199,11 +203,31 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
     recorder.current = rec;
     clock.current = { accumulated: 0, since: Date.now() };
     setAnalyser(cap.analyser);
-    setSession({ workspace, title, source, startedAt: new Date().toISOString() });
+    setSession({ source, startedAt: new Date().toISOString() });
     setNotes([]);
     setElapsed(0);
     setStatus("recording");
-    setStartSource(null);
+  };
+
+  const begin: Ctx["begin"] = async (source, mode = "mic") => {
+    if (status !== "idle") return "A recording is already running. Stop it to start another.";
+    try {
+      await start(source, mode);
+      return null;
+    } catch (e) {
+      const name = e instanceof DOMException ? e.name : "";
+      return name === "NotAllowedError" ? "Echo needs permission to use your microphone. Allow it in the browser's address bar, then try again."
+        : name === "NotFoundError" ? "No microphone was found."
+        : e instanceof Error ? e.message : "Couldn't start recording.";
+    }
+  };
+
+  // Record buttons elsewhere in Echo. A meeting on a computer asks whether to
+  // also record a shared tab; otherwise recording starts right away.
+  const openStart = (source: RecordingSource) => {
+    if (status !== "idle") return;
+    if (source === "meeting" && canShareTab()) { setSheet({ view: "audio" }); return; }
+    void begin(source).then((err) => { if (err) setSheet({ view: "menu", error: err }); });
   };
 
   const pause = () => {
@@ -228,7 +252,8 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
       blob.current = new Blob(chunks.current, { type: rec.mimeType });
       capture.current?.stop();
       setAnalyser(null);
-      void save(s);
+      setStatus("review");
+      pip?.close();
     };
     rec.stop();
   };
@@ -252,30 +277,31 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
   const downloadAudio = () => {
     if (!blob.current || !session) return;
     const url = URL.createObjectURL(blob.current);
-    const a = Object.assign(document.createElement("a"), { href: url, download: `${session.title}.${extensionFor(blob.current.type)}` });
+    const a = Object.assign(document.createElement("a"), { href: url, download: `recording-${session.startedAt.slice(0, 16).replace(/[:T]/g, "-")}.${extensionFor(blob.current.type)}` });
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const ctx: Ctx = {
     workspaces, status, session, notes, elapsed, error, analyser, silent, pipSupported, inPip: Boolean(pip),
-    openMenu: () => setMenuOpen(true),
-    openStart: (source) => { if (status === "idle") setStartSource(source); },
+    openMenu: () => setSheet({ view: "menu" }),
+    openStart,
     openUpload: (files) => setUploadFiles(files ?? []),
-    start, pause, resume, stop, addNote, flag, popOut,
-    retrySave: () => { if (session) void save(session); },
+    begin, pause, resume, stop, addNote, flag, popOut,
+    save: (d) => void save(d),
     downloadAudio,
     discard: reset,
   };
 
+  const live = status === "recording" || status === "paused";
   return (
     <RecorderContext.Provider value={ctx}>
       {children}
       {/* In Echo: the docked panel, or a "recording in the pop-out" pill while the pop-out is open. */}
-      {status !== "idle" && <RecorderPanel />}
-      {status !== "idle" && pip && createPortal(<RecorderPanel inPip />, pip.document.body)}
-      <RecordSheet open={menuOpen} onOpenChange={setMenuOpen} />
-      <StartDialog source={startSource} onClose={() => setStartSource(null)} />
+      {live && <RecorderPanel />}
+      {live && pip && createPortal(<RecorderPanel inPip />, pip.document.body)}
+      <RecordSheet state={sheet} onChange={setSheet} />
+      {session && <SaveSheet open={status === "review" || status === "saving" || status === "failed"} />}
       <UploadDialog files={uploadFiles} userId={userId} onClose={() => setUploadFiles(null)} />
       <UploadDropZone onFiles={setUploadFiles} />
     </RecorderContext.Provider>

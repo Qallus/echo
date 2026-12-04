@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import type { RecordingSource } from "@/lib/types";
+import { setRecordingLinks } from "./links";
 
 // Uploads run in the browser with the signed-in user's session, straight to
 // Supabase Storage, so RLS and the bucket policies apply.
@@ -27,6 +28,8 @@ export type NewRecording = {
   durationSec: number;
   createdAt?: string;
   highlights?: { startSec: number; text: string }[];
+  summaryTemplate?: string | null; // the recording type; null = Adaptive
+  links?: string[]; // "contact:<id>", "deal:<id>", "plan:<id>", "workspace_doc:<id>"
 };
 
 const safeName = (name: string) => name.replace(/[^\w.\-]+/g, "_").replace(/^_+/, "").slice(-120) || "audio";
@@ -42,6 +45,7 @@ export async function saveRecording(r: NewRecording): Promise<string> {
     .insert({
       workspace_id: r.workspaceId, created_by: r.userId, title: r.title.slice(0, 300) || "Untitled recording",
       source: r.source, duration_sec: r.durationSec, ...(r.createdAt ? { created_at: r.createdAt } : {}),
+      ...(r.summaryTemplate ? { summary_template: r.summaryTemplate } : {}),
     })
     .select("id")
     .single();
@@ -66,5 +70,7 @@ export async function saveRecording(r: NewRecording): Promise<string> {
     // The recording and audio are saved; don't fail (and risk a duplicate on retry) over the notes.
     if (hErr) console.error("[recorder] highlights not saved:", hErr.message);
   }
+  // Same for links: they can be added again from the recording page.
+  if (r.links?.length) await setRecordingLinks(supabase, rec.id, r.links).catch((e) => console.error("[recorder] links not saved:", e));
   return rec.id;
 }

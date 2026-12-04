@@ -167,6 +167,12 @@ export const TEMPLATES: Template[] = [
     sections: ["Proposal", "Alternatives considered", "Concerns raised", "Decisions", "Follow-ups"] },
   { id: "requirements", name: "Requirements gathering", category: "IT & Engineering", bestFor: "Turning a conversation into requirements.",
     sections: ["Users and goals", "Functional requirements", "Non-functional requirements", "Out of scope", "Open questions"] },
+  { id: "feature-request", name: "Feature request", category: "IT & Engineering", bestFor: "A spoken idea for a new feature, turned into a spec to build from.",
+    sections: ["What to build", "Who uses it and where", "Screens and steps", "Data to save", "Create, read, update and delete", "Rules and limits", "Open questions"],
+    guidance: "Write a spec a developer can build from. Use plain, specific bullets. Only include what was said; put anything unclear or missing under Open questions instead of inventing details." },
+  { id: "bug-report", name: "Bug report", category: "IT & Engineering", bestFor: "Something that isn't working, described out loud.",
+    sections: ["What went wrong", "Where", "Steps to repeat", "What should happen", "Device and browser", "Open questions"],
+    guidance: "Be exact about the screen, button and wording mentioned. Only include what was said; list anything missing under Open questions." },
 
   // Legal
   { id: "legal-intake", name: "Client intake", category: "Legal", bestFor: "First meetings with a new client or matter.",

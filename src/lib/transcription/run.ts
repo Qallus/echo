@@ -31,7 +31,7 @@ export async function startTranscription(supabase: SupabaseClient, recordingId: 
 export async function runTranscription(supabase: SupabaseClient, recordingId: string): Promise<void> {
   try {
     const { data: rec, error } = await supabase
-      .from("recordings").select("storage_path, duration_sec, workspace_id").eq("id", recordingId).single();
+      .from("recordings").select("storage_path, duration_sec, workspace_id, summary_template").eq("id", recordingId).single();
     if (error || !rec?.storage_path) throw new Error("This recording has no audio to transcribe.");
 
     const { data: audio, error: dlErr } = await supabase.storage.from("recordings").download(rec.storage_path);
@@ -60,9 +60,10 @@ export async function runTranscription(supabase: SupabaseClient, recordingId: st
 
     if (result.durationSec && !rec.duration_sec) await supabase.from("recordings").update({ duration_sec: result.durationSec }).eq("id", recordingId);
 
-    // Summary, action items and highlights (Adaptive template). A failed
-    // summary doesn't fail the transcript; it can be generated from the page.
-    const gen = await generateSummary(supabase, recordingId, { templateId: "adaptive" });
+    // Summary, action items and highlights, in the template picked when it was
+    // saved (Adaptive if none). A failed summary doesn't fail the transcript;
+    // it can be generated from the page.
+    const gen = await generateSummary(supabase, recordingId, { templateId: rec.summary_template ?? "adaptive" });
     if (gen.error) console.error(`[transcribe] summary for ${recordingId}:`, gen.error);
 
     const { data: summary } = await supabase.from("summaries").select("recording_id").eq("recording_id", recordingId).maybeSingle();

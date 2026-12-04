@@ -24,6 +24,7 @@ import { itemsFor } from "@/lib/visuals";
 import { TemplatePicker } from "@/components/recording/template-picker";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { LocalDate } from "@/components/local-date";
+import { RecordingLinks } from "@/components/recording/recording-links";
 import { exportRecordings, moveRecordings, toggleActionItem } from "@/lib/actions";
 import { formatClock, formatDuration, spaceLabel } from "@/lib/format";
 import type { PersonCard, Recording, RecordingDetail, Workspace } from "@/lib/types";
@@ -135,6 +136,7 @@ export function RecordingView({ detail, list, space, moveTargets, audioSrc, proc
             {!askOpen && <Button variant="ghost" size="sm" className="hidden lg:inline-flex" onClick={() => setAskOpen(true)}><Sparkles /> Ask Echo</Button>}
           </div>
         </header>
+        <RecordingLinks key={r.id} recordingId={r.id} />
 
         <Tabs defaultValue={summary && r.status !== "processing" ? "summary" : "transcript"} className="min-h-0 flex-1 gap-0">
           <div className="flex items-center gap-2 border-b px-4 py-2 sm:px-6">

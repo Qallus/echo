@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  AudioLines, Briefcase, ChevronLeft, ChevronRight, Download, Flag, Loader2, Lock, Maximize2, Mic, MicOff, Minus, Pause,
-  PictureInPicture2, Play, RotateCcw, Square, SquarePen, Trash2, X,
+  AudioLines, ChevronLeft, ChevronRight, Flag, Maximize2, Mic, MicOff, Minus, Pause, Phone,
+  PictureInPicture2, Play, Square, SquarePen, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatClock, spaceLabel } from "@/lib/format";
+import { formatClock } from "@/lib/format";
 import { readLevel } from "@/lib/recorder/media";
 import { cn } from "@/lib/utils";
 import { useRecorder } from "./recorder-provider";
@@ -15,8 +15,8 @@ const TIPS_KEY = "echo.recorderTips.v1";
 const TIPS = [
   { title: "Capture ideas as they come", body: "Type a quick note and press Enter. It's saved as a highlight at this moment in the recording." },
   { title: "Flag a moment", body: "No time to type? Tap the flag to mark this point. Add words later from the recording page." },
-  { title: "Pause or stop anytime", body: "Pause for side conversations. Stop saves the recording and opens it." },
-  { title: "Saved where you chose", body: "The header shows where this recording goes: your team's Business workspace or your private Personal one." },
+  { title: "Pause or stop anytime", body: "Pause for side conversations. When you stop, you choose where to save it." },
+  { title: "Choose where it goes after", body: "After you stop: Business or Personal, a title, the type (meeting, feature request, bug report or sales call) and what it's linked to." },
 ];
 
 // The in-call panel. Docked bottom-right in Echo, or inside the always-on-top
@@ -34,7 +34,7 @@ export function RecorderPanel({ inPip = false }: { inPip?: boolean }) {
   useEffect(() => { list.current?.lastElementChild?.scrollIntoView({ block: "nearest" }); }, [r.notes.length]);
 
   if (!r.session) return null;
-  const ws = r.session.workspace;
+  const call = r.session.source === "phone_call";
   const recording = r.status === "recording" || r.status === "paused";
 
   if (!inPip && r.inPip) {
@@ -64,12 +64,12 @@ export function RecorderPanel({ inPip = false }: { inPip?: boolean }) {
       // A red edge while live, amber while paused, so it reads as recording at a glance.
       !inPip && r.status === "recording" && "border-red-500/70 ring-2 ring-red-500/25",
       !inPip && r.status === "paused" && "border-amber-500/70 ring-2 ring-amber-500/25")}>
-      {/* Header: where this recording will be saved */}
+      {/* Header: what's being recorded */}
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <AudioLines className="size-4" />
         <span className={cn("flex min-w-0 items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-medium", tip === 3 && "ring-2 ring-primary")}>
-          {ws.isPersonal ? <Lock className="size-3 shrink-0" /> : <Briefcase className="size-3 shrink-0" />}
-          <span className="truncate">{ws.isPersonal ? "Personal" : `Business · ${spaceLabel(ws)}`}</span>
+          {call ? <Phone className="size-3 shrink-0" /> : <Mic className="size-3 shrink-0" />}
+          <span className="truncate">{call ? "Call" : "Meeting"}</span>
         </span>
         <span className="ml-auto" />
         {!inPip && r.pipSupported && recording && (
@@ -106,10 +106,7 @@ export function RecorderPanel({ inPip = false }: { inPip?: boolean }) {
       )}
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 p-3">
-        <div>
-          <h2 className="text-sm font-medium">Notes and highlights</h2>
-          <p className="truncate text-xs text-muted-foreground">{r.session.title}</p>
-        </div>
+        <h2 className="text-sm font-medium">Notes and highlights</h2>
 
         {r.silent && (
           <div role="alert" className="flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-sm">
@@ -141,23 +138,8 @@ export function RecorderPanel({ inPip = false }: { inPip?: boolean }) {
           {!r.notes.length && recording && <li className="text-xs text-muted-foreground">Notes and flags you add appear here.</li>}
         </ol>
 
-        {r.status === "saving" && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Saving to {spaceLabel(ws)}…</p>
-        )}
-        {r.status === "failed" && (
-          <div className="space-y-2 rounded-lg border border-destructive/40 p-2.5 text-sm">
-            <p className="text-destructive">{r.error}</p>
-            <p className="text-xs text-muted-foreground">Your audio is still here. Try again, or download it so nothing is lost.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={r.retrySave}><RotateCcw /> Try again</Button>
-              <Button size="sm" variant="outline" onClick={r.downloadAudio}><Download /> Download</Button>
-              <Button size="sm" variant="ghost" onClick={r.discard}><Trash2 /> Discard</Button>
-            </div>
-          </div>
-        )}
-
         {tip !== null && recording && (
-          <div role="dialog" aria-label="Recorder tips" className="absolute inset-x-3 top-24 z-10 space-y-2 rounded-xl border bg-background p-4 shadow-lg">
+          <div role="dialog" aria-label="Recorder tips" className="absolute inset-x-3 bottom-3 z-10 space-y-2 rounded-xl border bg-background p-4 shadow-lg">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               {tip + 1} OF {TIPS.length}
               <button aria-label="Close tips" onClick={closeTips} className="hover:text-foreground"><X className="size-4" /></button>

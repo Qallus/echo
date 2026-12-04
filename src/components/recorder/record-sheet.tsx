@@ -1,28 +1,55 @@
 "use client";
 
-import { ChevronRight, Mic, Phone, Upload } from "lucide-react";
+import { useState } from "react";
+import { ChevronRight, Loader2, Mic, MonitorSpeaker, Phone, Upload } from "lucide-react";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
-import { useRecorder } from "./recorder-provider";
+import type { CaptureMode } from "@/lib/recorder/media";
+import type { RecordingSource } from "@/lib/types";
+import { canShareTab, useRecorder } from "./recorder-provider";
 
 // The "+" button's choices: three big rows that are easy to tap on a phone.
-// A bottom sheet on phones, a side sheet on computers.
-export function RecordSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const r = useRecorder();
-  const busy = r.status !== "idle";
-  const pick = (go: () => void) => { onOpenChange(false); go(); };
+// A bottom sheet on phones, a side sheet on computers. Recording starts right
+// away; where it's saved is chosen after it stops (the Save sheet).
+// On a computer, "Record a meeting" first asks whether to add a shared tab.
 
-  const rows = [
-    { icon: Mic, title: "Record a meeting", hint: "In the room, or a video call.", go: () => r.openStart("meeting"), off: busy },
-    { icon: Phone, title: "Record a call", hint: "Put the call on speaker.", go: () => r.openStart("phone_call"), off: busy },
-    { icon: Upload, title: "Upload audio", hint: "A file from your phone or computer.", go: () => r.openUpload(), off: false },
+export type SheetState = { view: "menu" | "audio"; error?: string };
+
+type Row = { icon: typeof Mic; title: string; hint: string; go: () => void; off?: boolean };
+
+export function RecordSheet({ state, onChange }: { state: SheetState | null; onChange: (s: SheetState | null) => void }) {
+  const r = useRecorder();
+  const [starting, setStarting] = useState(false);
+  const busy = r.status !== "idle";
+  const close = () => onChange(null);
+
+  const go = async (source: RecordingSource, mode: CaptureMode = "mic") => {
+    setStarting(true);
+    const err = await r.begin(source, mode);
+    setStarting(false);
+    if (err) onChange({ view: state?.view ?? "menu", error: err }); else close();
+  };
+
+  const menu: Row[] = [
+    { icon: Mic, title: "Record a meeting", hint: "In the room, or a video call.", off: busy,
+      go: () => (canShareTab() ? onChange({ view: "audio" }) : void go("meeting")) },
+    { icon: Phone, title: "Record a call", hint: "Put the call on speaker.", off: busy, go: () => void go("phone_call") },
+    { icon: Upload, title: "Upload audio", hint: "A file from your phone or computer.", go: () => { close(); r.openUpload(); } },
   ];
+  const audio: Row[] = [
+    { icon: Mic, title: "Microphone", hint: "In the room, or a call on speaker.", go: () => void go("meeting", "mic") },
+    { icon: MonitorSpeaker, title: "Microphone + meeting audio", hint: "Also records a Meet, Zoom or Teams tab you share.", go: () => void go("meeting", "mic+tab") },
+  ];
+  const view = state?.view ?? "menu";
+  const rows = view === "audio" ? audio : menu;
 
   return (
-    <ResponsivePanel open={open} onOpenChange={onOpenChange} id="record-sheet" defaultWidth={420} title="New recording"
-      description={busy ? "A recording is already running. Stop it to start another." : "What do you want to record?"}>
+    <ResponsivePanel open={state !== null} onOpenChange={(o) => { if (!o) close(); }} id="record-sheet" defaultWidth={420}
+      title={view === "audio" ? "Record a meeting" : "New recording"}
+      description={busy && view === "menu" ? "A recording is already running. Stop it to start another."
+        : view === "audio" ? "What should Echo listen to?" : "What do you want to record?"}>
       <div className="space-y-3 pb-2">
-        {rows.map(({ icon: Icon, title, hint, go, off }) => (
-          <button key={title} type="button" disabled={off} onClick={() => pick(go)}
+        {rows.map(({ icon: Icon, title, hint, go: pick, off }) => (
+          <button key={title} type="button" disabled={off || starting} onClick={pick}
             className="flex min-h-20 w-full items-center gap-4 rounded-2xl border bg-card p-4 text-left transition-colors hover:bg-muted/60 active:scale-[0.99] disabled:opacity-50">
             <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-foreground text-background"><Icon className="size-5" /></span>
             <span className="min-w-0 flex-1">
@@ -32,6 +59,11 @@ export function RecordSheet({ open, onOpenChange }: { open: boolean; onOpenChang
             <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
           </button>
         ))}
+        {starting && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Starting… allow the microphone if your browser asks.</p>}
+        {state?.error && <p role="alert" className="rounded-xl border border-destructive/40 p-3 text-sm text-destructive">{state.error}</p>}
+        {view === "audio" && (
+          <button type="button" onClick={() => onChange({ view: "menu" })} className="w-full py-2 text-sm text-muted-foreground hover:text-foreground">Back</button>
+        )}
       </div>
     </ResponsivePanel>
   );
