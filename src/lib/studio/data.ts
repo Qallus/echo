@@ -7,10 +7,10 @@ import type { StudioAudio } from "./types";
 // files only). Files get short-lived signed URLs for playback.
 
 export const BUCKET = "studio-audio";
-const COLUMNS = "id, name, description, kind, status, source, ai_provider, ai_voice, extension, storage_path, mime, size_bytes, duration_seconds, image, archived_at, created_at";
+const COLUMNS = "id, name, description, kind, status, source, ai_provider, ai_voice, extension, storage_path, mime, size_bytes, duration_seconds, image, archived_at, created_at, pattern";
 const URL_TTL = 60 * 60 * 6;
 // Before the studio_audio_details migration there's no extension column.
-const OLD_COLUMNS = COLUMNS.replace(" extension,", "");
+const OLD_COLUMNS = COLUMNS.replace(" extension,", "").replace(", pattern", "");
 
 type Row = Omit<StudioAudio, "url" | "used_in"> & { storage_path: string };
 

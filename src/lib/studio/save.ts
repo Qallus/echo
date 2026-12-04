@@ -37,6 +37,7 @@ export function wavSeconds(bytes: Uint8Array): number | null {
 export async function saveStudioFile(supabase: SupabaseClient, ownerId: string, f: {
   bytes: ArrayBuffer | Buffer; mime: string; name: string; source: StudioSource; kind?: StudioKind;
   description?: string | null; image?: string | null; duration?: number | null; aiProvider?: string | null; aiVoice?: string | null;
+  pattern?: object | null; // a beat's Drum Machine pattern
 }): Promise<StudioAudio | { error: string }> {
   const id = crypto.randomUUID();
   const path = `${ownerId}/${id}.${EXT[f.mime] ?? "wav"}`;
@@ -51,6 +52,7 @@ export async function saveStudioFile(supabase: SupabaseClient, ownerId: string, 
     storage_path: path, mime: f.mime, size_bytes: size,
     duration_seconds: duration != null && Number.isFinite(duration) ? Math.round(duration * 100) / 100 : null,
     image: f.image && f.image.length <= 400000 && f.image.startsWith("data:image/") ? f.image : null,
+    ...(f.pattern ? { pattern: f.pattern } : {}),
   });
   if (error) {
     await supabase.storage.from(BUCKET).remove([path]);

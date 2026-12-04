@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Pick } from "@/components/ui/pick";
 import { Textarea } from "@/components/ui/textarea";
 import { setDefaultVoice, useDefaultVoice } from "@/lib/studio/default-voice";
-import { MAX_SCRIPT, STUDIO_KINDS, type StudioAudio, type StudioKind } from "@/lib/studio/types";
+import { MAX_SCRIPT, SOUND_KINDS, STUDIO_KINDS, type StudioAudio, type StudioKind } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
 
 // Recording Studio's guided path: a greeting in four steps. What it's for,
@@ -21,7 +21,7 @@ type Voice = { id: string; name: string; gender?: string; description?: string }
 type Provider = { id: string; label: string; configured: boolean; voices: Voice[] };
 export type GreetingPrefill = { script?: string; kind?: string; name?: string; extension?: string };
 
-const STARTERS: Record<StudioKind, string> = {
+const STARTERS: Partial<Record<StudioKind, string>> = {
   greeting: "Thank you for calling. If you know your party's extension, please dial it at any time.",
   ivr: "For sales, press 1. For support, press 2. To speak to an operator, press 0.",
   extension: "You've reached the sales team. Please hold while we connect you.",
@@ -47,7 +47,7 @@ export function QuickGreeting({ prefill, onSaved }: { prefill?: GreetingPrefill;
   const [kind, setKind] = useState<StudioKind>(STUDIO_KINDS.some((k) => k.id === prefill?.kind) ? (prefill!.kind as StudioKind) : "greeting");
   const [name, setName] = useState(prefill?.name ?? "");
   const [extension, setExtension] = useState(prefill?.extension ?? "");
-  const [script, setScript] = useState(prefill?.script ?? STARTERS.greeting);
+  const [script, setScript] = useState(prefill?.script ?? STARTERS.greeting ?? "");
   const [providers, setProviders] = useState<Provider[]>([]);
   const [pick, setPick] = useState<{ provider: string; voice: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +66,7 @@ export function QuickGreeting({ prefill, onSaved }: { prefill?: GreetingPrefill;
   function chooseKind(k: StudioKind) {
     setKind(k);
     // Swap the starter script only if the words are still a starter.
-    if (!script.trim() || Object.values(STARTERS).includes(script)) setScript(STARTERS[k]);
+    if (!script.trim() || Object.values(STARTERS).includes(script)) setScript(STARTERS[k] ?? "");
   }
 
   async function make() {
@@ -100,7 +100,7 @@ export function QuickGreeting({ prefill, onSaved }: { prefill?: GreetingPrefill;
 
       <Step n={1} title="What's it for?" done={Boolean(kind)}>
         <Pick label="What it's for" value={kind} onChange={(v) => chooseKind(v as StudioKind)} className="sm:max-w-xs"
-          options={STUDIO_KINDS.filter((k) => k.id !== "other").map((k) => ({ value: k.id, label: k.label }))} />
+          options={STUDIO_KINDS.filter((k) => k.id !== "other" && !SOUND_KINDS.includes(k.id)).map((k) => ({ value: k.id, label: k.label }))} />
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="space-y-1.5"><span className="text-xs text-muted-foreground">Name (optional)</span>
             <Input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder={`${kindLabel}, e.g. Main line greeting`} /></label>

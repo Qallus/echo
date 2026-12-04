@@ -12,15 +12,18 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { imageToDataUrl } from "@/lib/studio/image";
 import { MAX_SCRIPT, STUDIO_KINDS, type StudioAudio, type StudioKind } from "@/lib/studio/types";
+import { buildMix, renderMix, newTrack, type MixSettings, type Track } from "@/lib/studio/mix";
 import { encodeWav } from "@/lib/studio/wav";
 import { cn } from "@/lib/utils";
 
 // The Studio tab (ported from Channel Cast's Media Studio): a voiceover from
 // the microphone, a file, the library or an AI voice; background music from a
-// file, the drum machine or AI beats; then levels, preview and a rendered WAV
-// saved to the person's library.
+// file, a URL or the library (beats are made in Sound System); then levels,
+// preview and a rendered WAV saved to the person's library.
 
 const SR = 44100;
+// The classic studio mix: no ducking or loudness changes.
+const PLAIN: MixSettings = { duck: false, duckDepth: 0, normalize: false };
 
 type Voice = { id: string; name: string; gender?: string; description?: string };
 type Provider = { id: string; label: string; configured: boolean; voices: Voice[] };
@@ -30,7 +33,7 @@ const SEGMENT = "flex gap-1 rounded-md border bg-muted/40 p-1";
 const segBtn = (on: boolean, extra?: string) => cn("flex-1 rounded px-2 py-1.5 text-xs font-medium transition-colors", on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground", extra);
 const FILE_INPUT = "block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:text-secondary-foreground";
 
-export function MediaStudio({ library, onSaved }: { library: StudioAudio[]; onSaved: (a: StudioAudio) => void }) {
+export function MediaStudio({ library, onSaved, onOpenSoundSystem }: { library: StudioAudio[]; onSaved: (a: StudioAudio) => void; onOpenSoundSystem?: () => void }) {
   const ctxRef = useRef<AudioContext | null>(null);
   const getCtx = () => (ctxRef.current ??= new AudioContext({ sampleRate: SR }));
   const playable = library.filter((a) => a.url && !a.archived_at);
@@ -183,35 +186,21 @@ export function MediaStudio({ library, onSaved }: { library: StudioAudio[]; onSa
     playRef.current = null;
     setPlaying(false);
   }
+  // Voice and music as mixer tracks (src/lib/studio/mix.ts, shared with Sound System).
+  function mixTracks(): Track[] {
+    const out: Track[] = [];
+    if (musicBuffer) out.push({ ...newTrack("music", musicName, musicBuffer), level: musicGain, loop: loopMusic, fadeIn: 0, fadeOut: 0 });
+    if (voiceBuffer) out.push({ ...newTrack("voice", voiceName, voiceBuffer, leadIn), level: voiceGain });
+    return out;
+  }
   function previewMix() {
     if (!voiceBuffer && !musicBuffer) return;
     stopPreview();
     const ctx = getCtx();
     if (ctx.state === "suspended") void ctx.resume();
-    const sources: AudioBufferSourceNode[] = [];
-    const now = ctx.currentTime + 0.05;
-    if (musicBuffer) {
-      const src = ctx.createBufferSource();
-      src.buffer = musicBuffer;
-      src.loop = loopMusic;
-      const g = ctx.createGain();
-      g.gain.value = musicGain;
-      src.connect(g).connect(ctx.destination);
-      src.start(now);
-      if (voiceBuffer) src.stop(now + voiceBuffer.duration + leadIn + 0.4);
-      else src.onended = stopPreview;
-      sources.push(src);
-    }
-    if (voiceBuffer) {
-      const src = ctx.createBufferSource();
-      src.buffer = voiceBuffer;
-      const g = ctx.createGain();
-      g.gain.value = voiceGain;
-      src.connect(g).connect(ctx.destination);
-      src.start(now + leadIn);
-      src.onended = stopPreview;
-      sources.push(src);
-    }
+    const { sources, length } = buildMix(ctx, mixTracks(), PLAIN, ctx.currentTime + 0.05);
+    sources[sources.length - 1].onended = stopPreview;
+    if (length) window.setTimeout(() => { if (playRef.current === sources) stopPreview(); }, (length + 0.5) * 1000);
     playRef.current = sources;
     setPlaying(true);
   }
@@ -222,26 +211,7 @@ export function MediaStudio({ library, onSaved }: { library: StudioAudio[]; onSa
     setRendering(true);
     setSaveMsg(null);
     try {
-      const durationSec = (voiceBuffer ? voiceBuffer.duration + leadIn : musicBuffer!.duration) + 0.4;
-      const offline = new OfflineAudioContext(2, Math.ceil(durationSec * SR), SR);
-      if (musicBuffer) {
-        const src = offline.createBufferSource();
-        src.buffer = musicBuffer;
-        src.loop = loopMusic;
-        const g = offline.createGain();
-        g.gain.value = musicGain;
-        src.connect(g).connect(offline.destination);
-        src.start(0);
-      }
-      if (voiceBuffer) {
-        const src = offline.createBufferSource();
-        src.buffer = voiceBuffer;
-        const g = offline.createGain();
-        g.gain.value = voiceGain;
-        src.connect(g).connect(offline.destination);
-        src.start(leadIn);
-      }
-      const rendered = await offline.startRendering();
+      const rendered = await renderMix(mixTracks(), PLAIN);
       const name = detailName.trim() || `${voiceName || "Studio mix"}${musicBuffer ? " + music" : ""}`;
       const fd = new FormData();
       fd.append("file", new File([encodeWav(rendered)], `${name}.wav`, { type: "audio/wav" }));
@@ -396,7 +366,7 @@ export function MediaStudio({ library, onSaved }: { library: StudioAudio[]; onSa
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <BackgroundMusic library={playable} onMusic={(buf, name) => { setMusicBuffer(buf); setMusicName(name); }} />
+            <BackgroundMusic library={playable} onOpenSoundSystem={onOpenSoundSystem} onMusic={(buf, name) => { setMusicBuffer(buf); setMusicName(name); }} />
             <div className="rounded-md border bg-muted/30 p-2 text-xs">
               {musicBuffer
                 ? <span>Music loaded: <span className="font-medium">{musicName}</span> · {musicBuffer.duration.toFixed(1)}s</span>

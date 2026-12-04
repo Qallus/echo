@@ -6,9 +6,13 @@ export const STUDIO_KINDS = [
   { id: "ivr", label: "Phone menu" },
   { id: "hold", label: "Hold message" },
   { id: "voicemail", label: "Voicemail greeting" },
+  { id: "music", label: "Music" },
+  { id: "sound_effect", label: "Sound effect" },
   { id: "other", label: "Other" },
 ] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number]["id"];
+// Kinds made of sound, not words (Sound System); spoken-clip pickers leave them out.
+export const SOUND_KINDS: readonly StudioKind[] = ["music", "sound_effect"];
 
 export const STUDIO_STATUSES = ["draft", "in_review", "approved", "live"] as const;
 export type StudioStatus = (typeof STUDIO_STATUSES)[number];
@@ -20,7 +24,7 @@ export const STATUS_META: Record<StudioStatus, { label: string; tone: string }> 
   live: { label: "Live", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
 };
 
-export type StudioSource = "record" | "upload" | "ai" | "mix";
+export type StudioSource = "record" | "upload" | "ai" | "mix" | "beat";
 
 export type StudioAudio = {
   id: string; name: string; description: string | null; kind: StudioKind; status: StudioStatus; source: StudioSource;
@@ -29,6 +33,7 @@ export type StudioAudio = {
   extension: string | null; // the extension or person it was made for, e.g. "101" or "Sales"
   used_in: string[]; // call trees and extensions that play it (worked out on load)
   url: string | null; // short-lived signed URL for playback and download
+  pattern?: unknown; // a beat's Drum Machine pattern (source "beat"), to reopen it
 };
 
 export const AI_PROVIDERS = [{ id: "gemini", label: "Gemini" }, { id: "openai", label: "OpenAI" }, { id: "xai", label: "xAI" }] as const;

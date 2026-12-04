@@ -7,6 +7,7 @@ export const metadata = { title: "Recording Studio · Redial" };
 
 // Recording Studio: greetings, extension prompts, phone menus and hold
 // messages, recorded, uploaded or made with an AI voice, with music.
+// ?tab=library | studio | sound (Sound System: beats, sound effects, Mixer).
 export default async function StudioPage({ searchParams }: { searchParams: Promise<{ tab?: string; script?: string; kind?: string; name?: string; extension?: string }> }) {
   await requireUser();
   const [sp, items] = await Promise.all([searchParams, myStudioAudio()]);
@@ -18,10 +19,10 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
       <div className="space-y-1">
         <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight"><AudioWaveform className="size-7" /> Recording Studio</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Greetings, phone menus, extension and hold messages for your phone line. Make one with an AI voice in four steps, or record your own and add music.
+          Greetings, phone menus, extension and hold messages for your phone line. Make one with an AI voice in four steps, record your own, or make beats and blend in music and sound effects in Sound System.
         </p>
       </div>
-      <StudioView items={items} initialTab={tab === "studio" || prefill ? "studio" : "library"} prefill={prefill} />
+      <StudioView items={items} initialTab={prefill || tab === "studio" ? "studio" : tab === "sound" ? "sound" : "library"} prefill={prefill} />
     </div>
   );
 }

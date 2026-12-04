@@ -6,8 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 export const maxDuration = 60;
 
 // POST /api/studio/audio (multipart: file, name?, description?, kind?,
-// source, image?, duration?): saves an upload, a microphone recording or a
-// rendered mix to the person's studio.
+// source, image?, duration?, pattern?): saves an upload, a microphone
+// recording, a rendered mix or a beat (with its Drum Machine pattern as JSON)
+// to the person's studio.
 export async function POST(req: Request) {
   const user = await getUser();
   if (!user) return Response.json({ error: "Sign in to use the studio." }, { status: 401 });
@@ -22,12 +23,24 @@ export async function POST(req: Request) {
   const saved = await saveStudioFile(await createClient(), user.id, {
     bytes: await file.arrayBuffer(), mime,
     name: String(form.get("name") ?? "").trim() || file.name.replace(/\.[^.]+$/, ""),
-    source: source === "record" || source === "mix" ? source : "upload",
+    source: source === "record" || source === "mix" || source === "beat" ? source : "upload",
     kind: isKind(kind) ? kind : "other",
     description: (form.get("description") as string | null) ?? null,
     image: (form.get("image") as string | null) || null,
     duration: Number(form.get("duration")) || null,
+    pattern: source === "beat" ? readPattern(form.get("pattern")) : null,
   });
   if ("error" in saved) return Response.json(saved, { status: 500 });
   return Response.json({ audio: saved });
+}
+
+// A beat's pattern: a JSON object, at most 20 KB (the table checks it too).
+function readPattern(v: FormDataEntryValue | null): object | null {
+  if (typeof v !== "string" || v.length > 20000) return null;
+  try {
+    const p: unknown = JSON.parse(v);
+    return p && typeof p === "object" && !Array.isArray(p) ? p : null;
+  } catch {
+    return null;
+  }
 }

@@ -1,39 +1,31 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Link2, Sparkles } from "lucide-react";
+import { Drum, Link2 } from "lucide-react";
 
 import { AudioPlayer } from "@/components/studio/audio-player";
-import { DrumMachine } from "@/components/studio/drum-machine";
 import { Button } from "@/components/ui/button";
 import { Pick } from "@/components/ui/pick";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { defaultPattern, type Pattern } from "@/lib/studio/drum-engine";
-import { cn } from "@/lib/utils";
 
 type LibAudio = { id: string; name: string; url: string | null };
-type Tab = "upload" | "machine" | "ai";
 
+// Background music for the classic studio: a file, a URL or a library track
+// (saved beats included). Beats are made in the Sound System tab.
 export function BackgroundMusic({
   library,
   onMusic,
+  onOpenSoundSystem,
 }: {
   library: LibAudio[];
   onMusic: (buffer: AudioBuffer, name: string) => void;
+  onOpenSoundSystem?: () => void;
 }) {
   const ctxRef = useRef<AudioContext | null>(null);
   const getCtx = () => (ctxRef.current ??= new AudioContext({ sampleRate: 44100 }));
 
-  const [tab, setTab] = useState<Tab>("upload");
   const [libPick, setLibPick] = useState("");
-  const [pattern, setPattern] = useState<Pattern>(() => defaultPattern(16));
   const [musicSrc, setMusicSrc] = useState<string | null>(null);
-
-  // AI beats
-  const [description, setDescription] = useState("");
-  const [generating, setGenerating] = useState(false);
-  const [aiMsg, setAiMsg] = useState<string | null>(null);
 
   async function loadDecoded(arrayBuffer: ArrayBuffer, name: string, src: string) {
     const buf = await getCtx().decodeAudioData(arrayBuffer);
@@ -66,48 +58,8 @@ export function BackgroundMusic({
     }
   }
 
-  async function generateBeat() {
-    setAiMsg("Composing…");
-    setGenerating(true);
-    try {
-      const res = await fetch("/api/studio/beats", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description }),
-      });
-      const data = await res.json();
-      if (data.drums && data.melodic) {
-        setPattern({ ...defaultPattern(16), bpm: data.bpm, drums: data.drums, melodic: data.melodic });
-        setTab("machine");
-        setAiMsg(null);
-      } else {
-        setAiMsg(data.hint || data.detail || data.error || "Couldn't generate a beat.");
-      }
-    } catch (e) {
-      setAiMsg(`Failed: ${(e as Error).message}`);
-    } finally {
-      setGenerating(false);
-    }
-  }
-
   return (
     <div className="space-y-3">
-      <div className="flex gap-1 rounded-md border bg-muted/40 p-1">
-        {(["upload", "machine", "ai"] as Tab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={cn(
-              "flex-1 rounded px-2 py-1.5 text-xs font-medium transition-colors",
-              tab === t ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t === "upload" ? "Upload" : t === "machine" ? "Drum Machine" : "AI Beats"}
-          </button>
-        ))}
-      </div>
-
-      {tab === "upload" && (
         <div className="space-y-3">
           <label className="block">
             <span className="mb-1 block text-xs text-muted-foreground">Upload a music file</span>
@@ -127,26 +79,10 @@ export function BackgroundMusic({
           </label>
           {musicSrc && <AudioPlayer src={musicSrc} downloadName="background-music" />}
         </div>
-      )}
-
-      {tab === "machine" && <DrumMachine pattern={pattern} onChange={setPattern} onUse={onMusic} />}
-
-      {tab === "ai" && (
-        <div className="space-y-3">
-          <Textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe the beat, e.g. a calm, light groove at 90 BPM with soft piano for a hold message"
-            className="min-h-[80px]"
-          />
-          <Button onClick={generateBeat} disabled={!description.trim() || generating} className="w-full">
-            <Sparkles className="h-4 w-4" /> {generating ? "Composing…" : "Generate beat"}
-          </Button>
-          {aiMsg && <p className="text-xs text-muted-foreground">{aiMsg}</p>}
-          <p className="text-xs text-muted-foreground">
-            The AI writes a pattern into the Drum Machine. Adjust it, play it, then choose &ldquo;Use as background music.&rdquo;
-          </p>
-        </div>
+      {onOpenSoundSystem && (
+        <Button variant="outline" className="w-full" onClick={onOpenSoundSystem}>
+          <Drum /> Make a beat in Sound System
+        </Button>
       )}
     </div>
   );

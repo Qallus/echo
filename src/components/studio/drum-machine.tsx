@@ -1,17 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Eraser, Play, Sparkles, Square, Volume2 } from "lucide-react";
+import { Eraser, Play, Square, Volume2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Pick } from "@/components/ui/pick";
 import {
   DRUMS,
   MELODIC,
   defaultPattern,
   isSharp,
   noteFreq,
-  renderPatternToBuffer,
   rollNotes,
   scheduleDrum,
   scheduleMelodic,
@@ -21,15 +19,9 @@ import {
 } from "@/lib/studio/drum-engine";
 import { cn } from "@/lib/utils";
 
-export function DrumMachine({
-  pattern,
-  onChange,
-  onUse,
-}: {
-  pattern: Pattern;
-  onChange: (p: Pattern) => void;
-  onUse: (buffer: AudioBuffer, name: string) => void;
-}) {
+// The beat maker: a step grid for 10 drums and a piano roll for piano,
+// guitar, bass and synth. Sound System renders and saves what's made here.
+export function DrumMachine({ pattern, onChange }: { pattern: Pattern; onChange: (p: Pattern) => void }) {
   const ctxRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<number | null>(null);
   const stepRef = useRef(0);
@@ -45,8 +37,6 @@ export function DrumMachine({
     patternRef.current = pattern;
     masterRef.current = master;
   }, [pattern, master]);
-  const [bars, setBars] = useState(2);
-  const [rendering, setRendering] = useState(false);
   const [melInst, setMelInst] = useState<MelodicTrackId>("piano");
   const [octave, setOctave] = useState(3);
 
@@ -122,15 +112,6 @@ export function DrumMachine({
   };
   const setMelGain = (v: number) => onChange({ ...pattern, melodicGains: { ...pattern.melodicGains, [melInst]: v } });
   const toggleMelMute = () => onChange({ ...pattern, melodicMutes: { ...pattern.melodicMutes, [melInst]: !pattern.melodicMutes[melInst] } });
-
-  async function useAsMusic() {
-    setRendering(true);
-    try {
-      onUse(await renderPatternToBuffer(patternRef.current, bars), `Beat · ${pattern.bpm} BPM`);
-    } finally {
-      setRendering(false);
-    }
-  }
 
   const notes = rollNotes(octave).slice().reverse(); // high on top
 
@@ -214,16 +195,6 @@ export function DrumMachine({
         </div>
       </div>
 
-      {/* Render */}
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          Loop length
-          <Pick label="Loop length" size="sm" className="w-28" value={String(bars)} onChange={(v) => setBars(Number(v))} options={[{ value: "1", label: "1 bar" }, { value: "2", label: "2 bars" }, { value: "4", label: "4 bars" }]} />
-        </label>
-        <Button onClick={useAsMusic} disabled={rendering}>
-          <Sparkles className="h-4 w-4" /> {rendering ? "Rendering…" : "Use as background music"}
-        </Button>
-      </div>
     </div>
   );
 }
