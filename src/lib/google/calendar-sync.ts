@@ -1,6 +1,6 @@
 import "server-only";
 import { accessToken, CONNECTION_COLS, GoogleAuthError, type Connection } from "./oauth";
-import { addDays, dayIn, describe, LOCAL_COLS, ms, timezoneOf, undescribe, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
+import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, timezoneOf, undescribe, unpackToken, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
 
 // Two-way sync between a person's Redial calendar (one workspace, Personal by
 // default) and their Google Calendar. Runs as the signed-in person.
@@ -113,22 +113,21 @@ export async function syncGoogleCalendar(db: Db, userId: string): Promise<SyncRe
   try {
     const token = await accessToken(db, c);
     const tz = await timezoneOf(db, userId);
-    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const since = windowStart(), until = windowEnd();
 
     // Links for this connection, both ways.
-    const { data: linkRows } = await db.from("calendar_sync_links").select("*").eq("connection_id", c.id).limit(5000);
-    const links = (linkRows ?? []) as Link[];
+    const links = await allRows<Link>((from, to) => db.from("calendar_sync_links").select("*").eq("connection_id", c.id).range(from, to));
     const byEvent = new Map(links.map((l) => [l.event_id, l]));
     const byGoogle = new Map(links.map((l) => [l.google_event_id, l]));
 
     // 1. Pull Google's changes first (so a newer Google edit isn't overwritten).
     let pageToken: string | undefined;
     let nextSync: string | undefined;
-    let syncToken = c.sync_token ?? undefined;
+    let syncToken = unpackToken(c.sync_token); // none, or a week old: a full refresh of the window
     const touched = new Set<string>();
     for (let page = 0; page < 20; page++) {
       const q = new URLSearchParams({ singleEvents: "true", maxResults: "250", showDeleted: "true" });
-      if (syncToken) q.set("syncToken", syncToken); else q.set("timeMin", since);
+      if (syncToken) q.set("syncToken", syncToken); else { q.set("timeMin", since); q.set("timeMax", until); }
       if (pageToken) q.set("pageToken", pageToken);
       const res = await call(token, `${calPath(c)}?${q}`);
       if (res.status === 410 && syncToken) { syncToken = undefined; pageToken = undefined; page = -1; continue; } // token expired: start over
@@ -152,6 +151,7 @@ export async function syncGoogleCalendar(db: Db, userId: string): Promise<SyncRe
           touched.add(link.event_id);
           out.pulled++;
         } else {
+          if (!inWindow(row.starts_at, row.ends_at)) continue; // outside the 90-day window
           // A Redial event we pushed earlier but lost the link to: relink, don't copy.
           const own = g.extendedProperties?.private?.redialEventId;
           const { data: made } = own && byEvent.has(own) ? { data: null } : await db.from("calendar_events").insert({ ...row, workspace_id: c.workspace_id, kind: "event" }).select("id").single();
@@ -168,9 +168,9 @@ export async function syncGoogleCalendar(db: Db, userId: string): Promise<SyncRe
       if (!pageToken) break;
     }
 
-    // 2. Push Redial events from the last 30 days on that Google hasn't seen or that changed since.
-    const { data: locals } = await db.from("calendar_events").select(LOCAL_COLS).eq("workspace_id", c.workspace_id).gte("ends_at", since).limit(2000);
-    for (const e of (locals ?? []) as LocalEvent[]) {
+    // 2. Push Redial events in the window that Google hasn't seen or that changed since.
+    const locals = await allRows<LocalEvent>((from, to) => db.from("calendar_events").select(LOCAL_COLS).eq("workspace_id", c.workspace_id!).gte("ends_at", since).lte("starts_at", until).order("starts_at").range(from, to));
+    for (const e of locals) {
       if (touched.has(e.id)) continue;
       const link = byEvent.get(e.id);
       if (link && ms(e.updated_at) <= ms(link.synced_at)) continue;
@@ -181,7 +181,7 @@ export async function syncGoogleCalendar(db: Db, userId: string): Promise<SyncRe
     // Our own pushes come back as changes next time; the google_updated
     // check skips them.
     await db.from("account_connections").update({
-      sync_token: nextSync ?? c.sync_token, status: "active", last_error: null, last_synced_at: new Date().toISOString(),
+      sync_token: packToken(nextSync) ?? c.sync_token, status: "active", last_error: null, last_synced_at: new Date().toISOString(),
     }).eq("id", c.id);
     return out;
   } catch (e) {

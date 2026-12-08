@@ -1,6 +1,6 @@
 import "server-only";
 import { CONNECTION_COLS, type Connection } from "@/lib/google/oauth";
-import { addDays, dayIn, describe, LOCAL_COLS, ms, timezoneOf, undescribe, validZone, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
+import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, timezoneOf, undescribe, unpackToken, validZone, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
 import { msAccessToken, MicrosoftAuthError } from "./oauth";
 
 // Two-way sync between a person's Redial calendar (one workspace, Personal by
@@ -24,8 +24,6 @@ type GraphEvent = {
 
 const API = "https://graph.microsoft.com/v1.0";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// The delta window: 30 days back to two years ahead (fixed until it's reset).
-const PAST_DAYS = 30, FUTURE_DAYS = 730;
 
 // ---------------------------------------------------------------------------
 // Mapping
@@ -163,18 +161,19 @@ export async function syncOutlookCalendar(db: Db, userId: string): Promise<SyncR
   try {
     const token = await msAccessToken(db, c);
     const tz = await timezoneOf(db, userId);
-    const since = new Date(Date.now() - PAST_DAYS * 86400000).toISOString();
-    const fresh = () => `/me/calendarView/delta?${new URLSearchParams({ startDateTime: since, endDateTime: new Date(Date.now() + FUTURE_DAYS * 86400000).toISOString() })}`;
+    // The delta window is fixed when it starts, so it's refreshed weekly (see packToken).
+    const since = windowStart(), until = windowEnd();
+    const fresh = () => `/me/calendarView/delta?${new URLSearchParams({ startDateTime: since, endDateTime: until })}`;
 
-    const { data: linkRows } = await db.from("calendar_sync_links").select("*").eq("connection_id", c.id).limit(5000);
-    const links = (linkRows ?? []) as Link[];
+    const links = await allRows<Link>((from, to) => db.from("calendar_sync_links").select("*").eq("connection_id", c.id).range(from, to));
     const byEvent = new Map(links.map((l) => [l.event_id, l]));
     const byRemote = new Map(links.map((l) => [l.google_event_id, l]));
 
     // 1. Pull Outlook's changes first (so a newer Outlook edit isn't overwritten).
-    let url = c.sync_token || fresh();
+    const saved = unpackToken(c.sync_token); // none, or a week old: a full refresh of the window
+    let url = saved ?? fresh();
     let saveLink: string | null = null;
-    let restarted = !c.sync_token;
+    let restarted = !saved;
     const touched = new Set<string>();
     for (let page = 0; page < 20; page++) {
       const res = await call(token, url, { tz });
@@ -199,6 +198,7 @@ export async function syncOutlookCalendar(db: Db, userId: string): Promise<SyncR
           touched.add(link.event_id);
           out.pulled++;
         } else {
+          if (!inWindow(row.starts_at, row.ends_at)) continue; // outside the 90-day window
           // An event Redial pushed earlier but lost the link to: relink, don't copy.
           const own = redialIdOf(g);
           const { data: made } = own && byEvent.has(own) ? { data: null } : await db.from("calendar_events").insert({ ...row, workspace_id: c.workspace_id, kind: "event" }).select("id").single();
@@ -217,9 +217,9 @@ export async function syncOutlookCalendar(db: Db, userId: string): Promise<SyncR
       saveLink = url; // a big first sync carries on from here next time
     }
 
-    // 2. Push Redial events from the last 30 days on that Outlook hasn't seen or that changed since.
-    const { data: locals } = await db.from("calendar_events").select(LOCAL_COLS).eq("workspace_id", c.workspace_id).gte("ends_at", since).limit(2000);
-    for (const e of (locals ?? []) as LocalEvent[]) {
+    // 2. Push Redial events in the window that Outlook hasn't seen or that changed since.
+    const locals = await allRows<LocalEvent>((from, to) => db.from("calendar_events").select(LOCAL_COLS).eq("workspace_id", c.workspace_id!).gte("ends_at", since).lte("starts_at", until).order("starts_at").range(from, to));
+    for (const e of locals) {
       if (touched.has(e.id)) continue;
       const link = byEvent.get(e.id);
       if (link && ms(e.updated_at) <= ms(link.synced_at)) continue;
@@ -228,7 +228,7 @@ export async function syncOutlookCalendar(db: Db, userId: string): Promise<SyncR
     }
 
     await db.from("account_connections").update({
-      sync_token: saveLink ?? c.sync_token, status: "active", last_error: null, last_synced_at: new Date().toISOString(),
+      sync_token: (saveLink ? packToken(saveLink) : null) ?? c.sync_token, status: "active", last_error: null, last_synced_at: new Date().toISOString(),
     }).eq("id", c.id);
     return out;
   } catch (e) {
@@ -237,5 +237,79 @@ export async function syncOutlookCalendar(db: Db, userId: string): Promise<SyncR
       : e instanceof Error ? e.message.slice(0, 300) : "Sync failed.";
     await db.from("account_connections").update({ last_error: message, last_synced_at: new Date().toISOString() }).eq("id", c.id);
     return { ...out, error: message };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Undo: remove the events Redial added to Outlook
+// ---------------------------------------------------------------------------
+// Deletes from Outlook only events Redial created (their transactionId names
+// the linked Redial event), checked with Microsoft first, 20 per batch call.
+// Events that came from Outlook stay. Redial's own events aren't touched.
+// Runs whatever the connection's status, so a paused connection can be
+// cleaned up without syncing again.
+type BatchReply = { responses?: { id: string; status: number; body?: GraphEvent; headers?: Record<string, string> }[] };
+
+async function batch(token: string, requests: { id: string; method: string; url: string }[]) {
+  const res = await fetch(`${API}/$batch`, {
+    method: "POST", cache: "no-store", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ requests }),
+  });
+  if (!res.ok) throw new Error(`Outlook said ${res.status}.`);
+  return ((await res.json()) as BatchReply).responses ?? [];
+}
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function msRemoveAddedEvents(db: Db, userId: string): Promise<{ removed: number; kept: number; error?: string }> {
+  const c = await connectionFor(db, userId);
+  if (!c) return { removed: 0, kept: 0, error: "Outlook isn't connected." };
+  let removed = 0, kept = 0;
+  try {
+    const token = await msAccessToken(db, c);
+    const links = await allRows<Link>((from, to) => db.from("calendar_sync_links").select("*").eq("connection_id", c.id).range(from, to));
+    const gone: string[] = []; // Outlook IDs whose link can be dropped
+
+    // Run batches, retrying the ones Microsoft asks to slow down on.
+    async function each(items: Link[], make: (l: Link) => { method: string; url: string }, onReply: (l: Link, status: number, body?: GraphEvent) => void) {
+      let todo = items;
+      for (let round = 0; round < 5 && todo.length; round++) {
+        const retry: Link[] = [];
+        for (let i = 0; i < todo.length; i += 20) {
+          const part = todo.slice(i, i + 20);
+          const replies = await batch(token, part.map((l, n) => ({ id: String(n), ...make(l) })));
+          for (const r of replies) {
+            const l = part[Number(r.id)];
+            if (!l) continue;
+            if (r.status === 429 || r.status === 503) retry.push(l); else onReply(l, r.status, r.body);
+          }
+        }
+        todo = retry;
+        if (todo.length) await pause(2000 * (round + 1));
+      }
+      kept += todo.length; // still throttled after five tries: left for next time
+    }
+
+    // 1. Ask Outlook which of the linked events Redial created.
+    const mine: Link[] = [];
+    await each(links, (l) => ({ method: "GET", url: `/me/events/${encodeURIComponent(l.google_event_id)}?$select=id,transactionId` }), (l, status, body) => {
+      if (status === 404) gone.push(l.google_event_id);
+      else if (status === 200 && body && redialIdOf(body) === l.event_id) mine.push(l);
+      else kept++;
+    });
+
+    // 2. Delete those.
+    await each(mine, (l) => ({ method: "DELETE", url: `/me/events/${encodeURIComponent(l.google_event_id)}` }), (l, status) => {
+      if (status === 204 || status === 404) { gone.push(l.google_event_id); removed++; } else kept++;
+    });
+
+    // 3. Forget the links to events no longer in Outlook (so a later sync doesn't recreate them blindly).
+    for (let i = 0; i < gone.length; i += 200) {
+      await db.from("calendar_sync_links").delete().eq("connection_id", c.id).in("google_event_id", gone.slice(i, i + 200));
+    }
+    await db.from("account_connections").update({ sync_token: null }).eq("id", c.id);
+    return { removed, kept };
+  } catch (e) {
+    const message = e instanceof MicrosoftAuthError ? "Microsoft access was removed or expired. Reconnect Outlook." : e instanceof Error ? e.message.slice(0, 300) : "Couldn't remove the events.";
+    return { removed, kept, error: message };
   }
 }

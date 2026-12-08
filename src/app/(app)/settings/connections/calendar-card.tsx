@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, CheckCircle2, ExternalLink, RefreshCw, TriangleAlert, Unplug } from "lucide-react";
+import { CalendarDays, CheckCircle2, Eraser, ExternalLink, RefreshCw, TriangleAlert, Unplug } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Pick } from "@/components/ui/pick";
-import { disconnectCalendar, setCalendarWorkspace, syncCalendarNow, type CalendarProvider } from "./actions";
+import { disconnectCalendar, removeOutlookAdditions, setCalendarWorkspace, syncCalendarNow, type CalendarProvider } from "./actions";
 
 export type CalendarState =
   | { connected: false }
@@ -33,8 +33,9 @@ const ago = (iso: string) => {
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString();
 };
 
-export function CalendarCard({ provider, state, available, workspaces, otherConnected }: {
+export function CalendarCard({ provider, state, available, workspaces, otherConnected, linked = 0 }: {
   provider: CalendarProvider; state: CalendarState; available: boolean; workspaces: { value: string; label: string }[]; otherConnected: boolean;
+  linked?: number; // events paired with this calendar (Outlook: offered for removal)
 }) {
   const p = PROVIDER[provider];
   const start = `/api/integrations/${provider}/start`;
@@ -75,7 +76,7 @@ export function CalendarCard({ provider, state, available, workspaces, otherConn
             <div className="max-w-sm space-y-1.5">
               <Label htmlFor={`${provider}-ws`}>Sync with this Redial calendar</Label>
               <Pick id={`${provider}-ws`} label="Redial calendar" options={workspaces} value={state.workspaceId ?? ""} onChange={(v) => v && run(() => setCalendarWorkspace(provider, v))} disabled={pending} />
-              <p className="text-xs text-muted-foreground">Events from the last 30 days on are synced with {p.main}.</p>
+              <p className="text-xs text-muted-foreground">Events from 30 days ago to 90 days ahead are synced with {p.main}.</p>
               {otherConnected && (
                 <p className="text-xs text-muted-foreground">
                   Both Google and Outlook are connected. If one of them already shows the other&apos;s calendar, events can appear twice there.
@@ -89,6 +90,11 @@ export function CalendarCard({ provider, state, available, workspaces, otherConn
                     const r = await syncCalendarNow(provider);
                     return r.error ? { error: r.error } : { ok: `Synced: ${r.pushed} sent to ${p.name}, ${r.pulled} brought in, ${r.removed} removed.` };
                   })}><RefreshCw className={pending ? "animate-spin" : undefined} /> Sync now</Button>}
+              {provider === "microsoft" && linked > 0 && (
+                <Button variant="ghost" disabled={pending} onClick={() => confirm(`Remove up to ${linked} event${linked === 1 ? "" : "s"} Redial added to Outlook? Only events Redial created there are deleted. Your own Outlook events and your Redial calendar stay as they are.`) && run(removeOutlookAdditions)}>
+                  <Eraser /> {pending ? "Removing…" : "Remove events Redial added"}
+                </Button>
+              )}
               <Button variant="ghost" disabled={pending} onClick={() => confirm(`Disconnect ${p.name}? Events already synced stay in both calendars, but changes stop syncing.`) && run(() => disconnectCalendar(provider))}>
                 <Unplug /> Disconnect
               </Button>

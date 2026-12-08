@@ -5,7 +5,7 @@ import { isUuid, listWorkspaces, requireUser } from "@/lib/data";
 import type { SyncResult } from "@/lib/calendar/sync-shared";
 import { syncGoogleCalendar } from "@/lib/google/calendar-sync";
 import { revoke, CONNECTION_COLS, type Connection } from "@/lib/google/oauth";
-import { syncOutlookCalendar } from "@/lib/microsoft/calendar-sync";
+import { msRemoveAddedEvents, syncOutlookCalendar } from "@/lib/microsoft/calendar-sync";
 import { createClient } from "@/lib/supabase/server";
 
 // Settings -> Connected accounts, for Google and Outlook calendars: sync now,
@@ -75,4 +75,15 @@ export async function disconnectCalendar(provider: CalendarProvider): Promise<{ 
   revalidatePath("/settings/connections");
   revalidatePath("/calendar");
   return { ok: `${NAME[provider]} is disconnected. Events already synced stay in both calendars.` };
+}
+
+// Outlook card -> Remove events Redial added: deletes from Outlook only the
+// events Redial created there (checked with Microsoft first). Redial's own
+// calendar and events that came from Outlook stay.
+export async function removeOutlookAdditions(): Promise<{ ok?: string; error?: string }> {
+  const user = await requireUser();
+  const r = await msRemoveAddedEvents(await createClient(), user.id);
+  revalidatePath("/settings/connections");
+  if (r.error) return { error: r.removed ? `Removed ${r.removed} events, then stopped: ${r.error}` : r.error };
+  return { ok: `Removed ${r.removed} event${r.removed === 1 ? "" : "s"} Redial had added to Outlook.${r.kept ? ` ${r.kept} were left (your own events, or Outlook was busy; try again for those).` : ""}` };
 }

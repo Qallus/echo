@@ -18,7 +18,7 @@ const ERRORS: Record<string, string> = {
   microsoft_not_configured: "Outlook isn't available yet.",
 };
 
-type Row = { provider: string; account_email: string | null; workspace_id: string | null; status: "active" | "error"; last_error: string | null; last_synced_at: string | null };
+type Row = { id: string; provider: string; account_email: string | null; workspace_id: string | null; status: "active" | "error"; last_error: string | null; last_synced_at: string | null };
 const stateOf = (r: Row | undefined): CalendarState => r
   ? { connected: true, email: r.account_email, workspaceId: r.workspace_id, status: r.status, lastError: r.last_error, lastSyncedAt: r.last_synced_at }
   : { connected: false };
@@ -29,13 +29,17 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   const supabase = await createClient();
   const [{ connected, error }, gKeys, mKeys, workspaces, { data }] = await Promise.all([
     searchParams, googleKeys(), microsoftKeys(), listWorkspaces(),
-    supabase.from("account_connections").select("provider, account_email, workspace_id, status, last_error, last_synced_at").eq("user_id", user.id),
+    supabase.from("account_connections").select("id, provider, account_email, workspace_id, status, last_error, last_synced_at").eq("user_id", user.id),
   ]);
   const rows = (data ?? []) as Row[];
   const google = stateOf(rows.find((r) => r.provider === "google"));
   const outlook = stateOf(rows.find((r) => r.provider === "microsoft"));
   const options = workspaces.map((w) => ({ value: w.id, label: w.isPersonal ? `${w.name} (personal)` : w.name }));
   const both = google.connected && outlook.connected;
+  const msId = rows.find((r) => r.provider === "microsoft")?.id;
+  const { count: msLinked } = msId
+    ? await supabase.from("calendar_sync_links").select("event_id", { count: "exact", head: true }).eq("connection_id", msId)
+    : { count: 0 };
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -44,7 +48,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
       {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{ERRORS[error] ?? "Something went wrong."}</p>}
 
       <CalendarCard provider="google" state={google} available={Boolean(gKeys)} workspaces={options} otherConnected={both} />
-      <CalendarCard provider="microsoft" state={outlook} available={Boolean(mKeys)} workspaces={options} otherConnected={both} />
+      <CalendarCard provider="microsoft" state={outlook} available={Boolean(mKeys)} workspaces={options} otherConnected={both} linked={msLinked ?? 0} />
 
       <Card>
         <CardHeader>

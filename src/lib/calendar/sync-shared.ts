@@ -13,7 +13,42 @@ export type LocalEvent = {
 export type Link = { connection_id: string; event_id: string; google_event_id: string; google_updated: string | null; synced_at: string };
 export type SyncResult = { pushed: number; pulled: number; removed: number; error?: string };
 
-export const LOCAL_COLS = "id, workspace_id, title, starts_at, ends_at, all_day, location, notes, attendees, updated_at";
+// The sync window: 30 days back to 90 days ahead. Events outside it aren't
+// brought in or sent (recurring events would otherwise become thousands of
+// copies). Saving one event in Redial still sends it, whatever its date.
+export const PAST_DAYS = 30;
+export const AHEAD_DAYS = 90;
+export const windowStart = () => new Date(Date.now() - PAST_DAYS * 86400000).toISOString();
+export const windowEnd = () => new Date(Date.now() + AHEAD_DAYS * 86400000).toISOString();
+export const inWindow = (startsAt: string, endsAt: string) =>
+  Date.parse(endsAt) >= Date.now() - PAST_DAYS * 86400000 && Date.parse(startsAt) <= Date.now() + AHEAD_DAYS * 86400000;
+
+// The provider's sync token is stored with the date of its next full refresh
+// ("<ISO>|<token>"), so events that move into the window are picked up
+// within a week. A token without a date is due now.
+const REFRESH_DAYS = 7;
+export const packToken = (token: string | null | undefined) =>
+  token ? `${new Date(Date.now() + REFRESH_DAYS * 86400000).toISOString()}|${token}` : null;
+export function unpackToken(stored: string | null | undefined): string | undefined {
+  if (!stored) return undefined;
+  const bar = stored.indexOf("|");
+  const due = bar > 0 ? Date.parse(stored.slice(0, bar)) : NaN;
+  return Number.isNaN(due) || due <= Date.now() ? undefined : stored.slice(bar + 1);
+}
+
+// Every row of a query, 1000 at a time (the API returns at most 1000 per call).
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>, max = 20000): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error("Couldn't read the calendar.");
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+export const LOCAL_COLS ="id, workspace_id, title, starts_at, ends_at, all_day, location, notes, attendees, updated_at";
 export const MARK = "\n\nWith: ";
 // Database and provider timestamps differ in format, so compare as times.
 export const ms = (s: string | null | undefined) => (s ? Date.parse(s) : 0);
