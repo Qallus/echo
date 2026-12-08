@@ -1,4 +1,3 @@
-import { Workflow } from "lucide-react";
 import { FlowList } from "@/components/flows/flow-list";
 import { requireUser } from "@/lib/data";
 import { myFlows } from "@/lib/flows/data";
@@ -12,7 +11,7 @@ export default async function FlowsPage() {
   const flows = await myFlows(user.id);
   return (
     <div className="w-full space-y-6 px-4 pt-4 pb-8 sm:px-6 lg:px-8 2xl:px-10">
-      <PageTitle title="Call Tree" icon={<Workflow />}>
+      <PageTitle title="Call Tree">
         <p>Build what callers hear and where their calls go: greetings, phone menus, business hours, extensions, your AI assistant and voicemail.</p>
       </PageTitle>
       <FlowList flows={flows} />
