@@ -2,12 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, CheckCircle2, Eraser, ExternalLink, RefreshCw, TriangleAlert, Unplug } from "lucide-react";
+import { CalendarDays, CheckCircle2, Eraser, ExternalLink, Eye, RefreshCw, TriangleAlert, Unplug } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Pick } from "@/components/ui/pick";
+import type { SyncResult } from "@/lib/calendar/sync-engine";
 import { disconnectCalendar, removeOutlookAdditions, setCalendarWorkspace, syncCalendarNow, type CalendarProvider } from "./actions";
 
 export type CalendarState =
@@ -28,6 +29,16 @@ const PROVIDER = {
   },
 } as const;
 
+// A sync result in words.
+function said(r: SyncResult, name: string): { ok?: string; error?: string; confirm?: boolean } {
+  if (r.dryRun && r.plan) {
+    const x = r.plan;
+    return { ok: `Preview, nothing changed: ${x.bringIn} would come in, ${x.sendNew} new would go to ${name}, ${x.update} updated, ${x.remove} removed, ${x.relink} re-paired.`, confirm: x.bringIn + x.sendNew > 0 };
+  }
+  if (r.error) return { error: r.error, confirm: r.needsConfirm };
+  return { ok: `Synced: ${r.pushed} sent to ${name}, ${r.pulled} brought in, ${r.removed} removed${r.relinked ? `, ${r.relinked} re-paired` : ""}.` };
+}
+
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString();
@@ -40,7 +51,7 @@ export function CalendarCard({ provider, state, available, workspaces, otherConn
   const p = PROVIDER[provider];
   const start = `/api/integrations/${provider}/start`;
   const router = useRouter();
-  const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
+  const [msg, setMsg] = useState<{ ok?: string; error?: string; confirm?: boolean }>({});
   const [pending, begin] = useTransition();
   const run = (fn: () => Promise<{ ok?: string; error?: string }>) => begin(async () => { setMsg(await fn()); router.refresh(); });
 
@@ -86,10 +97,17 @@ export function CalendarCard({ provider, state, available, workspaces, otherConn
             <div className="flex flex-wrap items-center gap-2">
               {state.status === "error"
                 ? <Button nativeButton={false} render={<a href={start} />}>Reconnect {p.name}</Button>
-                : <Button variant="outline" disabled={pending} onClick={() => run(async () => {
-                    const r = await syncCalendarNow(provider);
-                    return r.error ? { error: r.error } : { ok: `Synced: ${r.pushed} sent to ${p.name}, ${r.pulled} brought in, ${r.removed} removed.` };
-                  })}><RefreshCw className={pending ? "animate-spin" : undefined} /> Sync now</Button>}
+                : <>
+                    <Button variant="outline" disabled={pending} onClick={() => run(async () => said(await syncCalendarNow(provider), p.name))}>
+                      <RefreshCw className={pending ? "animate-spin" : undefined} /> Sync now
+                    </Button>
+                    <Button variant="ghost" disabled={pending} onClick={() => run(async () => said(await syncCalendarNow(provider, "preview"), p.name))}>
+                      <Eye /> Preview
+                    </Button>
+                    {msg.confirm && (
+                      <Button disabled={pending} onClick={() => run(async () => said(await syncCalendarNow(provider, "force"), p.name))}>Sync anyway</Button>
+                    )}
+                  </>}
               {provider === "microsoft" && linked > 0 && (
                 <Button variant="ghost" disabled={pending} onClick={() => confirm(`Remove up to ${linked} event${linked === 1 ? "" : "s"} Redial added to Outlook? Only events Redial created there are deleted. Your own Outlook events and your Redial calendar stay as they are.`) && run(removeOutlookAdditions)}>
                   <Eraser /> {pending ? "Removing…" : "Remove events Redial added"}

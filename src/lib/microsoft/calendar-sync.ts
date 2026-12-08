@@ -1,6 +1,7 @@
 import "server-only";
 import { CONNECTION_COLS, type Connection } from "@/lib/google/oauth";
-import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, syncOff, SYNC_OFF_MESSAGE, timezoneOf, undescribe, unpackToken, validZone, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
+import { addDays, allRows, dayIn, dbStore, describe, LOCAL_COLS, syncOff, SYNC_OFF_MESSAGE, timezoneOf, undescribe, validZone, zoned, type Db, type LocalEvent, type Link, type SyncOptions, type SyncResult } from "@/lib/calendar/sync-shared";
+import { pushOne, runSync, type Provider, type RemoteEvent } from "@/lib/calendar/sync-engine";
 import { msAccessToken, MicrosoftAuthError } from "./oauth";
 
 // Two-way sync between a person's Redial calendar (one workspace, Personal by
@@ -11,6 +12,8 @@ import { msAccessToken, MicrosoftAuthError } from "./oauth";
 //   in sync_token), then send Redial events Outlook hasn't seen or that
 //   changed. When both sides changed the same event, the newer edit wins.
 // Redial never sends invitations: attendees stay as names in the notes.
+// The rules (checked writes, relinking, the lock, limits) live in the shared
+// engine, src/lib/calendar/sync-engine.ts; this file only talks to Outlook.
 // Outlook event IDs are kept in calendar_sync_links.google_event_id (the
 // column is shared by both providers). Each event Redial creates carries the
 // Redial event ID in transactionId, so a lost link relinks instead of copying.
@@ -103,17 +106,40 @@ async function call(token: string, url: string, init?: RequestInit & { tz?: stri
   });
 }
 
-async function pushOne(db: Db, c: Connection, token: string, e: LocalEvent, link: Link | undefined, tz: string) {
-  let res = link
-    ? await call(token, `/me/events/${encodeURIComponent(link.google_event_id)}`, { method: "PATCH", body: JSON.stringify(toGraph(e, tz)) })
-    : await call(token, "/me/calendar/events", { method: "POST", body: JSON.stringify(toGraph(e, tz, e.id)) });
-  // Deleted in Outlook: recreate (a fresh transactionId, as Outlook may remember the old one).
-  if (link && (res.status === 404 || res.status === 410)) {
-    res = await call(token, "/me/calendar/events", { method: "POST", body: JSON.stringify(toGraph(e, tz, `${e.id}.${Date.now()}`)) });
-  }
-  if (!res.ok) throw new Error(`Outlook said ${res.status} for "${e.title}".`);
-  const g = (await res.json()) as GraphEvent;
-  await db.from("calendar_sync_links").upsert({ connection_id: c.id, event_id: e.id, google_event_id: g.id, google_updated: g.lastModifiedDateTime ?? null, synced_at: new Date().toISOString() });
+const remoteOf = (g: GraphEvent, tz: string): RemoteEvent => {
+  const removed = Boolean(g["@removed"] || g.isCancelled);
+  return { id: g.id, removed, updated: g.lastModifiedDateTime ?? null, redialId: redialIdOf(g), row: removed ? null : fromGraph(g, tz) };
+};
+
+// Outlook for the engine: 100 events a page, at most 100 pages (10,000).
+function outlook(token: string, tz: string): Provider {
+  const saved = async (res: Response, e: LocalEvent) => {
+    if (!res.ok) throw new Error(`Outlook said ${res.status} for "${e.title}".`);
+    const g = (await res.json()) as GraphEvent;
+    return { id: g.id, updated: g.lastModifiedDateTime ?? null };
+  };
+  return {
+    source: "microsoft", name: "Outlook", maxPages: 100,
+    async *pages(cursor, { since, until }) {
+      const fresh = `/me/calendarView/delta?${new URLSearchParams({ startDateTime: since, endDateTime: until })}`;
+      let url = cursor ?? fresh, restarted = !cursor;
+      for (;;) {
+        const res = await call(token, url, { tz });
+        if (res.status === 410 && !restarted) { restarted = true; url = fresh; continue; } // delta expired: full window
+        if (!res.ok) throw new Error(`Outlook said ${res.status}.`);
+        const body = (await res.json()) as { value?: GraphEvent[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string };
+        yield { items: (body.value ?? []).map((g) => remoteOf(g, tz)), cursor: body["@odata.deltaLink"] };
+        if (body["@odata.deltaLink"] || !body["@odata.nextLink"]) return;
+        url = body["@odata.nextLink"];
+      }
+    },
+    // Recreating one deleted in Outlook needs a fresh transactionId (Outlook may remember the old one).
+    create: async (e, again) => saved(await call(token, "/me/calendar/events", { method: "POST", body: JSON.stringify(toGraph(e, tz, again ? `${e.id}.${Date.now()}` : e.id)) }), e),
+    async update(e, remoteId) {
+      const res = await call(token, `/me/events/${encodeURIComponent(remoteId)}`, { method: "PATCH", body: JSON.stringify(toGraph(e, tz)) });
+      return res.status === 404 || res.status === 410 ? null : saved(res, e);
+    },
+  };
 }
 
 async function connectionFor(db: Db, userId: string): Promise<Connection | null> {
@@ -132,7 +158,7 @@ export async function msPushEventChange(db: Db, userId: string, eventId: string)
     const { data: e } = await db.from("calendar_events").select(LOCAL_COLS).eq("id", eventId).maybeSingle();
     if (!e || (e as LocalEvent).workspace_id !== c.workspace_id) return;
     const { data: link } = await db.from("calendar_sync_links").select("*").eq("connection_id", c.id).eq("event_id", eventId).maybeSingle();
-    await pushOne(db, c, await msAccessToken(db, c), e as LocalEvent, (link as Link | null) ?? undefined, await timezoneOf(db, userId));
+    await pushOne(outlook(await msAccessToken(db, c), await timezoneOf(db, userId)), dbStore(db, c), e as LocalEvent, (link as Link | null) ?? undefined);
   } catch (err) {
     console.error("[outlook-calendar] push failed:", err instanceof Error ? err.message : err);
   }
@@ -153,87 +179,16 @@ export async function msPushDeletes(db: Db, userId: string, links: Pick<Link, "c
 }
 
 // ---------------------------------------------------------------------------
-// Full two-way sync
+// Full two-way sync (dryRun: report only; force: past the new-event limit)
 // ---------------------------------------------------------------------------
-export async function syncOutlookCalendar(db: Db, userId: string): Promise<SyncResult> {
+export async function syncOutlookCalendar(db: Db, userId: string, opt: SyncOptions = {}): Promise<SyncResult> {
   const out: SyncResult = { pushed: 0, pulled: 0, removed: 0 };
   if (syncOff()) return { ...out, error: SYNC_OFF_MESSAGE };
   const c = await connectionFor(db, userId);
   if (!c) return { ...out, error: "Outlook isn't connected." };
   if (!c.workspace_id) return { ...out, error: "Pick which Redial calendar to sync." };
   try {
-    const token = await msAccessToken(db, c);
-    const tz = await timezoneOf(db, userId);
-    // The delta window is fixed when it starts, so it's refreshed weekly (see packToken).
-    const since = windowStart(), until = windowEnd();
-    const fresh = () => `/me/calendarView/delta?${new URLSearchParams({ startDateTime: since, endDateTime: until })}`;
-
-    const links = await allRows<Link>((from, to) => db.from("calendar_sync_links").select("*").eq("connection_id", c.id).range(from, to));
-    const byEvent = new Map(links.map((l) => [l.event_id, l]));
-    const byRemote = new Map(links.map((l) => [l.google_event_id, l]));
-
-    // 1. Pull Outlook's changes first (so a newer Outlook edit isn't overwritten).
-    const saved = unpackToken(c.sync_token); // none, or a week old: a full refresh of the window
-    let url = saved ?? fresh();
-    let saveLink: string | null = null;
-    let restarted = !saved;
-    const touched = new Set<string>();
-    for (let page = 0; page < 20; page++) {
-      const res = await call(token, url, { tz });
-      if (res.status === 410 && !restarted) { restarted = true; url = fresh(); page = -1; continue; } // delta expired: start over once
-      if (!res.ok) throw new Error(`Outlook said ${res.status}.`);
-      const body = (await res.json()) as { value?: GraphEvent[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string };
-      for (const g of body.value ?? []) {
-        const link = byRemote.get(g.id);
-        if (g["@removed"] || g.isCancelled) {
-          if (link) { await db.from("calendar_events").delete().eq("id", link.event_id); out.removed++; }
-          continue;
-        }
-        const row = fromGraph(g, tz);
-        if (!row) continue;
-        const remoteUpdated = g.lastModifiedDateTime ?? new Date().toISOString();
-        if (link) {
-          if (link.google_updated && ms(remoteUpdated) <= ms(link.google_updated)) continue; // nothing new
-          const { data: local } = await db.from("calendar_events").select("updated_at").eq("id", link.event_id).maybeSingle();
-          if (local && ms(local.updated_at) > ms(link.synced_at) && ms(local.updated_at) > ms(remoteUpdated)) continue; // Redial's edit is newer: pushed below
-          await db.from("calendar_events").update(row).eq("id", link.event_id);
-          await db.from("calendar_sync_links").update({ google_updated: remoteUpdated, synced_at: new Date().toISOString() }).eq("connection_id", c.id).eq("event_id", link.event_id);
-          touched.add(link.event_id);
-          out.pulled++;
-        } else {
-          if (!inWindow(row.starts_at, row.ends_at)) continue; // outside the 90-day window
-          // An event Redial pushed earlier but lost the link to: relink, don't copy.
-          const own = redialIdOf(g);
-          const { data: made } = own && byEvent.has(own) ? { data: null } : await db.from("calendar_events").insert({ ...row, workspace_id: c.workspace_id, kind: "event" }).select("id").single();
-          const eventId = made?.id ?? own;
-          if (!eventId) continue;
-          const now = new Date().toISOString();
-          await db.from("calendar_sync_links").upsert({ connection_id: c.id, event_id: eventId, google_event_id: g.id, google_updated: remoteUpdated, synced_at: now });
-          byEvent.set(eventId, { connection_id: c.id, event_id: eventId, google_event_id: g.id, google_updated: remoteUpdated, synced_at: now });
-          touched.add(eventId);
-          if (made) out.pulled++;
-        }
-      }
-      if (body["@odata.deltaLink"]) { saveLink = body["@odata.deltaLink"]; break; }
-      if (!body["@odata.nextLink"]) break;
-      url = body["@odata.nextLink"];
-      saveLink = url; // a big first sync carries on from here next time
-    }
-
-    // 2. Push Redial events in the window that Outlook hasn't seen or that changed since.
-    const locals = await allRows<LocalEvent>((from, to) => db.from("calendar_events").select(LOCAL_COLS).eq("workspace_id", c.workspace_id!).gte("ends_at", since).lte("starts_at", until).order("starts_at").range(from, to));
-    for (const e of locals) {
-      if (touched.has(e.id)) continue;
-      const link = byEvent.get(e.id);
-      if (link && ms(e.updated_at) <= ms(link.synced_at)) continue;
-      await pushOne(db, c, token, e, link, tz);
-      out.pushed++;
-    }
-
-    await db.from("account_connections").update({
-      sync_token: (saveLink ? packToken(saveLink) : null) ?? c.sync_token, status: "active", last_error: null, last_synced_at: new Date().toISOString(),
-    }).eq("id", c.id);
-    return out;
+    return await runSync(outlook(await msAccessToken(db, c), await timezoneOf(db, userId)), dbStore(db, c), opt);
   } catch (e) {
     const message = e instanceof MicrosoftAuthError && (e.code === "invalid_grant" || e.code === "interaction_required")
       ? "Microsoft access was removed or expired. Reconnect Outlook."
@@ -307,9 +262,11 @@ export async function msRemoveAddedEvents(db: Db, userId: string): Promise<{ rem
 
     // 3. Forget the links to events no longer in Outlook (so a later sync doesn't recreate them blindly).
     for (let i = 0; i < gone.length; i += 200) {
-      await db.from("calendar_sync_links").delete().eq("connection_id", c.id).in("google_event_id", gone.slice(i, i + 200));
+      const { error } = await db.from("calendar_sync_links").delete().eq("connection_id", c.id).in("google_event_id", gone.slice(i, i + 200));
+      if (error) throw new Error("Couldn't update the sync links.");
     }
-    await db.from("account_connections").update({ sync_token: null }).eq("id", c.id);
+    const { error } = await db.from("account_connections").update({ sync_token: null }).eq("id", c.id);
+    if (error) throw new Error("Couldn't update the sync status.");
     return { removed, kept };
   } catch (e) {
     const message = e instanceof MicrosoftAuthError ? "Microsoft access was removed or expired. Reconnect Outlook." : e instanceof Error ? e.message.slice(0, 300) : "Couldn't remove the events.";

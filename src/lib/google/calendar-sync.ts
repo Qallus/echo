@@ -1,12 +1,15 @@
 import "server-only";
 import { accessToken, CONNECTION_COLS, GoogleAuthError, type Connection } from "./oauth";
-import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, syncOff, SYNC_OFF_MESSAGE, timezoneOf, undescribe, unpackToken, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
+import { addDays, dayIn, dbStore, describe, LOCAL_COLS, syncOff, SYNC_OFF_MESSAGE, timezoneOf, undescribe, zoned, type Db, type LocalEvent, type Link, type SyncOptions, type SyncResult } from "@/lib/calendar/sync-shared";
+import { pushOne, runSync, type Provider, type RemoteEvent } from "@/lib/calendar/sync-engine";
 
 // Two-way sync between a person's Redial calendar (one workspace, Personal by
-// default) and their Google Calendar. Runs as the signed-in person.
+// default) and their Google Calendar. Runs as the signed-in person. The rules
+// (checked writes, relinking, the lock, limits) live in the shared engine,
+// src/lib/calendar/sync-engine.ts; this file only talks to Google.
 // - push: a Redial event saved or deleted goes to Google right away.
-// - sync: send Redial events Google hasn't seen (or that changed), then pull
-//   Google's changes since the last sync (incremental sync token).
+// - sync: pull Google's changes since the last sync (incremental sync token),
+//   then send Redial events Google hasn't seen or that changed.
 // When both sides changed the same event, the newer edit wins.
 // Redial never sends invitations: attendees stay as names in the notes.
 
@@ -45,20 +48,46 @@ function fromGoogle(g: GoogleEvent, tz: string) {
 // Google API
 // ---------------------------------------------------------------------------
 async function call(token: string, path: string, init?: RequestInit) {
-  const res = await fetch(`${API}${path}`, { ...init, cache: "no-store", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...init?.headers } });
-  return res;
+  return fetch(`${API}${path}`, { ...init, cache: "no-store", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...init?.headers } });
 }
 const calPath = (c: Connection) => `/calendars/${encodeURIComponent(c.calendar_id)}/events`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function pushOne(db: Db, c: Connection, token: string, e: LocalEvent, link: Link | undefined, tz: string) {
-  const body = JSON.stringify(toGoogle(e, tz));
-  let res = link
-    ? await call(token, `${calPath(c)}/${encodeURIComponent(link.google_event_id)}`, { method: "PATCH", body })
-    : await call(token, calPath(c), { method: "POST", body });
-  if (link && (res.status === 404 || res.status === 410)) res = await call(token, calPath(c), { method: "POST", body }); // deleted in Google: recreate
-  if (!res.ok) throw new Error(`Google Calendar said ${res.status} for "${e.title}".`);
-  const g = (await res.json()) as GoogleEvent;
-  await db.from("calendar_sync_links").upsert({ connection_id: c.id, event_id: e.id, google_event_id: g.id, google_updated: g.updated ?? null, synced_at: new Date().toISOString() });
+const remoteOf = (g: GoogleEvent, tz: string): RemoteEvent => {
+  const own = g.extendedProperties?.private?.redialEventId;
+  return { id: g.id, removed: g.status === "cancelled", updated: g.updated ?? null, redialId: own && UUID.test(own) ? own : null, row: g.status === "cancelled" ? null : fromGoogle(g, tz) };
+};
+
+// Google Calendar for the engine: 250 events a page, at most 40 pages (10,000).
+function google(c: Connection, token: string, tz: string): Provider {
+  const saved = async (res: Response, e: LocalEvent) => {
+    if (!res.ok) throw new Error(`Google Calendar said ${res.status} for "${e.title}".`);
+    const g = (await res.json()) as GoogleEvent;
+    return { id: g.id, updated: g.updated ?? null };
+  };
+  return {
+    source: "google", name: "Google Calendar", maxPages: 40,
+    async *pages(cursor, { since, until }) {
+      let syncToken = cursor, pageToken: string | undefined, restarted = false;
+      for (;;) {
+        const q = new URLSearchParams({ singleEvents: "true", maxResults: "250", showDeleted: "true" });
+        if (syncToken) q.set("syncToken", syncToken); else { q.set("timeMin", since); q.set("timeMax", until); }
+        if (pageToken) q.set("pageToken", pageToken);
+        const res = await call(token, `${calPath(c)}?${q}`);
+        if (res.status === 410 && syncToken && !restarted) { syncToken = undefined; pageToken = undefined; restarted = true; continue; } // token expired: full window
+        if (!res.ok) throw new Error(`Google Calendar said ${res.status}.`);
+        const body = (await res.json()) as { items?: GoogleEvent[]; nextPageToken?: string; nextSyncToken?: string };
+        yield { items: (body.items ?? []).map((g) => remoteOf(g, tz)), cursor: body.nextPageToken ? undefined : body.nextSyncToken };
+        if (!body.nextPageToken) return;
+        pageToken = body.nextPageToken;
+      }
+    },
+    create: async (e) => saved(await call(token, calPath(c), { method: "POST", body: JSON.stringify(toGoogle(e, tz)) }), e),
+    async update(e, remoteId) {
+      const res = await call(token, `${calPath(c)}/${encodeURIComponent(remoteId)}`, { method: "PATCH", body: JSON.stringify(toGoogle(e, tz)) });
+      return res.status === 404 || res.status === 410 ? null : saved(res, e);
+    },
+  };
 }
 
 async function connectionFor(db: Db, userId: string): Promise<Connection | null> {
@@ -77,7 +106,8 @@ export async function pushEventChange(db: Db, userId: string, eventId: string) {
     const { data: e } = await db.from("calendar_events").select(LOCAL_COLS).eq("id", eventId).maybeSingle();
     if (!e || (e as LocalEvent).workspace_id !== c.workspace_id) return;
     const { data: link } = await db.from("calendar_sync_links").select("*").eq("connection_id", c.id).eq("event_id", eventId).maybeSingle();
-    await pushOne(db, c, await accessToken(db, c), e as LocalEvent, (link as Link | null) ?? undefined, await timezoneOf(db, userId));
+    const provider = google(c, await accessToken(db, c), await timezoneOf(db, userId));
+    await pushOne(provider, dbStore(db, c), e as LocalEvent, (link as Link | null) ?? undefined);
   } catch (err) {
     console.error("[google-calendar] push failed:", err instanceof Error ? err.message : err);
   }
@@ -103,90 +133,19 @@ export async function pushDeletes(db: Db, userId: string, links: Pick<Link, "con
 }
 
 // ---------------------------------------------------------------------------
-// Full two-way sync
+// Full two-way sync (dryRun: report only; force: past the new-event limit)
 // ---------------------------------------------------------------------------
 export type { SyncResult };
 
-export async function syncGoogleCalendar(db: Db, userId: string): Promise<SyncResult> {
+export async function syncGoogleCalendar(db: Db, userId: string, opt: SyncOptions = {}): Promise<SyncResult> {
   const out: SyncResult = { pushed: 0, pulled: 0, removed: 0 };
   if (syncOff()) return { ...out, error: SYNC_OFF_MESSAGE };
   const c = await connectionFor(db, userId);
   if (!c) return { ...out, error: "Google isn't connected." };
   if (!c.workspace_id) return { ...out, error: "Pick which Redial calendar to sync." };
   try {
-    const token = await accessToken(db, c);
-    const tz = await timezoneOf(db, userId);
-    const since = windowStart(), until = windowEnd();
-
-    // Links for this connection, both ways.
-    const links = await allRows<Link>((from, to) => db.from("calendar_sync_links").select("*").eq("connection_id", c.id).range(from, to));
-    const byEvent = new Map(links.map((l) => [l.event_id, l]));
-    const byGoogle = new Map(links.map((l) => [l.google_event_id, l]));
-
-    // 1. Pull Google's changes first (so a newer Google edit isn't overwritten).
-    let pageToken: string | undefined;
-    let nextSync: string | undefined;
-    let syncToken = unpackToken(c.sync_token); // none, or a week old: a full refresh of the window
-    const touched = new Set<string>();
-    for (let page = 0; page < 20; page++) {
-      const q = new URLSearchParams({ singleEvents: "true", maxResults: "250", showDeleted: "true" });
-      if (syncToken) q.set("syncToken", syncToken); else { q.set("timeMin", since); q.set("timeMax", until); }
-      if (pageToken) q.set("pageToken", pageToken);
-      const res = await call(token, `${calPath(c)}?${q}`);
-      if (res.status === 410 && syncToken) { syncToken = undefined; pageToken = undefined; page = -1; continue; } // token expired: start over
-      if (!res.ok) throw new Error(`Google Calendar said ${res.status}.`);
-      const body = (await res.json()) as { items?: GoogleEvent[]; nextPageToken?: string; nextSyncToken?: string };
-      for (const g of body.items ?? []) {
-        const link = byGoogle.get(g.id);
-        if (g.status === "cancelled") {
-          if (link) { await db.from("calendar_events").delete().eq("id", link.event_id); out.removed++; }
-          continue;
-        }
-        const row = fromGoogle(g, tz);
-        if (!row) continue;
-        const gUpdated = g.updated ?? new Date().toISOString();
-        if (link) {
-          if (link.google_updated && ms(gUpdated) <= ms(link.google_updated)) continue; // nothing new
-          const { data: local } = await db.from("calendar_events").select("updated_at").eq("id", link.event_id).maybeSingle();
-          if (local && ms(local.updated_at) > ms(link.synced_at) && ms(local.updated_at) > ms(gUpdated)) continue; // Redial's edit is newer: pushed below
-          await db.from("calendar_events").update(row).eq("id", link.event_id);
-          await db.from("calendar_sync_links").update({ google_updated: gUpdated, synced_at: new Date().toISOString() }).eq("connection_id", c.id).eq("event_id", link.event_id);
-          touched.add(link.event_id);
-          out.pulled++;
-        } else {
-          if (!inWindow(row.starts_at, row.ends_at)) continue; // outside the 90-day window
-          // A Redial event we pushed earlier but lost the link to: relink, don't copy.
-          const own = g.extendedProperties?.private?.redialEventId;
-          const { data: made } = own && byEvent.has(own) ? { data: null } : await db.from("calendar_events").insert({ ...row, workspace_id: c.workspace_id, kind: "event" }).select("id").single();
-          const eventId = made?.id ?? own;
-          if (!eventId) continue;
-          await db.from("calendar_sync_links").upsert({ connection_id: c.id, event_id: eventId, google_event_id: g.id, google_updated: gUpdated, synced_at: new Date().toISOString() });
-          byEvent.set(eventId, { connection_id: c.id, event_id: eventId, google_event_id: g.id, google_updated: gUpdated, synced_at: new Date().toISOString() });
-          touched.add(eventId);
-          if (made) out.pulled++;
-        }
-      }
-      pageToken = body.nextPageToken;
-      nextSync = body.nextSyncToken ?? nextSync;
-      if (!pageToken) break;
-    }
-
-    // 2. Push Redial events in the window that Google hasn't seen or that changed since.
-    const locals = await allRows<LocalEvent>((from, to) => db.from("calendar_events").select(LOCAL_COLS).eq("workspace_id", c.workspace_id!).gte("ends_at", since).lte("starts_at", until).order("starts_at").range(from, to));
-    for (const e of locals) {
-      if (touched.has(e.id)) continue;
-      const link = byEvent.get(e.id);
-      if (link && ms(e.updated_at) <= ms(link.synced_at)) continue;
-      await pushOne(db, c, token, e, link, tz);
-      out.pushed++;
-    }
-
-    // Our own pushes come back as changes next time; the google_updated
-    // check skips them.
-    await db.from("account_connections").update({
-      sync_token: packToken(nextSync) ?? c.sync_token, status: "active", last_error: null, last_synced_at: new Date().toISOString(),
-    }).eq("id", c.id);
-    return out;
+    const provider = google(c, await accessToken(db, c), await timezoneOf(db, userId));
+    return await runSync(provider, dbStore(db, c), opt);
   } catch (e) {
     const message = e instanceof GoogleAuthError && e.code === "invalid_grant" ? "Google access was removed or expired. Reconnect Google."
       : e instanceof Error ? e.message.slice(0, 300) : "Sync failed.";

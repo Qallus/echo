@@ -1,5 +1,6 @@
 import { CalendarView } from "@/components/calendar/calendar-view";
-import { CalendarSyncStatus, type SyncedCalendar } from "@/components/calendar/calendar-sync-status";
+import { CalendarQuietSync, CalendarSyncStatus, type SyncedCalendar } from "@/components/calendar/calendar-sync-status";
+import { PageTitle } from "@/components/shell/page-title";
 import { getUser, listCalendarEvents, listWorkspaces } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,15 +22,16 @@ export default async function CalendarPage() {
     listWorkspaces(),
     supabase.from("account_connections").select("provider, account_email, status").eq("user_id", user?.id ?? ""),
   ]);
+  const synced = (connections ?? [])
+    .filter((c) => c.status === "active" && (c.provider === "google" || c.provider === "microsoft"))
+    .map((c): SyncedCalendar => ({ provider: c.provider as SyncedCalendar["provider"], email: c.account_email }));
   return (
-    <div className="w-full space-y-6 py-8 px-4 sm:px-6 lg:px-8 2xl:px-10">
-      <div className="space-y-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Calendar</h1>
-        <p className="text-sm text-muted-foreground">Appointments, events and deadlines, including dates picked up from your recordings.</p>
-        <CalendarSyncStatus calendars={(connections ?? [])
-          .filter((c) => c.status === "active" && (c.provider === "google" || c.provider === "microsoft"))
-          .map((c): SyncedCalendar => ({ provider: c.provider as SyncedCalendar["provider"], email: c.account_email }))} />
-      </div>
+    <div className="w-full space-y-6 px-4 pt-4 pb-8 sm:px-6 lg:px-8 2xl:px-10">
+      <PageTitle title="Calendar">
+        <p>Appointments, events and deadlines, including dates picked up from your recordings.</p>
+        <CalendarSyncStatus calendars={synced} />
+      </PageTitle>
+      <CalendarQuietSync any={synced.length > 0} />
       <CalendarView events={events} workspaces={workspaces} />
     </div>
   );

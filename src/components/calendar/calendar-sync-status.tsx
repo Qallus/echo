@@ -9,20 +9,24 @@ import { syncCalendarNow, syncCalendarsIfStale, type CalendarProvider } from "@/
 export type SyncedCalendar = { provider: CalendarProvider; email: string | null };
 const NAME: Record<CalendarProvider, string> = { google: "Google Calendar", microsoft: "Outlook" };
 
-// Under the Calendar heading: which calendars sync (Google, Outlook), a quiet
-// sync when the page opens (at most every two minutes each), and Sync now.
-export function CalendarSyncStatus({ calendars }: { calendars: SyncedCalendar[] }) {
+// A quiet sync when the Calendar opens (at most every two minutes each).
+export function CalendarQuietSync({ any }: { any: boolean }) {
   const router = useRouter();
-  const [note, setNote] = useState<string>();
-  const [pending, start] = useTransition();
-  const any = calendars.length > 0;
-
   useEffect(() => {
     if (!any) return;
     let live = true;
     syncCalendarsIfStale().then((r) => { if (live && r.changed) router.refresh(); }).catch(() => {});
     return () => { live = false; };
   }, [any, router]);
+  return null;
+}
+
+// In the Calendar's info window: which calendars sync (Google, Outlook) and Sync now.
+export function CalendarSyncStatus({ calendars }: { calendars: SyncedCalendar[] }) {
+  const router = useRouter();
+  const [note, setNote] = useState<string>();
+  const [pending, start] = useTransition();
+  const any = calendars.length > 0;
 
   if (!any) {
     return <p className="text-sm text-muted-foreground"><Link href="/settings/connections" className="underline">Connect Google or Outlook</Link> to keep your calendars in step.</p>;

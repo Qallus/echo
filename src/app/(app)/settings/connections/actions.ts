@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid, listWorkspaces, requireUser } from "@/lib/data";
-import type { SyncResult } from "@/lib/calendar/sync-shared";
+import type { SyncOptions, SyncResult } from "@/lib/calendar/sync-shared";
 import { syncGoogleCalendar } from "@/lib/google/calendar-sync";
 import { revoke, CONNECTION_COLS, type Connection } from "@/lib/google/oauth";
 import { msRemoveAddedEvents, syncOutlookCalendar } from "@/lib/microsoft/calendar-sync";
@@ -17,13 +17,15 @@ export type CalendarProvider = "google" | "microsoft";
 const NAME: Record<CalendarProvider, string> = { google: "Google", microsoft: "Outlook" };
 const isProvider = (p: string): p is CalendarProvider => p === "google" || p === "microsoft";
 
-const syncWith = (p: CalendarProvider, db: Awaited<ReturnType<typeof createClient>>, userId: string) =>
-  p === "google" ? syncGoogleCalendar(db, userId) : syncOutlookCalendar(db, userId);
+const syncWith = (p: CalendarProvider, db: Awaited<ReturnType<typeof createClient>>, userId: string, opt?: SyncOptions) =>
+  p === "google" ? syncGoogleCalendar(db, userId, opt) : syncOutlookCalendar(db, userId, opt);
 
-export async function syncCalendarNow(provider: CalendarProvider): Promise<SyncResult> {
+// mode "preview": a dry run (counts only, nothing changes). "force": past the
+// 50-new-events safety stop, after the person has checked the preview.
+export async function syncCalendarNow(provider: CalendarProvider, mode?: "preview" | "force"): Promise<SyncResult> {
   const user = await requireUser();
   if (!isProvider(provider)) return { pushed: 0, pulled: 0, removed: 0, error: "Unknown calendar." };
-  const res = await syncWith(provider, await createClient(), user.id);
+  const res = await syncWith(provider, await createClient(), user.id, { dryRun: mode === "preview", force: mode === "force" });
   revalidatePath("/calendar");
   revalidatePath("/settings/connections");
   return res;
@@ -54,7 +56,8 @@ export async function setCalendarWorkspace(provider: CalendarProvider, workspace
   if (!conn) return { error: `${NAME[provider]} isn't connected.` };
   if (conn.workspace_id === workspaceId) return { ok: "Saved." };
   // A different Redial calendar: forget the old pairings and sync from scratch.
-  await supabase.from("calendar_sync_links").delete().eq("connection_id", conn.id);
+  const { error: unlinkError } = await supabase.from("calendar_sync_links").delete().eq("connection_id", conn.id);
+  if (unlinkError) return { error: unlinkError.message };
   const { error } = await supabase.from("account_connections").update({ workspace_id: workspaceId, sync_token: null }).eq("id", conn.id);
   if (error) return { error: error.message };
   const res = await syncWith(provider, supabase, user.id);
