@@ -71,6 +71,8 @@ export type CollectionProps<T> = {
   location?: (row: T) => { lat: number; lng: number } | null;
   /** Turns on the calendar view (ISO date or datetime). */
   date?: (row: T) => string | null;
+  /** The page's own calendar for the calendar view (the shown rows, after search and filters). */
+  renderCalendar?: (rows: T[]) => React.ReactNode;
   /** Turns on the board view. */
   board?: CollectionBoard<T>;
   actions?: CollectionAction<T>[];
@@ -196,7 +198,7 @@ export function CollectionView<T>(p: CollectionProps<T>) {
         : view === "table" ? <TableView {...v} sort={sort} onSort={onSort} allShown={allShown} toggleAll={toggleAll} />
         : view === "cards" ? <CardsView {...v} />
         : view === "map" ? <MapView {...v} />
-        : <CalendarView {...v} />}
+        : p.renderCalendar ? p.renderCalendar(shown) : <CalendarView {...v} />}
 
       {p.actions?.length ? (
         <QuickActionBar count={picked.length} total={shown.length} onSelectAll={toggleAll} onClear={() => setSelected(new Set())}>

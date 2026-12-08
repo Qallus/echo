@@ -10,6 +10,7 @@ import { lineDetail, lineProtectionData, myLines, staffCallCosts } from "@/lib/r
 import { redialUsage } from "@/lib/redial/usage";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "Calls · Redial" };
 
@@ -29,8 +30,10 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const pretty = line.number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
 
   return (
-    <div className="w-full space-y-4 py-4 px-4 sm:px-6 md:py-6 lg:px-8 2xl:px-10">
-      <h1 className="sr-only">Calls on {pretty}</h1>
+    <div className="w-full space-y-4 px-4 pt-4 pb-4 sm:px-6 md:pb-6 lg:px-8 2xl:px-10">
+      <PageTitle title="Dialpad">
+        <p>Calls and messages on {line.label ? `${line.label}, ` : ""}{pretty}: place calls, see screened calls, voicemails and callbacks, and set your rules and assistant.</p>
+      </PageTitle>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* One row of buttons that slides sideways when it doesn't fit. */}
         <div className="-mx-4 flex min-w-0 max-w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:px-0 [&::-webkit-scrollbar]:hidden">
