@@ -238,3 +238,30 @@ test("events outside the window (30 days back, 90 ahead) aren't brought in", asy
   const res = await sync(cal, db);
   assert.equal(res.pulled, 1);
 });
+
+test("deleted there: moves to a remaining copy, or is removed when there's none", async () => {
+  const cal = new FakeCalendar(), db = new FakeDb();
+  const linkTo = (eventId: string, g: string) =>
+    db.links.set(eventId, { connection_id: "conn-1", event_id: eventId, google_event_id: g, google_updated: cal.events.get(g)!.updated, synced_at: new Date(NOW).toISOString() });
+  const cancel = (g: string) => { const e = cal.events.get(g)!; e.removed = true; e.row = null; e.updated = new Date(NOW).toISOString(); };
+
+  // Made in Redial (from a recording); its linked Google copy was deleted, another copy remains.
+  const made = db.add("A1Z Tint opening", 20, "redial");
+  const g1 = cal.add("A1Z Tint opening", 20, made); linkTo(made, g1); cancel(g1);
+  cal.add("A1Z Tint opening", 20, made);
+  // Brought in from Google; the person deleted one of two identical copies there.
+  const dentist = db.add("Dentist", 1, "google");
+  const g3 = cal.add("Dentist", 1); linkTo(dentist, g3); cancel(g3);
+  cal.add("Dentist", 1);
+  // Really deleted in Google: no copy left.
+  const lunch = db.add("Lunch", 2, "google");
+  const g5 = cal.add("Lunch", 2); linkTo(lunch, g5); cancel(g5);
+
+  const res = await sync(cal, db);
+  assert.equal(res.error, undefined);
+  assert.equal(res.relinked, 2, "the two with a remaining copy moved to it");
+  assert.equal(res.removed, 1, "only Lunch was removed");
+  assert.equal(res.pulled, 0, "nothing copied into Redial");
+  assert.equal(cal.created, 0, "nothing copied into Google");
+  assert.ok(db.events.has(made) && db.events.has(dentist) && !db.events.has(lunch));
+});

@@ -130,6 +130,7 @@ async function makePlan(p: Provider, s: Store, now: number): Promise<Plan> {
   const byEvent = new Map(links.map((l) => [l.event_id, l]));
   const byRemote = new Map(links.map((l) => [l.google_event_id, l]));
   const locals = await s.locals(window);
+  const localById = new Map(locals.map((e) => [e.id, e]));
 
   // Read every page before deciding anything. Too many pages: stop.
   const remotes = new Map<string, RemoteEvent>(); // a later change to the same event wins
@@ -159,18 +160,32 @@ async function makePlan(p: Provider, s: Store, now: number): Promise<Plan> {
 
   const plan: Plan = { remove: [], update: [], relink: [], bringIn: [], patch: [], sendNew: [], cursor };
   const touched = new Set<string>();
+  // A deleted-there event with the same title and time, still waiting to be removed.
+  const takeGone = (ids: string[] | undefined) => {
+    while (ids?.length) { const id = ids.shift()!; if (gone.delete(id)) return id; }
+    return undefined;
+  };
   const link = (eventId: string, remote: RemoteEvent) => {
     const l: Link = { connection_id: s.connectionId, event_id: eventId, google_event_id: remote.id, google_updated: remote.updated, synced_at: new Date(now).toISOString() };
     byEvent.set(eventId, l); byRemote.set(remote.id, l); touched.add(eventId);
   };
 
+  // Deleted there. Decided after the loop: if another copy of the same event
+  // is still there (a duplicate the person cleaned up), Redial's event moves
+  // to that copy instead of being deleted.
+  const gone = new Map<string, Link>();
+  const goneByKey = new Map<string, string[]>();
+  for (const r of remotes.values()) {
+    const l = r.removed ? byRemote.get(r.id) : undefined;
+    if (!l || gone.has(l.event_id)) continue;
+    gone.set(l.event_id, l);
+    const e = localById.get(l.event_id);
+    if (e) goneByKey.set(sameKey(e), [...(goneByKey.get(sameKey(e)) ?? []), e.id]);
+  }
+
   for (const r of remotes.values()) {
     const l = byRemote.get(r.id);
-    if (r.removed) {
-      if (l && !touched.has(l.event_id)) { plan.remove.push(l); touched.add(l.event_id); }
-      continue;
-    }
-    if (!r.row) continue;
+    if (r.removed || !r.row) continue;
     if (l) {
       if (l.google_updated && ms(r.updated) <= ms(l.google_updated)) continue; // nothing new
       const local = known.get(l.event_id);
@@ -184,13 +199,15 @@ async function makePlan(p: Provider, s: Store, now: number): Promise<Plan> {
     // Made by Redial (it carries the Redial event ID).
     if (r.redialId) {
       if (!known.has(r.redialId)) continue; // deleted in Redial (or another calendar's): never copied in
-      if (byEvent.has(r.redialId)) continue; // already linked to another copy there: leave this one alone
+      const old = byEvent.get(r.redialId);
+      if (old && !(gone.has(r.redialId) && old.google_event_id !== r.id)) continue; // linked to another copy there: leave this one alone
+      gone.delete(r.redialId);
       plan.relink.push({ eventId: r.redialId, remote: r });
       link(r.redialId, r);
       continue;
     }
     // Brought in earlier but lost its link: the same event, unlinked, from this calendar.
-    const orphan = orphans.get(sameKey(r.row))?.shift();
+    const orphan = takeGone(goneByKey.get(sameKey(r.row))) ?? orphans.get(sameKey(r.row))?.shift();
     if (orphan) {
       plan.relink.push({ eventId: orphan, remote: r });
       link(orphan, r);
@@ -198,6 +215,9 @@ async function makePlan(p: Provider, s: Store, now: number): Promise<Plan> {
     }
     plan.bringIn.push({ row: r.row, remote: r });
   }
+
+  // Deleted there and no other copy: delete in Redial too.
+  for (const l of gone.values()) { plan.remove.push(l); touched.add(l.event_id); }
 
   // Redial's side: changed linked events, and new events made in Redial.
   for (const e of locals) {
