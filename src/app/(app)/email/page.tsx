@@ -5,6 +5,7 @@ import { listContacts } from "@/lib/crm/data";
 import { crmScope, workspaceCrmReady } from "@/lib/crm/scope";
 import { columnReady } from "@/lib/schema-ready";
 import { createClient } from "@/lib/supabase/server";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "Emails · Redial" };
 
@@ -31,11 +32,10 @@ export default async function EmailPage() {
   const here = workspaces.find((w) => w.id === ws);
 
   return (
-    <div className="w-full space-y-4 px-4 py-6 sm:px-6 lg:px-8 2xl:px-10">
-      <div className="max-md:sr-only">
-        <h1 className="text-2xl font-semibold tracking-tight">Emails</h1>
-        <p className="text-sm text-muted-foreground">Email your contacts from {here ? (here.isPersonal ? "your Personal workspace" : here.name) : "your workspace"}. Replies come to your own email.</p>
-      </div>
+    <div className="w-full space-y-4 px-4 pt-4 pb-6 sm:px-6 lg:px-8 2xl:px-10">
+      <PageTitle title="Emails">
+        <p>Email your contacts from {here ? (here.isPersonal ? "your Personal workspace" : here.name) : "your workspace"}. Replies come to your own email.</p>
+      </PageTitle>
       <WorkspaceEmail sent={(sent.data ?? []) as SentEmail[]} templates={(templates.data ?? []) as EmailTemplate[]} people={people}
         workspaceName={here ? (here.isPersonal ? "Personal" : here.name) : ""} />
     </div>

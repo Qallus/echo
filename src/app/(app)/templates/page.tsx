@@ -3,19 +3,19 @@ import { Palette, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DesignsCollection, TemplatesCollection } from "@/components/templates/templates-collections";
 import { listDesigns } from "@/lib/data";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "Templates · Redial" };
 
 export default async function TemplatesPage() {
   const designs = await listDesigns();
   return (
-    <div className="w-full space-y-12 py-8 sm:py-10 px-4 sm:px-6 lg:px-8 2xl:px-10">
+    <div className="w-full space-y-12 pt-4 pb-8 sm:pb-10 px-4 sm:px-6 lg:px-8 2xl:px-10">
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="text-3xl font-semibold tracking-tight">Summary designs</h1>
-            <p className="text-sm text-muted-foreground">Your logo, colors, header and footer on every summary you export or share. Build one step by step, or ask Claude to build it with the Echo connector.</p>
-          </div>
+          <PageTitle title="Summary designs">
+            <p>Your logo, colors, header and footer on every summary you export or share. Build one step by step, or ask Claude to build it with the Echo connector.</p>
+          </PageTitle>
           <Button nativeButton={false} render={<Link href="/templates/designs/new" />}><Plus /> New design</Button>
         </div>
         {designs.length === 0 ? (

@@ -11,7 +11,7 @@ import { UserAvatar } from "@/components/profile/user-avatar";
 import { ThemeToggle } from "@/components/theme";
 import { StatsToggle } from "./stats-toggle";
 import { DashboardSearch, type DashboardSearchProps } from "./dashboard-search";
-import { PAGE_TITLE_SLOT } from "./page-title";
+import { PageTitleSlot } from "./page-title";
 import { cn } from "@/lib/utils";
 
 // The pieces both dashboards share, so the user and admin sidebars look the
@@ -95,7 +95,7 @@ export function TopBar({ me, mode, canAdmin, search }: { me: ShellUser; mode: Mo
   return (
     <div className="hidden items-center justify-end gap-1 px-4 pt-3 sm:px-6 md:flex">
       {/* The page's title lands here (PageTitle). */}
-      <div id={PAGE_TITLE_SLOT} className="mr-auto flex min-w-0 items-center pl-0 lg:pl-2 2xl:pl-4" />
+      <PageTitleSlot className="mr-auto flex min-w-0 items-center pl-0 lg:pl-2 2xl:pl-4" />
       <DashboardSearch {...search} mode={mode} hotkeys />
       <ThemeToggle />
       <NotificationBell userId={me.id} initialUnread={me.unread} />

@@ -8,6 +8,7 @@ import { listFolders, listRecordings, listWorkspaces } from "@/lib/data";
 import { spaceLabel } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { SOURCES, type Recording, type Workspace } from "@/lib/types";
+import { PageTitle } from "@/components/shell/page-title";
 
 // Routes:
 //   /library/space/<workspaceId>[/unfiled|/archive|/trash|/shared]   one workspace, as tabs
@@ -69,16 +70,15 @@ export default async function LibraryPage({ params }: { params: Promise<{ view: 
   const heading = ws ? (ws.isPersonal ? "Personal files" : `Business files · ${ws.name}`) : data.title;
 
   return (
-    <div className="w-full space-y-5 px-4 py-6 sm:px-6 lg:px-8 2xl:px-10">
-      <div className="space-y-1 max-md:sr-only">
+    <div className="w-full space-y-5 px-4 pt-4 pb-6 sm:px-6 lg:px-8 2xl:px-10">
+      <PageTitle title={heading}>
         {data.space && (
-          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <p className="flex items-center gap-1.5">
             {data.space.isPersonal ? <Lock className="size-3.5" /> : <Briefcase className="size-3.5" />}
             {data.space.isPersonal ? "Personal · only you" : `Business · ${spaceLabel(data.space)} · shared with your team`}
           </p>
         )}
-        <h1 className="text-3xl font-semibold tracking-tight">{heading}</h1>
-      </div>
+      </PageTitle>
       {tabs && <Suspense><LinkTabs label="Files" tabs={tabs} /></Suspense>}
       {data.shared ? (
         shared.length ? <SharedList rows={shared} /> : (

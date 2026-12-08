@@ -12,6 +12,7 @@ import { workspaceCrmReady } from "@/lib/crm/scope";
 import { myLines } from "@/lib/redial/data";
 import { columnReady } from "@/lib/schema-ready";
 import { createClient } from "@/lib/supabase/server";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "SMS · Redial" };
 
@@ -65,11 +66,10 @@ export default async function SmsPage() {
     .map((c) => ({ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.phone!, phone: c.phone! }));
 
   return (
-    <div className="w-full space-y-4 px-4 py-6 sm:px-6 lg:px-8 2xl:px-10">
-      <div className="max-md:sr-only">
-        <h1 className="text-2xl font-semibold tracking-tight">SMS</h1>
-        <p className="text-sm text-muted-foreground">Texts on your Redial number{lines.length > 1 ? "s" : ""}. People who reply STOP aren&apos;t texted until they reply START.</p>
-      </div>
+    <div className="w-full space-y-4 px-4 pt-4 pb-6 sm:px-6 lg:px-8 2xl:px-10">
+      <PageTitle title="SMS">
+        <p>Texts on your Redial number{lines.length > 1 ? "s" : ""}. People who reply STOP aren&apos;t texted until they reply START.</p>
+      </PageTitle>
       <LineTexts lines={lines.map((l) => ({ id: l.id, number: l.number, label: l.label }))} texts={texts} people={people} optOuts={[...stopped]}
         balance={usage ? { used: usage.used, allowance: usage.allowance, remaining: usage.remaining } : null} packs={packs}
         scheduled={(sched.data ?? []) as ScheduledText[]} />

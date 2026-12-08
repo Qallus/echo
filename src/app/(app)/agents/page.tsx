@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/data";
 import { getFees, listLiveAgents, listSkills, liveAgentStats } from "@/lib/live-agents/data";
 import { hiringWorkspaces } from "@/lib/live-agents/messages";
 import { parseFilters } from "@/lib/live-agents/types";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "Search Live Agents · Redial" };
 
@@ -24,11 +25,10 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const filtered = Boolean(filters.q || filters.skill || filters.language || filters.setup || filters.now || filters.rate !== "any");
 
   return (
-    <div className="w-full space-y-5 px-4 py-6 sm:px-6 lg:px-8 2xl:px-10">
-      <div className="max-md:sr-only">
-        <h1 className="text-2xl font-semibold tracking-tight">Agents</h1>
-        <p className="text-sm text-muted-foreground">Real people your Redial AI hands calls to: hear their voices, compare skills and rates, and book coverage.</p>
-      </div>
+    <div className="w-full space-y-5 px-4 pt-4 pb-6 sm:px-6 lg:px-8 2xl:px-10">
+      <PageTitle title="Agents">
+        <p>Real people your Redial AI hands calls to: hear their voices, compare skills and rates, and book coverage.</p>
+      </PageTitle>
       <AgentTabs />
       {!ready ? (
         <div className="rounded-2xl border border-dashed p-10 text-center">

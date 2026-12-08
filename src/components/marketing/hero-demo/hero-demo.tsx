@@ -88,6 +88,7 @@ export function DeviceDemo({ scenes: SCENES, title, Logo = AudioLines, onLoop, p
   const cursorRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (reduced) return;
@@ -142,6 +143,15 @@ export function DeviceDemo({ scenes: SCENES, title, Logo = AudioLines, onLoop, p
     observer.observe(screen);
     return () => observer.disconnect();
   }, []);
+
+  // The step chips are one sliding row: keep the playing step in view
+  // (sideways only, so the page itself never scrolls).
+  useEffect(() => {
+    const nav = navRef.current;
+    const chip = nav?.children[scene] as HTMLElement | undefined;
+    if (!nav || !chip || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({ left: chip.offsetLeft - (nav.clientWidth - chip.offsetWidth) / 2, behavior: "smooth" });
+  }, [scene]);
 
   return (
     <div className="mx-auto w-full max-w-6xl">
@@ -209,7 +219,8 @@ export function DeviceDemo({ scenes: SCENES, title, Logo = AudioLines, onLoop, p
         <div className="mx-auto h-3 w-[30%] rounded-t-sm rounded-b-xl bg-gradient-to-b from-neutral-300 to-neutral-400 shadow-md" />
       </div>}
 
-      {!hideNav && <nav aria-label="Demo steps" className="mt-6 flex flex-wrap justify-center gap-2">
+      {!hideNav && <nav ref={navRef} aria-label="Demo steps"
+        className="relative mx-auto mt-6 flex w-fit max-w-full snap-x gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {SCENES.map((s, i) => (
           <button
             key={s.label}
@@ -217,7 +228,7 @@ export function DeviceDemo({ scenes: SCENES, title, Logo = AudioLines, onLoop, p
             onClick={() => { picked.current = true; setPos({ scene: i, t: 0 }); }}
             aria-current={i === scene ? "step" : undefined}
             className={cn(
-              "relative overflow-hidden rounded-full border px-3 py-1 text-xs transition-colors",
+              "relative shrink-0 snap-start overflow-hidden rounded-full border px-2.5 py-1 text-xs whitespace-nowrap transition-colors",
               i === scene ? "border-foreground text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >

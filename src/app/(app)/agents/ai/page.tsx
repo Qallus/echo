@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { AgentTabs } from "@/components/live-agents/agent-tabs";
 import { requireUser } from "@/lib/data";
 import { callsBadge } from "@/lib/redial/data";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "AI Agents · Redial" };
 
@@ -23,11 +24,10 @@ export default async function AiAgentsPage() {
   await requireUser();
   const line = (await callsBadge()) !== null;
   return (
-    <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8 2xl:px-10">
-      <div className="max-md:sr-only">
-        <h1 className="text-2xl font-semibold tracking-tight">AI Agents</h1>
-        <p className="text-sm text-muted-foreground">AI that works your phones with you: answering, routing and following up.</p>
-      </div>
+    <div className="w-full space-y-6 px-4 pt-4 pb-6 sm:px-6 lg:px-8 2xl:px-10">
+      <PageTitle title="AI Agents">
+        <p>AI that works your phones with you: answering, routing and following up.</p>
+      </PageTitle>
       <AgentTabs />
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {READY.map(({ icon: Icon, title, what, href, cta, needsLine }) => (

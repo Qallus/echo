@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { RevokeButton } from "./revoke-button";
 import { ApiKeys, type ApiKeyRow } from "./api-keys";
 import { Webhooks, type DeliveryRow, type WebhookRow } from "./webhooks";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "Developer · Redial" };
 
@@ -41,15 +42,14 @@ export default async function DeveloperPage() {
     (clientId && apps.find((g) => g.client.id === clientId)?.client.name) || (clientId ? "Connected app" : "Direct");
 
   return (
-    <div className="w-full space-y-8 py-6 px-4 sm:px-6 lg:px-8 2xl:px-10">
+    <div className="w-full space-y-8 pt-4 pb-6 px-4 sm:px-6 lg:px-8 2xl:px-10">
       <Suspense><LinkTabs label="Build" tabs={DEVELOPER_TABS} /></Suspense>
-      <div className="space-y-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Developer</h1>
-        <p className="text-sm text-muted-foreground">
+      <PageTitle title="Developer">
+        <p>
           Connect Claude to Echo, see what connected apps did, and disconnect them. Backlog items you add from Claude
           land in <Link href="/backlog" className="underline">Backlog</Link>.
         </p>
-      </div>
+      </PageTitle>
 
       <Card>
         <CardHeader>

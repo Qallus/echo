@@ -6,6 +6,7 @@ import { hasLiveAgentProfile } from "@/lib/live-agents/agent-data";
 import { callsBadge } from "@/lib/redial/data";
 import { FEATURE_GROUPS, visibleFeatures } from "@/lib/features";
 import { workspaceCrmReady } from "@/lib/crm/scope";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "Explore · Redial" };
 
@@ -15,12 +16,11 @@ export default async function ExplorePage() {
   const [calls, liveAgent, crmReady] = await Promise.all([callsBadge(), hasLiveAgentProfile(), workspaceCrmReady()]);
   const list = visibleFeatures({ line: calls !== null, liveAgent, crmReady });
   return (
-    <div className="w-full space-y-8 px-4 py-6 sm:px-6 lg:px-8 2xl:px-10">
+    <div className="w-full space-y-8 px-4 pt-4 pb-6 sm:px-6 lg:px-8 2xl:px-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Explore</h1>
-          <p className="text-sm text-muted-foreground">Everything Redial does, and how to use it for your personal life and your business.</p>
-        </div>
+        <PageTitle title="Explore">
+          <p>Everything Redial does, and how to use it for your personal life and your business.</p>
+        </PageTitle>
         <Button variant="outline" nativeButton={false} render={<Link href="/ask" />}><Sparkles /> Ask Echo how</Button>
       </div>
       {FEATURE_GROUPS.map((g) => {

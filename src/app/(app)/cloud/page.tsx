@@ -4,6 +4,7 @@ import { googleKeys } from "@/lib/google/oauth";
 import { createClient } from "@/lib/supabase/server";
 import { CloudFiles } from "./cloud-files";
 import { DriveCard, type DriveState } from "./drive-card";
+import { PageTitle } from "@/components/shell/page-title";
 
 export const metadata = { title: "Cloud · Redial" };
 
@@ -47,11 +48,10 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
   }
 
   return (
-    <div className="w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-      <div className="space-y-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Cloud</h1>
-        <p className="text-sm text-muted-foreground">Your cloud storage, next to your recordings. Google Drive first.</p>
-      </div>
+    <div className="w-full space-y-6 px-4 pt-4 pb-8 sm:px-6 lg:px-8 2xl:px-10">
+      <PageTitle title="Cloud">
+        <p>Your cloud storage, next to your recordings. Google Drive first.</p>
+      </PageTitle>
       {connected === "drive" && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">Google Drive is connected.</p>}
       {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{ERRORS[error] ?? "Something went wrong."}</p>}
       <DriveCard state={state} available={Boolean(keys)} />

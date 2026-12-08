@@ -375,7 +375,8 @@ function TableView<T>(p: ViewProps<T> & { sort: { id: string; dir: "asc" | "desc
 
 function CardsView<T>(p: ViewProps<T>) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1800px]:grid-cols-5">
+    // Cards are at least 18rem wide: as many columns as fit, so titles stay readable.
+    <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
       {p.rows.map((r) => (
         <article key={p.getId(r)} {...rowProps(p, r)}
           className={cn("relative flex cursor-pointer flex-col gap-2 rounded-xl border bg-card p-3 transition-shadow hover:shadow-md sm:gap-3 sm:rounded-2xl sm:p-4", p.selected.has(p.getId(r)) && "ring-2 ring-primary")}>
@@ -383,10 +384,10 @@ function CardsView<T>(p: ViewProps<T>) {
             <Pick p={p} row={r} className="pt-1" />
             {p.media?.(r)}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold">{p.title(r)}</p>
+              <p className="line-clamp-2 font-semibold break-words">{p.title(r)}</p>
               {p.subtitle && <p className="line-clamp-2 text-xs text-muted-foreground">{p.subtitle(r)}</p>}
+              {p.badge && <div className="mt-1.5 flex flex-wrap gap-1 empty:hidden">{p.badge(r)}</div>}
             </div>
-            {p.badge && <span className="shrink-0">{p.badge(r)}</span>}
           </div>
           {p.meta && <div className="mt-auto border-t pt-2 text-xs text-muted-foreground sm:pt-3">{p.meta(r)}</div>}
         </article>
