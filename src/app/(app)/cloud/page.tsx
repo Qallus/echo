@@ -25,15 +25,22 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
   const state: DriveState = row ? { connected: true, email: row.account_email, status: row.status, lastError: row.last_error } : { connected: false };
 
   // The files, once Drive is connected (a folder's contents with ?folder=).
-  let listing: { files: DriveFile[]; more: boolean; folder: { id: string; name: string } | null } | null = null;
+  type Ref = { id: string; name: string };
+  let listing: { files: DriveFile[]; more: boolean; folder: Ref | null; saveTo: Ref | null } | null = null;
   let listError: string | null = null;
   if (row?.status === "active") {
     try {
       const c = await driveConnection(supabase, user.id);
       const token = await driveToken(supabase, c!);
       const id = folderId && /^[\w-]{10,200}$/.test(folderId) ? folderId : undefined;
-      const [{ files, more }, f] = await Promise.all([listDrive(token, id), id ? driveFile(token, id) : null]);
-      listing = { files, more, folder: f ? { id: f.id, name: f.name } : null };
+      const [{ files, more }, f, dest] = await Promise.all([
+        listDrive(token, id), id ? driveFile(token, id) : null,
+        c!.root_folder_id ? driveFile(token, c!.root_folder_id).catch(() => null) : null,
+      ]);
+      // Top level: only items not inside a folder that's listed here (no repeats).
+      const listed = new Set(files.map((x) => x.id));
+      const shown = id ? files : files.filter((x) => !x.parents?.some((p) => listed.has(p)));
+      listing = { files: shown, more, folder: f ? { id: f.id, name: f.name } : null, saveTo: dest && !dest.trashed ? { id: dest.id, name: dest.name } : null };
     } catch (e) {
       listError = e instanceof Error ? e.message : "Google Drive didn't answer.";
     }
@@ -49,7 +56,7 @@ export default async function CloudPage({ searchParams }: { searchParams: Promis
       {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{ERRORS[error] ?? "Something went wrong."}</p>}
       <DriveCard state={state} available={Boolean(keys)} />
       {listError && <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{listError}</p>}
-      {listing && <CloudFiles files={listing.files} more={listing.more} folder={listing.folder} />}
+      {listing && <CloudFiles files={listing.files} more={listing.more} folder={listing.folder} saveTo={listing.saveTo} />}
     </div>
   );
 }

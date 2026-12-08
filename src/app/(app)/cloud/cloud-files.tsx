@@ -3,14 +3,14 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, File, Folder, FolderPlus, HardDriveDownload, Upload } from "lucide-react";
+import { ArrowLeft, ExternalLink, File, Folder, FolderInput, FolderPlus, HardDriveDownload, Upload } from "lucide-react";
 import { CollectionView, type CollectionColumn } from "@/components/collection/collection-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import type { DriveFile } from "@/lib/google/drive";
-import { drivePicker, driveUploadTarget, newDriveFolder } from "./actions";
+import { drivePicker, driveUploadTarget, newDriveFolder, setDriveSaveTo } from "./actions";
 
 const FOLDER = "application/vnd.google-apps.folder";
 const isFolder = (f: DriveFile) => f.mimeType === FOLDER;
@@ -28,12 +28,14 @@ const when = (f: DriveFile) => (f.modifiedTime ? new Date(f.modifiedTime).toLoca
 
 // Google's picker script, loaded once.
 type PickerApi = {
-  DocsView: new (id?: string) => { setIncludeFolders(b: boolean): unknown; setSelectFolderEnabled(b: boolean): unknown };
-  PickerBuilder: new () => PickerBuilder; ViewId: { DOCS: string }; Feature: { MULTISELECT_ENABLED: string }; Action: { PICKED: string };
+  DocsView: new (id?: string) => DocsView;
+  PickerBuilder: new () => PickerBuilder; ViewId: { DOCS: string; FOLDERS: string }; Feature: { MULTISELECT_ENABLED: string }; Action: { PICKED: string };
 };
+type DocsView = { setIncludeFolders(b: boolean): DocsView; setSelectFolderEnabled(b: boolean): DocsView; setEnableDrives(b: boolean): DocsView; setMimeTypes(m: string): DocsView };
+type Picked = { action: string; docs?: { id: string; name: string }[] };
 type PickerBuilder = {
   addView(v: unknown): PickerBuilder; enableFeature(f: string): PickerBuilder; setOAuthToken(t: string): PickerBuilder; setDeveloperKey(k: string): PickerBuilder;
-  setAppId(id: string): PickerBuilder; setCallback(fn: (d: { action: string }) => void): PickerBuilder; build(): { setVisible(b: boolean): void };
+  setAppId(id: string): PickerBuilder; setTitle(t: string): PickerBuilder; setCallback(fn: (d: Picked) => void): PickerBuilder; build(): { setVisible(b: boolean): void };
 };
 declare global { interface Window { gapi?: { load(lib: string, cb: () => void): void }; google?: { picker?: PickerApi } } }
 function loadPicker(): Promise<PickerApi> {
@@ -51,7 +53,7 @@ function loadPicker(): Promise<PickerApi> {
 // Upload one file straight to Google (resumable upload), with progress.
 async function upload(file: globalThis.File, token: string, folderId: string, onProgress: (pct: number) => void) {
   const type = file.type || "application/octet-stream";
-  const init = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id", {
+  const init = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8", "x-upload-content-type": type },
     body: JSON.stringify({ name: file.name, parents: [folderId] }),
@@ -69,7 +71,9 @@ async function upload(file: globalThis.File, token: string, folderId: string, on
   });
 }
 
-export function CloudFiles({ files, more, folder }: { files: DriveFile[]; more: boolean; folder: { id: string; name: string } | null }) {
+type Ref = { id: string; name: string };
+
+export function CloudFiles({ files, more, folder, saveTo }: { files: DriveFile[]; more: boolean; folder: Ref | null; saveTo: Ref | null }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
@@ -93,7 +97,7 @@ export function CloudFiles({ files, more, folder }: { files: DriveFile[]; more: 
         await upload(f, target.token, target.folderId, (pct) => setBusy(`Uploading ${f.name} (${done + 1} of ${chosen.length}) · ${pct}%`));
         done++;
       }
-      setMsg({ ok: `Uploaded ${done} file${done === 1 ? "" : "s"}${folder ? "" : " to the Redial folder"}.` });
+      setMsg({ ok: `Uploaded ${done} file${done === 1 ? "" : "s"} to ${folder?.name ?? saveTo?.name ?? "the Redial folder"}.` });
     } catch (e) {
       setMsg({ error: `${done ? `Uploaded ${done}, then stopped: ` : ""}${e instanceof Error ? e.message : "Upload failed."}` });
     } finally {
@@ -102,19 +106,27 @@ export function CloudFiles({ files, more, folder }: { files: DriveFile[]; more: 
     }
   };
 
-  const pick = async () => {
+  // Google's picker: files and folders to add, or one folder for Save to.
+  // My Drive and Shared Drives both show.
+  const pick = async (mode: "files" | "saveTo") => {
     setMsg({});
     setBusy("Opening Google Drive…");
     try {
       const cfg = await drivePicker();
       if ("error" in cfg) return setMsg({ error: cfg.error });
       const picker = await loadPicker();
-      const view = new picker.DocsView(picker.ViewId.DOCS);
-      view.setIncludeFolders(true);
-      view.setSelectFolderEnabled(true);
-      new picker.PickerBuilder().addView(view).enableFeature(picker.Feature.MULTISELECT_ENABLED)
-        .setOAuthToken(cfg.token).setDeveloperKey(cfg.apiKey).setAppId(cfg.appId)
-        .setCallback((d) => { if (d.action === picker.Action.PICKED) { setMsg({ ok: "Added from Drive." }); router.refresh(); } })
+      const view = new picker.DocsView(mode === "saveTo" ? picker.ViewId.FOLDERS : picker.ViewId.DOCS)
+        .setIncludeFolders(true).setSelectFolderEnabled(true).setEnableDrives(true);
+      if (mode === "saveTo") view.setMimeTypes(FOLDER);
+      const b = new picker.PickerBuilder().addView(view).setOAuthToken(cfg.token).setDeveloperKey(cfg.apiKey).setAppId(cfg.appId);
+      if (mode === "files") b.enableFeature(picker.Feature.MULTISELECT_ENABLED);
+      b.setTitle(mode === "saveTo" ? "Choose where Redial saves new files" : "Add files from your Drive")
+        .setCallback((d) => {
+          if (d.action !== picker.Action.PICKED) return;
+          if (mode === "files") { setMsg({ ok: "Added from Drive." }); router.refresh(); return; }
+          const id = d.docs?.[0]?.id;
+          if (id) start(async () => { setMsg(await setDriveSaveTo(id)); router.refresh(); });
+        })
         .build().setVisible(true);
     } catch (e) {
       setMsg({ error: e instanceof Error ? e.message : "Google Drive didn't open." });
@@ -140,6 +152,13 @@ export function CloudFiles({ files, more, folder }: { files: DriveFile[]; more: 
           </>
         ) : <span className="text-muted-foreground">Files Redial can see: ones you added here or picked from your Drive.</span>}
       </div>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+        <FolderInput className="size-4 text-muted-foreground" />
+        <span className="text-muted-foreground">Save to:</span>
+        <span className="font-medium">{saveTo?.name ?? "Redial (made in My Drive on the first upload)"}</span>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={() => pick("saveTo")} disabled={Boolean(busy) || pending}>Change</Button>
+        {saveTo && <Button variant="ghost" size="sm" onClick={() => start(async () => { setMsg(await setDriveSaveTo(null)); router.refresh(); })} disabled={pending}>Use the Redial folder</Button>}
+      </div>
       {busy && <p role="status" className="text-sm text-muted-foreground">{busy}</p>}
       {(msg.ok || msg.error) && <p role="status" className={msg.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{msg.error ?? msg.ok}</p>}
       {more && <p className="text-sm text-muted-foreground">Showing the first 2,000 files.</p>}
@@ -157,7 +176,7 @@ export function CloudFiles({ files, more, folder }: { files: DriveFile[]; more: 
         actions={[{ label: "Open in Drive", icon: ExternalLink, single: true, run: ([f]) => f?.webViewLink && window.open(f.webViewLink, "_blank", "noopener") }]}
         toolbar={
           <>
-            <Button variant="outline" size="sm" onClick={pick} disabled={Boolean(busy)}><HardDriveDownload /> Add from Drive</Button>
+            <Button variant="outline" size="sm" onClick={() => pick("files")} disabled={Boolean(busy)}><HardDriveDownload /> Add from Drive</Button>
             <Button variant="outline" size="sm" onClick={() => input.current?.click()} disabled={Boolean(busy)}><Upload /> Upload</Button>
             <Button variant="outline" size="sm" onClick={() => { setName(""); setNaming(true); }}><FolderPlus /> New folder</Button>
           </>
@@ -166,7 +185,7 @@ export function CloudFiles({ files, more, folder }: { files: DriveFile[]; more: 
 
       {naming && (
         <ResponsivePanel open onOpenChange={(o) => !o && setNaming(false)} id="new-folder" defaultWidth={420} title="New folder"
-          description={folder ? `Adds a folder inside ${folder.name} in your Google Drive.` : "Adds a folder inside the Redial folder in your Google Drive."}
+          description={`Adds a folder inside ${folder?.name ?? saveTo?.name ?? "the Redial folder"} in your Google Drive.`}
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setNaming(false)} disabled={pending}>Cancel</Button>
