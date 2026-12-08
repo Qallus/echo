@@ -1,7 +1,7 @@
 import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import type { Connection } from "@/lib/google/oauth";
-import { LOCK_MINUTES, type LocalEvent, type Link, type Store } from "./sync-engine";
+import { allRows, LOCK_MINUTES, type LocalEvent, type Link, type Store } from "./sync-engine";
 
 // What the Google and Outlook calendar syncs share: the Redial event shape,
 // time-zone helpers (all-day events are dates in the person's time zone) and
@@ -9,25 +9,12 @@ import { LOCK_MINUTES, type LocalEvent, type Link, type Store } from "./sync-eng
 
 export type Db = Awaited<ReturnType<typeof createClient>>;
 export type { LocalEvent, Link, SyncResult, SyncOptions } from "./sync-engine";
-export { AHEAD_DAYS, inWindow, ms, PAST_DAYS } from "./sync-engine";
+export { AHEAD_DAYS, allRows, inWindow, ms, PAST_DAYS } from "./sync-engine";
 
 // Kill switch: CALENDAR_SYNC_OFF=1 (Coolify variable) stops every Google and
 // Outlook sync and push.
 export const SYNC_OFF_MESSAGE = "Calendar sync is turned off for maintenance.";
 export const syncOff = () => process.env.CALENDAR_SYNC_OFF === "1";
-
-// Every row of a query, 1000 at a time (the API returns at most 1000 per
-// call). Stops with an error rather than quietly returning part of the rows.
-export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>, max = 50000): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    if (from >= max) throw new Error("Too many calendar rows to sync safely. Nothing was changed.");
-    const { data, error } = await page(from, from + 999);
-    if (error) throw new Error("Couldn't read the calendar.");
-    out.push(...(data ?? []));
-    if (!data || data.length < 1000) return out;
-  }
-}
 
 export const LOCAL_COLS = "id, workspace_id, title, starts_at, ends_at, all_day, location, notes, attendees, updated_at, source";
 

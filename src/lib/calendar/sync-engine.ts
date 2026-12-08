@@ -94,6 +94,21 @@ export function unpackToken(stored: string | null | undefined, now = Date.now())
   return Number.isNaN(due) || due <= now ? undefined : stored.slice(bar + 1);
 }
 
+// Every row of a query, 1000 at a time (the database API returns at most 1000
+// per call). Stops with an error rather than quietly returning part of the
+// rows (the cause of the Nov 24 duplicates: links past the first 1000 were
+// never seen).
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>, max = 50000): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    if (from >= max) throw new Error("Too many calendar rows to sync safely. Nothing was changed.");
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error("Couldn't read the calendar.");
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
 const sameKey = (r: Pick<EventRow, "title" | "starts_at" | "ends_at" | "all_day">) => `${r.title}|${ms(r.starts_at)}|${ms(r.ends_at)}|${r.all_day}`;
 
 // ---------------------------------------------------------------------------
