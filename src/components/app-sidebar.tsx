@@ -10,7 +10,8 @@ import {
   SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, SidebarRail, SidebarSeparator, useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { createFolder, fileRecordings, moveRecordings, type BulkResult } from "@/lib/actions";
+import { fileRecordings, moveRecordings, type BulkResult } from "@/lib/actions";
+import { NewFolderPanel } from "@/components/shell/new-folder-panel";
 import { isRecordingDrag, readDraggedIds } from "@/lib/dnd";
 import { isActive, NAV_BOTTOM, NAV_GROUPS, NAV_TOP, showItem, type NavGroup, type NavItem } from "@/lib/nav";
 import { useRecorder } from "@/components/recorder/recorder-provider";
@@ -121,10 +122,8 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
     },
   });
 
-  const newFolder = (ws: Workspace) => {
-    const name = window.prompt(`New folder in ${ws.isPersonal ? "Personal" : ws.name}`);
-    if (name?.trim()) startTransition(() => createFolder(name, ws.id));
-  };
+  const [folderFor, setFolderFor] = useState<Workspace | null>(null);
+  const newFolder = (ws: Workspace) => setFolderFor(ws);
 
   const businesses = workspaces.filter((w) => !w.isPersonal);
   const wsLabel = (ws: Workspace) => (ws.isPersonal ? "Personal files" : businesses.length > 1 ? `Business · ${ws.name}` : "Business files");
@@ -220,6 +219,7 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
       </SidebarFooter>
       <SidebarRail />
       <FeatureMenu open={features} onOpenChange={setFeatures} line={who.line} liveAgent={liveAgent} crmReady={crmReady} />
+      {folderFor && <NewFolderPanel workspace={folderFor} onClose={() => setFolderFor(null)} />}
     </Sidebar>
   );
 }
