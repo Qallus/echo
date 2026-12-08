@@ -1,6 +1,6 @@
 import "server-only";
 import { accessToken, CONNECTION_COLS, GoogleAuthError, type Connection } from "./oauth";
-import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, timezoneOf, undescribe, unpackToken, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
+import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, syncOff, SYNC_OFF_MESSAGE, timezoneOf, undescribe, unpackToken, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
 
 // Two-way sync between a person's Redial calendar (one workspace, Personal by
 // default) and their Google Calendar. Runs as the signed-in person.
@@ -70,6 +70,7 @@ async function connectionFor(db: Db, userId: string): Promise<Connection | null>
 // Push on save / delete (called by the calendar actions; never throws)
 // ---------------------------------------------------------------------------
 export async function pushEventChange(db: Db, userId: string, eventId: string) {
+  if (syncOff()) return;
   try {
     const c = await connectionFor(db, userId);
     if (!c || c.status !== "active" || !c.workspace_id) return;
@@ -89,6 +90,7 @@ export async function linksForEvent(db: Db, eventId: string) {
 }
 
 export async function pushDeletes(db: Db, userId: string, links: Pick<Link, "connection_id" | "google_event_id">[]) {
+  if (syncOff()) return;
   try {
     const c = await connectionFor(db, userId);
     const mine = links.filter((l) => l.connection_id === c?.id);
@@ -107,6 +109,7 @@ export type { SyncResult };
 
 export async function syncGoogleCalendar(db: Db, userId: string): Promise<SyncResult> {
   const out: SyncResult = { pushed: 0, pulled: 0, removed: 0 };
+  if (syncOff()) return { ...out, error: SYNC_OFF_MESSAGE };
   const c = await connectionFor(db, userId);
   if (!c) return { ...out, error: "Google isn't connected." };
   if (!c.workspace_id) return { ...out, error: "Pick which Redial calendar to sync." };

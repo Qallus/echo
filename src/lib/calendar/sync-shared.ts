@@ -13,6 +13,11 @@ export type LocalEvent = {
 export type Link = { connection_id: string; event_id: string; google_event_id: string; google_updated: string | null; synced_at: string };
 export type SyncResult = { pushed: number; pulled: number; removed: number; error?: string };
 
+// Kill switch: CALENDAR_SYNC_OFF=1 (Coolify variable) stops every Google and
+// Outlook sync and push. Set while duplicates are cleaned up.
+export const SYNC_OFF_MESSAGE = "Calendar sync is turned off for maintenance.";
+export const syncOff = () => process.env.CALENDAR_SYNC_OFF === "1";
+
 // The sync window: 30 days back to 90 days ahead. Events outside it aren't
 // brought in or sent (recurring events would otherwise become thousands of
 // copies). Saving one event in Redial still sends it, whatever its date.

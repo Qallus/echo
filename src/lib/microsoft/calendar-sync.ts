@@ -1,6 +1,6 @@
 import "server-only";
 import { CONNECTION_COLS, type Connection } from "@/lib/google/oauth";
-import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, timezoneOf, undescribe, unpackToken, validZone, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
+import { addDays, allRows, dayIn, describe, inWindow, LOCAL_COLS, ms, packToken, syncOff, SYNC_OFF_MESSAGE, timezoneOf, undescribe, unpackToken, validZone, windowEnd, windowStart, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
 import { msAccessToken, MicrosoftAuthError } from "./oauth";
 
 // Two-way sync between a person's Redial calendar (one workspace, Personal by
@@ -125,6 +125,7 @@ async function connectionFor(db: Db, userId: string): Promise<Connection | null>
 // Push on save / delete (called by the calendar actions; never throws)
 // ---------------------------------------------------------------------------
 export async function msPushEventChange(db: Db, userId: string, eventId: string) {
+  if (syncOff()) return;
   try {
     const c = await connectionFor(db, userId);
     if (!c || c.status !== "active" || !c.workspace_id) return;
@@ -139,6 +140,7 @@ export async function msPushEventChange(db: Db, userId: string, eventId: string)
 
 // After a Redial event is deleted (links read beforehand with linksForEvent).
 export async function msPushDeletes(db: Db, userId: string, links: Pick<Link, "connection_id" | "google_event_id">[]) {
+  if (syncOff()) return;
   try {
     const c = await connectionFor(db, userId);
     const mine = links.filter((l) => l.connection_id === c?.id);
@@ -155,6 +157,7 @@ export async function msPushDeletes(db: Db, userId: string, links: Pick<Link, "c
 // ---------------------------------------------------------------------------
 export async function syncOutlookCalendar(db: Db, userId: string): Promise<SyncResult> {
   const out: SyncResult = { pushed: 0, pulled: 0, removed: 0 };
+  if (syncOff()) return { ...out, error: SYNC_OFF_MESSAGE };
   const c = await connectionFor(db, userId);
   if (!c) return { ...out, error: "Outlook isn't connected." };
   if (!c.workspace_id) return { ...out, error: "Pick which Redial calendar to sync." };
