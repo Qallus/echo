@@ -1,6 +1,6 @@
 import "server-only";
 import { accessToken, CONNECTION_COLS, GoogleAuthError, type Connection } from "./oauth";
-import type { createClient } from "@/lib/supabase/server";
+import { addDays, dayIn, describe, LOCAL_COLS, ms, timezoneOf, undescribe, zoned, type Db, type LocalEvent, type Link, type SyncResult } from "@/lib/calendar/sync-shared";
 
 // Two-way sync between a person's Redial calendar (one workspace, Personal by
 // default) and their Google Calendar. Runs as the signed-in person.
@@ -10,46 +10,19 @@ import type { createClient } from "@/lib/supabase/server";
 // When both sides changed the same event, the newer edit wins.
 // Redial never sends invitations: attendees stay as names in the notes.
 
-type Db = Awaited<ReturnType<typeof createClient>>;
-type LocalEvent = {
-  id: string; workspace_id: string; title: string; starts_at: string; ends_at: string; all_day: boolean;
-  location: string | null; notes: string | null; attendees: unknown; updated_at: string;
-};
 type GoogleEvent = {
   id: string; status?: string; summary?: string; description?: string; location?: string; updated?: string;
   start?: { date?: string; dateTime?: string; timeZone?: string }; end?: { date?: string; dateTime?: string };
   extendedProperties?: { private?: Record<string, string> };
 };
-type Link = { connection_id: string; event_id: string; google_event_id: string; google_updated: string | null; synced_at: string };
 
 const API = "https://www.googleapis.com/calendar/v3";
-const LOCAL_COLS = "id, workspace_id, title, starts_at, ends_at, all_day, location, notes, attendees, updated_at";
-const MARK = "\n\nWith: ";
-// Database and Google timestamps differ in format, so compare as times.
-const ms = (s: string | null | undefined) => (s ? Date.parse(s) : 0);
-
-// ---------------------------------------------------------------------------
-// Time zones (all-day events are dates in the person's time zone)
-// ---------------------------------------------------------------------------
-const dayIn = (iso: string, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-function zoned(day: string, time: string, tz: string) {
-  const guess = Date.parse(`${day}T${time}:00Z`);
-  const offset = (t: number) => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
-    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - t;
-  };
-  const first = guess - offset(guess);
-  return new Date(guess - offset(first)).toISOString();
-}
 
 // ---------------------------------------------------------------------------
 // Mapping
 // ---------------------------------------------------------------------------
 function toGoogle(e: LocalEvent, tz: string) {
-  const people = Array.isArray(e.attendees) ? e.attendees.filter((a): a is string => typeof a === "string") : [];
-  const description = [e.notes ?? "", people.length ? `${MARK}${people.join(", ")}` : ""].join("").trim() || undefined;
+  const description = describe(e) || undefined;
   const timing = e.all_day
     ? { start: { date: dayIn(e.starts_at, tz) }, end: { date: addDays(dayIn(e.ends_at > e.starts_at ? e.ends_at : e.starts_at, tz), 1) } }
     : { start: { dateTime: e.starts_at }, end: { dateTime: e.ends_at } };
@@ -62,11 +35,9 @@ function fromGoogle(g: GoogleEvent, tz: string) {
   const endDay = g.end?.date ? addDays(g.end.date, -1) : null;
   const end = allDay ? zoned(endDay && endDay >= g.start!.date! ? endDay : g.start!.date!, "23:59", tz) : g.end?.dateTime ? new Date(g.end.dateTime).toISOString() : start;
   if (!start || !end) return null;
-  const [notes, people] = (g.description ?? "").split(MARK);
   return {
     title: (g.summary?.trim() || "(No title)").slice(0, 200), starts_at: start, ends_at: end < start ? start : end, all_day: allDay,
-    location: g.location?.trim().slice(0, 300) || null, notes: notes?.trim().slice(0, 5000) || null,
-    attendees: people ? people.split(",").map((p) => p.trim().slice(0, 120)).filter(Boolean).slice(0, 30) : [],
+    location: g.location?.trim().slice(0, 300) || null, ...undescribe(g.description),
   };
 }
 
@@ -88,12 +59,6 @@ async function pushOne(db: Db, c: Connection, token: string, e: LocalEvent, link
   if (!res.ok) throw new Error(`Google Calendar said ${res.status} for "${e.title}".`);
   const g = (await res.json()) as GoogleEvent;
   await db.from("calendar_sync_links").upsert({ connection_id: c.id, event_id: e.id, google_event_id: g.id, google_updated: g.updated ?? null, synced_at: new Date().toISOString() });
-}
-
-async function timezoneOf(db: Db, userId: string) {
-  const { data } = await db.from("profiles").select("timezone").eq("id", userId).maybeSingle();
-  const tz = data?.timezone || "America/Phoenix";
-  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return tz; } catch { return "America/Phoenix"; }
 }
 
 async function connectionFor(db: Db, userId: string): Promise<Connection | null> {
@@ -138,7 +103,7 @@ export async function pushDeletes(db: Db, userId: string, links: Pick<Link, "con
 // ---------------------------------------------------------------------------
 // Full two-way sync
 // ---------------------------------------------------------------------------
-export type SyncResult = { pushed: number; pulled: number; removed: number; error?: string };
+export type { SyncResult };
 
 export async function syncGoogleCalendar(db: Db, userId: string): Promise<SyncResult> {
   const out: SyncResult = { pushed: 0, pulled: 0, removed: 0 };

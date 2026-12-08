@@ -14,7 +14,7 @@ import type { createClient } from "@/lib/supabase/server";
 // account_connections (provider 'microsoft') and only used on the server.
 //
 // Microsoft has no revoke call for personal accounts: disconnecting deletes
-// our tokens, and people remove Redial's access at MICROSOFT_ACCESS_PAGE.
+// our tokens, and the Connections card links to Microsoft's access page.
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -23,7 +23,6 @@ const AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0";
 export const MICROSOFT_CALENDAR_SCOPES = ["openid", "profile", "email", "offline_access", "User.Read", "Calendars.ReadWrite"];
 export const MS_STATE_COOKIE = "redial_microsoft_oauth";
 export const MS_COOKIE_PATH = "/api/integrations/microsoft";
-export const MICROSOFT_ACCESS_PAGE = "https://account.live.com/consent/Manage";
 
 export async function microsoftKeys() {
   const k = await secrets("MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET");

@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { columnReady } from "@/lib/schema-ready";
 import { getPersonalWorkspace, getRecordingDetail, getUser, isUuid, requireUser } from "@/lib/data";
 import { linksForEvent, pushDeletes, pushEventChange } from "@/lib/google/calendar-sync";
+import { msPushDeletes, msPushEventChange } from "@/lib/microsoft/calendar-sync";
 import { namedLines, readSpeakers, type SpeakerInfo } from "@/lib/speakers";
 import { isVisual, type VisualKind } from "@/lib/visuals";
 import type { CalendarEvent } from "@/lib/types";
@@ -342,9 +343,9 @@ export async function saveCalendarEvent(input: EventInput): Promise<ActionResult
     ? await supabase.from("calendar_events").update(row).eq("id", input.id).select("id").single()
     : await supabase.from("calendar_events").insert(row).select("id").single();
   if (res.error) return { error: res.error.message };
-  // Send it to the person's Google Calendar when they've connected one.
+  // Send it to the person's Google and Outlook calendars when they've connected them.
   const user = await getUser();
-  if (user) await pushEventChange(supabase, user.id, res.data.id);
+  if (user) await Promise.all([pushEventChange(supabase, user.id, res.data.id), msPushEventChange(supabase, user.id, res.data.id)]);
   revalidatePath("/calendar");
   if (row.recording_id) revalidatePath(`/recordings/${row.recording_id}`);
   return { id: res.data.id };
@@ -358,7 +359,7 @@ export async function deleteCalendarEvent(id: string): Promise<ActionResult> {
   const { error } = await supabase.from("calendar_events").delete().eq("id", id);
   if (error) return { error: error.message };
   const user = await getUser();
-  if (user && links.length) await pushDeletes(supabase, user.id, links);
+  if (user && links.length) await Promise.all([pushDeletes(supabase, user.id, links), msPushDeletes(supabase, user.id, links)]);
   revalidatePath("/calendar");
   return {};
 }

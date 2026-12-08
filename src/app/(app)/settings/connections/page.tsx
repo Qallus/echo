@@ -1,8 +1,9 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listWorkspaces, requireUser } from "@/lib/data";
 import { googleKeys } from "@/lib/google/oauth";
+import { microsoftKeys } from "@/lib/microsoft/oauth";
 import { createClient } from "@/lib/supabase/server";
-import { GoogleCard, type GoogleState } from "./google-card";
+import { CalendarCard, type CalendarState } from "./calendar-card";
 
 export const metadata = { title: "Connected accounts · Settings · Redial" };
 
@@ -17,30 +18,38 @@ const ERRORS: Record<string, string> = {
   microsoft_not_configured: "Outlook isn't available yet.",
 };
 
-// Accounts people link to Redial. Google Calendar first; Microsoft and Apple next.
+type Row = { provider: string; account_email: string | null; workspace_id: string | null; status: "active" | "error"; last_error: string | null; last_synced_at: string | null };
+const stateOf = (r: Row | undefined): CalendarState => r
+  ? { connected: true, email: r.account_email, workspaceId: r.workspace_id, status: r.status, lastError: r.last_error, lastSyncedAt: r.last_synced_at }
+  : { connected: false };
+
+// Accounts people link to Redial: Google and Outlook calendars; Apple next.
 export default async function ConnectionsPage({ searchParams }: { searchParams: Promise<{ connected?: string; error?: string }> }) {
   const user = await requireUser();
   const supabase = await createClient();
-  const [{ connected, error }, keys, workspaces, { data }] = await Promise.all([
-    searchParams, googleKeys(), listWorkspaces(),
-    supabase.from("account_connections").select("account_email, workspace_id, status, last_error, last_synced_at").eq("user_id", user.id).eq("provider", "google").maybeSingle(),
+  const [{ connected, error }, gKeys, mKeys, workspaces, { data }] = await Promise.all([
+    searchParams, googleKeys(), microsoftKeys(), listWorkspaces(),
+    supabase.from("account_connections").select("provider, account_email, workspace_id, status, last_error, last_synced_at").eq("user_id", user.id),
   ]);
-  const google: GoogleState = data
-    ? { connected: true, email: data.account_email, workspaceId: data.workspace_id, status: data.status, lastError: data.last_error, lastSyncedAt: data.last_synced_at }
-    : { connected: false };
+  const rows = (data ?? []) as Row[];
+  const google = stateOf(rows.find((r) => r.provider === "google"));
+  const outlook = stateOf(rows.find((r) => r.provider === "microsoft"));
+  const options = workspaces.map((w) => ({ value: w.id, label: w.isPersonal ? `${w.name} (personal)` : w.name }));
+  const both = google.connected && outlook.connected;
 
   return (
     <div className="max-w-3xl space-y-6">
       {connected === "google" && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">Google is connected and your calendar has synced.</p>}
-      {connected === "microsoft" && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">Your Microsoft account is connected.</p>}
+      {connected === "microsoft" && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">Outlook is connected and your calendar has synced.</p>}
       {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{ERRORS[error] ?? "Something went wrong."}</p>}
 
-      <GoogleCard state={google} available={Boolean(keys)} workspaces={workspaces.map((w) => ({ value: w.id, label: w.isPersonal ? `${w.name} (personal)` : w.name }))} />
+      <CalendarCard provider="google" state={google} available={Boolean(gKeys)} workspaces={options} otherConnected={both} />
+      <CalendarCard provider="microsoft" state={outlook} available={Boolean(mKeys)} workspaces={options} otherConnected={both} />
 
       <Card>
         <CardHeader>
-          <CardTitle>Microsoft and Apple</CardTitle>
-          <CardDescription>Outlook calendar, and iCloud calendar on iPhone, are coming soon.</CardDescription>
+          <CardTitle>Apple</CardTitle>
+          <CardDescription>iCloud calendar on iPhone is coming soon.</CardDescription>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
           Redial only uses a connected account for the features you turn on. See <a href="/privacy#google-user-data" className="underline">how we handle connected account data</a>.

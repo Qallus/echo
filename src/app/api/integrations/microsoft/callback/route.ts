@@ -2,13 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { siteOrigin } from "@/lib/site";
 import { getPersonalWorkspace, getUser } from "@/lib/data";
 import { seal } from "@/lib/google/oauth";
+import { syncOutlookCalendar } from "@/lib/microsoft/calendar-sync";
 import { msExchangeCode, MS_COOKIE_PATH, MS_STATE_COOKIE } from "@/lib/microsoft/oauth";
 import { createClient } from "@/lib/supabase/server";
 
 // Microsoft sends people back here after sign-in. Checks the state and PKCE
 // verifier from the start route's cookie, swaps the code for tokens, and
 // stores them encrypted on the person's own connection row (provider
-// 'microsoft'). The first calendar sync is added with the sync itself.
+// 'microsoft'), then runs the first calendar sync.
 export async function GET(req: NextRequest) {
   // Behind the proxy the request URL is the internal address; links use the public one.
   const origin = await siteOrigin();
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
       : await supabase.from("account_connections").insert(row);
     if (write.error) throw new Error(write.error.message);
     if (existing && !sameAccount) await supabase.from("calendar_sync_links").delete().eq("connection_id", existing.id);
+    await syncOutlookCalendar(supabase, user.id);
     return done("connected=microsoft");
   } catch (e) {
     console.error("[microsoft-oauth] callback failed:", e instanceof Error ? e.message : e);
