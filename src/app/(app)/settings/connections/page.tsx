@@ -11,6 +11,10 @@ const ERRORS: Record<string, string> = {
   google_state: "That sign-in link expired. Click Connect Google again.",
   google_failed: "Google couldn't be connected. Try again in a minute.",
   google_not_configured: "Google isn't available yet.",
+  microsoft_denied: "Outlook wasn't connected because the Microsoft sign-in was closed or declined.",
+  microsoft_state: "That sign-in link expired. Click Connect Outlook again.",
+  microsoft_failed: "Outlook couldn't be connected. Try again in a minute.",
+  microsoft_not_configured: "Outlook isn't available yet.",
 };
 
 // Accounts people link to Redial. Google Calendar first; Microsoft and Apple next.
@@ -28,6 +32,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams: 
   return (
     <div className="max-w-3xl space-y-6">
       {connected === "google" && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">Google is connected and your calendar has synced.</p>}
+      {connected === "microsoft" && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">Your Microsoft account is connected.</p>}
       {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{ERRORS[error] ?? "Something went wrong."}</p>}
 
       <GoogleCard state={google} available={Boolean(keys)} workspaces={workspaces.map((w) => ({ value: w.id, label: w.isPersonal ? `${w.name} (personal)` : w.name }))} />
