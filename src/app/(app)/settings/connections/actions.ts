@@ -69,7 +69,11 @@ export async function disconnectCalendar(provider: CalendarProvider): Promise<{ 
   const supabase = await createClient();
   const { data } = await supabase.from("account_connections").select(CONNECTION_COLS).eq("user_id", user.id).eq("provider", provider).maybeSingle();
   if (!data) return { ok: `${NAME[provider]} is disconnected.` };
-  if (provider === "google") await revoke(data as Connection);
+  // Google's revoke drops the whole grant, so it waits while Drive (Cloud) is still connected.
+  if (provider === "google") {
+    const { count } = await supabase.from("account_connections").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("provider", "google_drive");
+    if (!count) await revoke(data as Connection);
+  }
   const { error } = await supabase.from("account_connections").delete().eq("id", data.id);
   if (error) return { error: error.message };
   revalidatePath("/settings/connections");

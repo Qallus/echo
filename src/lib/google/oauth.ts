@@ -17,6 +17,11 @@ export const GOOGLE_CALENDAR_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
 ];
+// File Manager -> Cloud: only files Redial adds or that the person picks
+// (drive.file, no restricted-scope review). Its own connection row.
+export const GOOGLE_DRIVE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.file"];
+export type GoogleProduct = "calendar" | "drive";
+export const PROVIDER_OF: Record<GoogleProduct, "google" | "google_drive"> = { calendar: "google", drive: "google_drive" };
 export const STATE_COOKIE = "redial_google_oauth";
 
 export async function googleKeys() {
@@ -30,17 +35,18 @@ const b64url = (b: Buffer) => b.toString("base64url");
 
 // The Google consent URL, plus what the callback needs to check (kept in a
 // short-lived, http-only cookie).
-export async function authStart(clientId: string, next: string) {
+export async function authStart(clientId: string, next: string, product: GoogleProduct = "calendar") {
   const state = b64url(randomBytes(24));
   const verifier = b64url(randomBytes(48));
   const challenge = b64url(createHash("sha256").update(verifier).digest());
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
-    client_id: clientId, redirect_uri: await redirectUri(), response_type: "code", scope: GOOGLE_CALENDAR_SCOPES.join(" "),
-    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state,
+    client_id: clientId, redirect_uri: await redirectUri(), response_type: "code", scope: (product === "drive" ? GOOGLE_DRIVE_SCOPES : GOOGLE_CALENDAR_SCOPES).join(" "),
+    // Drive keeps to its own scope, so its token can't reach the calendar.
+    access_type: "offline", prompt: "consent", include_granted_scopes: product === "drive" ? "false" : "true", state,
     code_challenge: challenge, code_challenge_method: "S256",
   }).toString();
-  return { url: url.toString(), cookie: JSON.stringify({ state, verifier, next }) };
+  return { url: url.toString(), cookie: JSON.stringify({ state, verifier, next, product }) };
 }
 
 type TokenResponse = { access_token: string; expires_in: number; refresh_token?: string; scope?: string; error?: string; error_description?: string };

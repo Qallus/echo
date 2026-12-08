@@ -1,5 +1,5 @@
 import {
-  AudioLines, AudioWaveform, Bot, CalendarDays, CalendarSync, Compass, Contact, FileText, Handshake, Headset, Home, IdCard, KanbanSquare,
+  AudioLines, AudioWaveform, Bot, CalendarDays, Cloud, CalendarSync, Compass, Contact, FileText, Handshake, Headset, Home, IdCard, KanbanSquare,
   LayoutTemplate, ListChecks, Mail, MessageSquareText, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -73,6 +73,7 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "files", label: "File Manager", files: true, items: [
       { key: "studio", href: "/studio?tab=studio", label: "Recording Studio", icon: AudioLines },
       // (one item per workspace goes here)
+      { key: "cloud", href: "/cloud", label: "Cloud", icon: Cloud },
       { key: "templates", href: "/templates", label: "Templates", icon: LayoutTemplate },
     ],
   },
