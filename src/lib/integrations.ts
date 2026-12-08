@@ -88,6 +88,8 @@ export const SERVICES: Service[] = [
     fields: [
       { key: "GOOGLE_CLIENT_ID", label: "OAuth client ID", placeholder: "….apps.googleusercontent.com", required: true },
       { key: "GOOGLE_CLIENT_SECRET", label: "OAuth client secret", secret: true, required: true },
+      { key: "GOOGLE_PICKER_API_KEY", label: "Picker API key (File Manager -> Cloud -> Add from Drive)", placeholder: "AIza…", help: "APIs & Services -> Credentials -> Create credentials -> API key. Restrict it to websites https://redial.si/* and to the Google Picker API. It's used in the browser." },
+      { key: "GOOGLE_PROJECT_NUMBER", label: "Project number (Picker app ID)", placeholder: "123456789012", help: "Google Cloud console -> the project's Dashboard (or IAM & Admin -> Settings): Project number." },
     ],
   },
   {
