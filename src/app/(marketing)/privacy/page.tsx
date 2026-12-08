@@ -7,7 +7,7 @@ export const metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "December 2, 2026";
+const UPDATED = "December 7, 2026";
 
 const PROVIDERS = [
   { name: "Supabase", purpose: "Database, sign-in and file storage (your audio, transcripts and account data)" },
@@ -102,6 +102,24 @@ const sections: LegalSection[] = [
         </ul>
         <p>Redial&apos;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements. We use Google data only to provide the features you turn on. We don&apos;t sell it, don&apos;t use it for advertising, don&apos;t use it to train AI models, and people at Redial don&apos;t read it unless you ask us to for support, it&apos;s needed for security, or the law requires it.</p>
         <p>Access tokens are stored encrypted. You can disconnect Google at any time in Settings → Connected accounts, or at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">myaccount.google.com/permissions</a>. When you disconnect, we delete the stored tokens; copies Redial made for you (for example a synced booking) stay until you delete them.</p>
+      </>
+    ),
+  },
+  {
+    id: "microsoft-user-data",
+    title: "Microsoft user data",
+    body: (
+      <>
+        <p>If you connect a Microsoft account (Outlook.com, Hotmail, or a work or school Microsoft 365 account), you choose which features to turn on, and Microsoft shows you each permission before you agree. Depending on those features, we access:</p>
+        <ul>
+          <li><strong>Outlook Calendar:</strong> the events on your main Outlook calendar from 30 days ago onward, so they appear in Redial, and the events Redial adds or changes there, to keep bookings and appointments in step with your calendar. Redial never sends meeting invitations;</li>
+          <li><strong>Outlook Mail:</strong> permission to send email you write or approve in Redial from your own address. We don&apos;t read your inbox;</li>
+          <li><strong>Outlook Contacts:</strong> names and phone numbers, to show who&apos;s calling and to import contacts you pick;</li>
+          <li><strong>OneDrive:</strong> only Redial&apos;s own folder (Apps → Redial), for recordings, transcripts, summaries and exports you choose to save there;</li>
+          <li><strong>Your Microsoft profile:</strong> name and email, to identify the connected account.</li>
+        </ul>
+        <p>We use Microsoft data only to provide the features you turn on, as permitted by the <a href="https://learn.microsoft.com/legal/microsoft-apis/terms-of-use" target="_blank" rel="noreferrer">Microsoft APIs Terms of Use</a>. We don&apos;t sell it, don&apos;t use it for advertising, don&apos;t use it to train AI models, and people at Redial don&apos;t read it unless you ask us to for support, it&apos;s needed for security, or the law requires it.</p>
+        <p>Access tokens are stored encrypted. You can disconnect Microsoft at any time in Settings → Connected accounts. To also remove Redial&apos;s access from your Microsoft account, go to <a href="https://account.live.com/consent/Manage" target="_blank" rel="noreferrer">account.live.com/consent/Manage</a> (personal accounts) or <a href="https://myapps.microsoft.com" target="_blank" rel="noreferrer">myapps.microsoft.com</a> (work or school accounts). When you disconnect, we delete the stored tokens; copies Redial made for you (for example a synced booking) stay until you delete them.</p>
       </>
     ),
   },
