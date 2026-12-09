@@ -22,8 +22,10 @@ export async function GET(req: NextRequest) {
     return res;
   };
 
-  const drive = saved.product === "drive";
-  const tag = drive ? "drive" : "google";
+  const product: GoogleProduct = saved.product === "drive" || saved.product === "contacts" ? saved.product : "calendar";
+  // Drive and Contacts are their own connections: no calendar sync.
+  const drive = product !== "calendar";
+  const tag = product === "calendar" ? "google" : product;
   if (p.get("error")) return done(`error=${tag}_denied`);
   const code = p.get("code"), state = p.get("state");
   if (!code || !state || !saved.state || state !== saved.state || !saved.verifier) return done(`error=${tag}_state`);
@@ -33,11 +35,11 @@ export async function GET(req: NextRequest) {
   try {
     const t = await exchangeCode(code, saved.verifier);
     const supabase = await createClient();
-    const { data: existing } = await supabase.from("account_connections").select("id, workspace_id, account_id").eq("user_id", user.id).eq("provider", PROVIDER_OF[drive ? "drive" : "calendar"]).maybeSingle();
+    const { data: existing } = await supabase.from("account_connections").select("id, workspace_id, account_id").eq("user_id", user.id).eq("provider", PROVIDER_OF[product]).maybeSingle();
     const sameAccount = existing && existing.account_id === t.sub;
     if (!t.refresh_token && !sameAccount) throw new Error("Google didn't return a refresh token.");
     const row = {
-      provider: PROVIDER_OF[drive ? "drive" : "calendar"], account_email: t.email, account_id: t.sub, scopes: (t.scope ?? "").split(" ").filter(Boolean).slice(0, 30),
+      provider: PROVIDER_OF[product], account_email: t.email, account_id: t.sub, scopes: (t.scope ?? "").split(" ").filter(Boolean).slice(0, 30),
       access_token: seal(t.access_token), expires_at: new Date(Date.now() + t.expires_in * 1000).toISOString(),
       ...(t.refresh_token ? { refresh_token: seal(t.refresh_token) } : {}),
       // A different Google account starts fresh; the same one keeps its sync.
@@ -48,7 +50,7 @@ export async function GET(req: NextRequest) {
       ? await supabase.from("account_connections").update(row).eq("id", existing.id)
       : await supabase.from("account_connections").insert(row);
     if (write.error) throw new Error(write.error.message);
-    if (drive) return done("connected=drive");
+    if (drive) return done(`connected=${product}`);
     if (existing && !sameAccount) await supabase.from("calendar_sync_links").delete().eq("connection_id", existing.id);
     await syncGoogleCalendar(supabase, user.id);
     return done("connected=google");

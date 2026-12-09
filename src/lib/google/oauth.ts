@@ -20,8 +20,11 @@ export const GOOGLE_CALENDAR_SCOPES = [
 // File Manager -> Cloud: only files Redial adds or that the person picks
 // (drive.file, no restricted-scope review). Its own connection row.
 export const GOOGLE_DRIVE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.file"];
-export type GoogleProduct = "calendar" | "drive";
-export const PROVIDER_OF: Record<GoogleProduct, "google" | "google_drive"> = { calendar: "google", drive: "google_drive" };
+// Contacts -> Import: read-only Google contacts (and their groups). Its own connection row.
+export const GOOGLE_CONTACTS_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/contacts.readonly"];
+export type GoogleProduct = "calendar" | "drive" | "contacts";
+export const PROVIDER_OF: Record<GoogleProduct, "google" | "google_drive" | "google_contacts"> = { calendar: "google", drive: "google_drive", contacts: "google_contacts" };
+const SCOPES_OF: Record<GoogleProduct, string[]> = { calendar: GOOGLE_CALENDAR_SCOPES, drive: GOOGLE_DRIVE_SCOPES, contacts: GOOGLE_CONTACTS_SCOPES };
 export const STATE_COOKIE = "redial_google_oauth";
 
 export async function googleKeys() {
@@ -41,9 +44,9 @@ export async function authStart(clientId: string, next: string, product: GoogleP
   const challenge = b64url(createHash("sha256").update(verifier).digest());
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
-    client_id: clientId, redirect_uri: await redirectUri(), response_type: "code", scope: (product === "drive" ? GOOGLE_DRIVE_SCOPES : GOOGLE_CALENDAR_SCOPES).join(" "),
-    // Drive keeps to its own scope, so its token can't reach the calendar.
-    access_type: "offline", prompt: "consent", include_granted_scopes: product === "drive" ? "false" : "true", state,
+    client_id: clientId, redirect_uri: await redirectUri(), response_type: "code", scope: SCOPES_OF[product].join(" "),
+    // Drive and Contacts keep to their own scope, so their tokens can't reach the calendar.
+    access_type: "offline", prompt: "consent", include_granted_scopes: product === "calendar" ? "true" : "false", state,
     code_challenge: challenge, code_challenge_method: "S256",
   }).toString();
   return { url: url.toString(), cookie: JSON.stringify({ state, verifier, next, product }) };

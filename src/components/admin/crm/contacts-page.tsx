@@ -34,8 +34,8 @@ type Msg = { ok?: string; error?: string };
 // layout: board by role, list, table, cards, map and calendar (by the day
 // they were added); bulk Add to Pipeline, tags, role, status and owner; CSV
 // in and out, and contacts from a phone.
-export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport }: {
-  contacts: Contact[]; companies: { id: string; name: string }[]; staff: StaffOption[]; readOnly: boolean; phoneImport?: boolean;
+export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport, googleImport }: {
+  contacts: Contact[]; companies: { id: string; name: string }[]; staff: StaffOption[]; readOnly: boolean; phoneImport?: boolean; googleImport?: "connected" | "error";
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<Contact | "new" | null>(null);
@@ -141,7 +141,7 @@ export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport
       {editing && <ContactDialog open onOpenChange={(o) => !o && setEditing(null)} contact={editing === "new" ? undefined : editing} companies={companies} staff={staff} stay={editing !== "new"} />}
       {importing && <ImportDialog onClose={() => setImporting(false)} role="contact" />}
       {composeTo && <ComposeDialog initial={composeTo} people={contacts.map((c) => ({ id: c.id, name: contactName(c), email: c.email }))} onClose={() => setComposeTo(null)} />}
-      {fromPhone && <PhoneImportDialog existing={contacts} onClose={() => { setFromPhone(false); if (phoneImport) router.replace("/admin/contacts"); }} />}
+      {fromPhone && <PhoneImportDialog existing={contacts} googleImport={googleImport} onClose={() => { setFromPhone(false); if (phoneImport) router.replace("/admin/contacts"); }} />}
     </div>
   );
 }

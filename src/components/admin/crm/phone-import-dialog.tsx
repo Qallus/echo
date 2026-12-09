@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import QRCode from "qrcode";
 import { ArrowLeft, BookUser, Check, FileUp, Loader2, Search, Smartphone, UserRoundCheck } from "lucide-react";
 import { UserAvatar } from "@/components/profile/user-avatar";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import { Input } from "@/components/ui/input";
 import { importContacts } from "@/lib/admin/actions/crm-people";
+import { disconnectGoogleContacts, loadGoogleContacts } from "@/lib/admin/actions/google-contacts";
 import {
   ALL_FIELDS, FIELDS, applyFields, contactsManager, parseVCards, pickContacts, shrinkPhotos, summary, toCandidates, type Candidate, type FieldId,
 } from "@/lib/crm/phone-import";
@@ -31,11 +32,13 @@ function parseFields(raw: string): Set<FieldId> {
   return new Set(ALL_FIELDS);
 }
 
-// Import from phone. On a computer: a QR code opens this on the phone, or
-// upload a contacts file. On the phone: all contacts (a contacts file, every
+// Import from phone. Google Contacts in one tap (no files). On a computer: a
+// QR code opens this on the phone, or upload a contacts file. On the phone: all contacts (a contacts file, every
 // field) or specific people (the phone's picker). Choose the fields, review,
 // and nothing is saved until Import.
-export function PhoneImportDialog({ existing, onClose }: { existing: Contact[]; onClose: () => void }) {
+// googleImport: back from Google's permission screen ("connected" loads the
+// contacts right away).
+export function PhoneImportDialog({ existing, onClose, googleImport }: { existing: Contact[]; onClose: () => void; googleImport?: "connected" | "error" }) {
   const router = useRouter();
   const phone = useSyncExternalStore(noop, isPhone, () => false);
   const iphone = useSyncExternalStore(noop, isIphone, () => false);
@@ -45,13 +48,14 @@ export function PhoneImportDialog({ existing, onClose }: { existing: Contact[]; 
   const saved = useSyncExternalStore(noop, readSaved, () => "");
   const [chosen, setChosen] = useState<Set<FieldId> | null>(null);
   const fields = useMemo(() => chosen ?? parseFields(saved), [chosen, saved]);
-  const [via, setVia] = useState<"file" | "picker">("file");
+  const [via, setVia] = useState<"file" | "picker" | "google">("file");
+  const [google, setGoogle] = useState<string | null>(null); // the connected Google account
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<"contact" | "lead">("contact");
   const [dupes, setDupes] = useState<"skip" | "fill">("skip");
-  const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
+  const [msg, setMsg] = useState<{ ok?: string; error?: string }>(googleImport === "error" ? { error: "Google Contacts wasn't connected. Try again." } : {});
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -70,8 +74,8 @@ export function PhoneImportDialog({ existing, onClose }: { existing: Contact[]; 
     setChosen(n);
   };
 
-  const receive = (rows: ReturnType<typeof parseVCards>, from: "file" | "picker") => {
-    if (!rows.length) { setMsg({ error: from === "file" ? "No contacts found. Make sure it's a .vcf contacts file." : "No contacts were chosen." }); return; }
+  const receive = (rows: ReturnType<typeof parseVCards>, from: "file" | "picker" | "google") => {
+    if (!rows.length) { setMsg({ error: from === "file" ? "No contacts found. Make sure it's a .vcf contacts file." : from === "google" ? "No contacts found in that Google account." : "No contacts were chosen." }); return; }
     const list = toCandidates(rows, existing);
     setMsg({});
     setVia(from);
@@ -91,6 +95,38 @@ export function PhoneImportDialog({ existing, onClose }: { existing: Contact[]; 
       setMsg({ error: "Couldn't read that file. Export it again from your phone's Contacts app." });
     } finally { setBusy(null); }
   };
+
+  // Google Contacts: connect once (Google's permission screen), then every
+  // contact comes straight into the review list.
+  const openGoogle = async () => {
+    setBusy("Getting your Google contacts…");
+    try {
+      const r = await loadGoogleContacts();
+      if (!r.connected) {
+        if (r.error) { setMsg({ error: r.error }); return; }
+        // An API route that redirects to Google, so a full page load.
+        window.location.href = "/api/integrations/google/start?for=contacts"; // eslint-disable-line @next/next/no-location-assign-relative-destination
+        return;
+      }
+      setGoogle(r.email);
+      if (r.error) { setMsg({ error: r.error }); return; }
+      receive(r.rows, "google");
+    } catch {
+      setMsg({ error: "Couldn't reach Google Contacts. Try again." });
+    } finally { setBusy(null); }
+  };
+  const disconnectGoogle = () => start(async () => {
+    const r = await disconnectGoogleContacts();
+    setGoogle(null);
+    setMsg(r);
+  });
+  // Back from Google's permission screen: load them once.
+  const autoLoaded = useRef(false);
+  useEffect(() => {
+    if (googleImport !== "connected" || autoLoaded.current) return;
+    autoLoaded.current = true;
+    void openGoogle();
+  });
 
   const openPicker = async () => {
     const m = contactsManager();
@@ -153,11 +189,21 @@ export function PhoneImportDialog({ existing, onClose }: { existing: Contact[]; 
   );
 
   return (
-    <ResponsivePanel open onOpenChange={(o) => !o && onClose()} title="Import from phone" description={candidates ? "Pick who to add. People already in Echo are marked." : undefined} id="phone-import" defaultWidth={640}>
+    <ResponsivePanel open onOpenChange={(o) => !o && onClose()} title="Import contacts" description={candidates ? "Pick who to add. People already in Echo are marked." : undefined} id="phone-import" defaultWidth={640}>
         {busy ? (
           <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {busy}</p>
         ) : !candidates ? (
           <div className="space-y-4">
+            <button type="button" onClick={() => void openGoogle()}
+              className="flex w-full items-center gap-3 rounded-xl border p-4 text-left hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+              <GoogleMark />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Import from Google Contacts</span>
+                <span className="block text-xs text-muted-foreground">{google ? `Connected as ${google}. ` : ""}Every contact in your Google account, with photos, all numbers, company, labels and notes. No files to export.</span>
+              </span>
+            </button>
+            {google && <button type="button" onClick={disconnectGoogle} disabled={pending} className="-mt-2 px-1 text-xs text-muted-foreground underline-offset-2 hover:underline">Disconnect Google Contacts</button>}
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Or from your phone</p>
             {!phone && (
               <div className="flex flex-col items-center gap-3 rounded-xl border p-5 text-center sm:flex-row sm:text-left">
                 {qr ? <img src={qr} alt="QR code to import contacts from your phone" className="size-40 shrink-0 rounded-lg border bg-white p-1" /> // eslint-disable-line @next/next/no-img-element
@@ -222,7 +268,7 @@ export function PhoneImportDialog({ existing, onClose }: { existing: Contact[]; 
                 <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, number, email, company" className="pl-8" aria-label="Search contacts to import" />
               </div>
             </div>
-            {fieldPicker(via)}
+            {fieldPicker(via === "google" ? "file" : via)}
             <label className="flex items-center gap-2 px-1 text-sm">
               <input type="checkbox" checked={allShown} onChange={() => setSelected((s) => { const n = new Set(s); shown.forEach((c) => (allShown ? n.delete(c.key) : n.add(c.key))); return n; })} />
               Select all ({shown.length}) · {selected.size} selected
@@ -266,5 +312,17 @@ export function PhoneImportDialog({ existing, onClose }: { existing: Contact[]; 
           {candidates && !busy && <Button onClick={commit} disabled={pending || selected.size === 0}>{pending ? "Importing…" : `Import ${selected.size}`}</Button>}
         </div>
       </ResponsivePanel>
+  );
+}
+
+// Google's "G", for the Google Contacts button.
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 48 48" className="size-8 shrink-0" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.7 17.8 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17z" />
+      <path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.2-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z" />
+    </svg>
   );
 }
