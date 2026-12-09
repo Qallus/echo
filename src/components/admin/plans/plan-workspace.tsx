@@ -4,7 +4,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Archive, ArrowLeft, CalendarDays, Check, Diamond, Kanban, LayoutGrid, List, Pencil, Plus, Trash2, UserRound } from "lucide-react";
+import { Archive, ArrowLeft, CalendarDays, Check, Diamond, Kanban, LayoutGrid, List, Pencil, Plus, Printer, Trash2, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -115,12 +115,15 @@ export function PlanWorkspace({ plan, groups, tasks, staff, companies, readOnly 
               {plan.company && <Link href={`/admin/clients/${plan.company.id}`} className="text-primary hover:underline">Open client</Link>}
             </div>
           </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/admin/print/plans?ids=${plan.id}`} target="_blank" />}><Printer /> Print</Button>
           {!readOnly && (
-            <div className="flex gap-2">
+            <>
               <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => updatePlan(plan.id, { status: plan.status === "active" ? "archived" : "active" }))}><Archive /> {plan.status === "active" ? "Archive" : "Restore"}</Button>
               <Button size="icon-sm" variant="ghost" aria-label="Delete plan" disabled={pending} onClick={() => confirm(`Delete "${plan.name}" and all its tasks?`) && start(async () => { await deletePlan(plan.id); router.push("/admin/plans"); })}><Trash2 /></Button>
-            </div>
+            </>
           )}
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} /></div>

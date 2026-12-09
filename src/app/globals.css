@@ -161,6 +161,9 @@
 @keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .float-y { animation: float-y 5s ease-in-out infinite; }
 .hero-bar { animation: hero-bar 0.9s ease-in-out infinite; transform-origin: bottom; }
+/* The platform page's row of small screens drifts left on a loop (the row holds two copies). */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee { animation: marquee 70s linear infinite; }
 .hero-dot { animation: hero-dot 1.2s ease-in-out infinite; }
 .hero-click { animation: hero-click 0.5s ease-out both; }
 /* Call Tree canvas (src/components/flows/flow-canvas.tsx): React Flow's
@@ -215,7 +218,7 @@
 /* Waits a moment before showing, so fast loads don't flash it. */
 .boot-in { animation: boot-in 0.25s ease-out 0.15s both; }
 @media (prefers-reduced-motion: reduce) {
-  .hero-in, .hero-bar, .hero-dot, .hero-click, .agent-name, .led-pulse, .float-y, .eq-bar, .boot-in { animation: none; }
+  .hero-in, .hero-bar, .hero-dot, .hero-click, .agent-name, .led-pulse, .float-y, .eq-bar, .boot-in, .marquee { animation: none; }
 }
 
 /* Height of the phone bottom app bar (src/components/mobile/bottom-nav.tsx);

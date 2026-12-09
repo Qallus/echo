@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Archive, ArchiveRestore, CalendarClock, Check, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarClock, Check, ExternalLink, Plus, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
@@ -67,12 +67,18 @@ export function PlansIndex({ plans, companies, staff, readOnly }: { plans: PlanS
           { id: "due", label: "Due", sort: (p) => p.due_date, cell: (p) => <span className="text-muted-foreground">{p.due_date ? formatDay(p.due_date) : "—"}</span> },
           { id: "updated", label: "Updated", sort: (p) => p.updated_at, cell: (p) => <span className="text-muted-foreground">{formatDay(p.updated_at.slice(0, 10))}</span> },
         ]}
-        toolbar={!readOnly && <Button onClick={() => setCreating(true)}><Plus /> New plan</Button>}
-        actions={readOnly ? [] : [
-          { label: "Open", icon: ExternalLink, single: true, run: ([p]) => router.push(`/admin/plans/${p.id}`) },
-          { label: "Archive", icon: Archive, show: (rows) => rows.some((p) => p.status === "active"), run: (rows) => run(async () => { for (const p of rows) { const r = await updatePlan(p.id, { status: "archived" }); if (r.error) return r; } return {}; }) },
-          { label: "Restore", icon: ArchiveRestore, show: (rows) => rows.some((p) => p.status === "archived"), run: (rows) => run(async () => { for (const p of rows) { const r = await updatePlan(p.id, { status: "active" }); if (r.error) return r; } return {}; }) },
-          { label: "Delete", icon: Trash2, destructive: true, run: (rows) => confirm(`Delete ${rows.length === 1 ? `"${rows[0].name}"` : `${rows.length} plans`} and all their tasks? This can't be undone.`) && run(async () => { for (const p of rows) { const r = await deletePlan(p.id); if (r.error) return r; } return {}; }) },
+        toolbar={<>
+          <Button variant="outline" nativeButton={false} render={<Link href="/admin/print/plans" target="_blank" />}><Printer /> Print</Button>
+          {!readOnly && <Button onClick={() => setCreating(true)}><Plus /> New plan</Button>}
+        </>}
+        actions={[
+          { label: "Print", icon: Printer, run: (rows) => { window.open(`/admin/print/plans?ids=${rows.map((p) => p.id).join(",")}`, "_blank"); } },
+          ...(readOnly ? [] : [
+          { label: "Open", icon: ExternalLink, single: true, run: ([p]: PlanSummary[]) => router.push(`/admin/plans/${p.id}`) },
+          { label: "Archive", icon: Archive, show: (rows: PlanSummary[]) => rows.some((p) => p.status === "active"), run: (rows: PlanSummary[]) => run(async () => { for (const p of rows) { const r = await updatePlan(p.id, { status: "archived" }); if (r.error) return r; } return {}; }) },
+          { label: "Restore", icon: ArchiveRestore, show: (rows: PlanSummary[]) => rows.some((p) => p.status === "archived"), run: (rows: PlanSummary[]) => run(async () => { for (const p of rows) { const r = await updatePlan(p.id, { status: "active" }); if (r.error) return r; } return {}; }) },
+          { label: "Delete", icon: Trash2, destructive: true, run: (rows: PlanSummary[]) => confirm(`Delete ${rows.length === 1 ? `"${rows[0].name}"` : `${rows.length} plans`} and all their tasks? This can't be undone.`) && run(async () => { for (const p of rows) { const r = await deletePlan(p.id); if (r.error) return r; } return {}; }) },
+          ]),
         ]}
         previewActions={(p) => <Button size="sm" nativeButton={false} render={<Link href={`/admin/plans/${p.id}`} />}><ExternalLink /> Open plan</Button>}
         preview={(p) => (
