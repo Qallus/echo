@@ -44,10 +44,10 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "contacts", label: "Contacts", items: [
-      { key: "contacts", href: "/contacts", label: "Contacts", icon: Contact, crm: true },
       { key: "leads", href: "/leads", label: "Leads", icon: UserPlus, crm: true },
       { key: "prospects", href: "/prospects", label: "Prospects", icon: Target, crm: true },
       { key: "clients", href: "/clients", label: "Clients", icon: Handshake, crm: true },
+      { key: "contacts", href: "/contacts", label: "Contacts", icon: Contact, crm: true },
     ],
   },
   // The New recording button sits here (between Contacts and Schedule).
