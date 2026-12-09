@@ -1,6 +1,6 @@
 import {
   AudioLines, AudioWaveform, Bot, CalendarDays, Cloud, CalendarSync, Compass, Contact, FileText, Handshake, Headset, Home, IdCard, KanbanSquare,
-  LayoutTemplate, ListChecks, Mail, MessageSquareText, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Workflow,
+  LayoutTemplate, ListChecks, Mail, MessageSquareText, Palette, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -22,6 +22,8 @@ export type NavItem = {
   noLine?: boolean;
   /** Only for people with a Live Agent profile. */
   liveAgent?: boolean;
+  /** Only for Redial staff (features still being built). */
+  staff?: boolean;
 };
 export type NavGroup = { id: string; label?: string; items: NavItem[]; files?: boolean };
 
@@ -66,6 +68,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "marketing", label: "Marketing", items: [
+      { key: "design", href: "/design", label: "Design", icon: Palette, staff: true },
       { key: "cards", href: "/cards", label: "Digital Business Cards", icon: IdCard, crm: true },
     ],
   },
@@ -101,10 +104,11 @@ export const ALL_NAV: NavItem[] = [...NAV_TOP, ...NAV_GROUPS.flatMap((g) => g.it
 export const navItem = (key: string) => ALL_NAV.find((i) => i.key === key);
 
 /** Who sees an item. */
-export function showItem(i: NavItem, who: { line: boolean; liveAgent: boolean }) {
+export function showItem(i: NavItem, who: { line: boolean; liveAgent: boolean; staff?: boolean }) {
   if (i.needsLine && !who.line) return false;
   if (i.noLine && who.line) return false;
   if (i.liveAgent && !who.liveAgent) return false;
+  if (i.staff && !who.staff) return false;
   return true;
 }
 

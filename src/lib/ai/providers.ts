@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createXai } from "@ai-sdk/xai";
-import type { LanguageModel } from "ai";
+import type { ImageModel, LanguageModel } from "ai";
 import { MODELS, type ModelId } from "@/lib/ai/models";
 import { secret, secrets } from "@/lib/secrets";
 import { decryptKey } from "./keys";
@@ -129,7 +129,7 @@ export async function reportKeyFailure(supabase: SupabaseClient, keyId: string, 
 }
 
 export type UsageRow = {
-  workspaceId?: string | null; feature: "chat" | "summary" | "transcription" | "mcp" | "test" | "mirror";
+  workspaceId?: string | null; feature: "chat" | "summary" | "transcription" | "mcp" | "test" | "mirror" | "design";
   resolved: Pick<Resolved, "provider" | "modelName" | "keySource">; fallback?: boolean;
   inputTokens?: number; outputTokens?: number; audioSeconds?: number; ok?: boolean; latencyMs?: number; error?: string;
   settings?: AiSettings;
@@ -175,4 +175,25 @@ export async function echoModel(id: ModelId, modelName?: string): Promise<Langua
   if (!key) return null;
   const extra = id === "claude" ? await secrets("ANTHROPIC_WORKSPACE_ID") : undefined;
   return p.build(key, modelName || (await secret(p.modelEnv)) || p.defaultModel, extra);
+}
+
+// Design (Marketing -> Design): AI art for ads and creative, with Echo's key.
+// OpenAI's image model first, Grok's as the fallback. Override the model
+// with OPENAI_IMAGE_MODEL / XAI_IMAGE_MODEL.
+export type ImageProvider = "openai" | "xai";
+export async function echoImageModel(prefer: ImageProvider = "openai"): Promise<{ provider: ImageProvider; modelName: string; model: ImageModel } | null> {
+  const order: ImageProvider[] = prefer === "openai" ? ["openai", "xai"] : ["xai", "openai"];
+  for (const provider of order) {
+    if (provider === "openai") {
+      const key = await secret("OPENAI_API_KEY");
+      if (!key) continue;
+      const modelName = (await secret("OPENAI_IMAGE_MODEL")) || "gpt-image-2";
+      return { provider, modelName, model: createOpenAI({ apiKey: key }).image(modelName) };
+    }
+    const key = await secret("XAI_API_KEY");
+    if (!key) continue;
+    const modelName = (await secret("XAI_IMAGE_MODEL")) || "grok-imagine-image";
+    return { provider, modelName, model: createXai({ apiKey: key }).image(modelName) };
+  }
+  return null;
 }

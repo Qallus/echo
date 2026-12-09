@@ -90,7 +90,7 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
   const collapsed = state === "collapsed" && !isMobile;
   const [openState, setOpen] = useOpenState();
   const [features, setFeatures] = useState(false);
-  const who = { line: callsUnread !== null, liveAgent };
+  const who = { line: callsUnread !== null, liveAgent, staff: superAdmin };
   const badge: Record<string, number | undefined> = { dialpad: callsUnread || undefined, notifications: me.unread || undefined };
 
   // Drag recordings from a list onto a workspace or a folder.
