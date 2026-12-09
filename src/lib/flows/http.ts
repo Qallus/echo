@@ -11,7 +11,7 @@ import { render, type Vars } from "./eval";
 const TIMEOUT_MS = 5000;
 const MAX_BYTES = 64 * 1024;
 
-function privateAddress(ip: string): boolean {
+export function privateAddress(ip: string): boolean {
   if (isIP(ip) === 4) {
     const [a, b] = ip.split(".").map(Number);
     return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)

@@ -32,7 +32,8 @@ export async function placesConfigured() {
   return Boolean(await secret("GOOGLE_MAPS_API_KEY"));
 }
 
-export async function searchPlacesText(query: string, pageToken?: string): Promise<{ results?: PlaceResult[]; next?: string; error?: string }> {
+// near: favour results around a point (Lead Gen's ZIP and radius).
+export async function searchPlacesText(query: string, pageToken?: string, near?: { lat: number; lng: number; meters: number }): Promise<{ results?: PlaceResult[]; next?: string; error?: string }> {
   const key = await secret("GOOGLE_MAPS_API_KEY");
   if (!key) return { error: "Add a Google Maps API key in Admin → Settings → Integrations → Google Maps first." };
   let res: Response;
@@ -40,7 +41,10 @@ export async function searchPlacesText(query: string, pageToken?: string): Promi
     res = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELDS },
-      body: JSON.stringify({ textQuery: query, pageSize: 20, regionCode: "US", languageCode: "en", ...(pageToken ? { pageToken } : {}) }),
+      body: JSON.stringify({
+        textQuery: query, pageSize: 20, regionCode: "US", languageCode: "en", ...(pageToken ? { pageToken } : {}),
+        ...(near ? { locationBias: { circle: { center: { latitude: near.lat, longitude: near.lng }, radius: Math.min(50000, near.meters) } } } : {}),
+      }),
       signal: AbortSignal.timeout(15000),
     });
   } catch {

@@ -22,7 +22,8 @@ export type CrmScope = { staff: true; workspaceId: null; base: "/admin" } | { st
 
 export const crmScope = cache(async (): Promise<CrmScope> => {
   const path = (await headers()).get("x-redial-path") ?? "/admin";
-  if (path.startsWith("/admin") || path.startsWith("/api")) return { staff: true, workspaceId: null, base: "/admin" };
+  // Lead Gen (/leads/lead-gen) is staff only for now, so it works on Redial's own CRM.
+  if (path.startsWith("/admin") || path.startsWith("/api") || path.startsWith("/leads/lead-gen")) return { staff: true, workspaceId: null, base: "/admin" };
   const workspaces = await listWorkspaces();
   const want = (await cookies()).get(WS_COOKIE)?.value;
   const ws = workspaces.find((w) => w.id === want) ?? workspaces.find((w) => w.isPersonal) ?? workspaces[0];
