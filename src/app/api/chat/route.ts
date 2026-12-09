@@ -1,4 +1,6 @@
-import { streamText, type ModelMessage } from "ai";
+import { stepCountIs, streamText, type ModelMessage } from "ai";
+import { getStaff } from "@/lib/admin/guard";
+import { DESIGN_TOOLS_NOTE, designChatTools } from "@/lib/creative/chat-tools";
 import { isModelChoice, logUsage, reportKeyFailure, resolveCandidates } from "@/lib/ai/providers";
 import { getAiSettings } from "@/lib/ai/settings";
 import { buildLibraryPrompt, buildRecordingPrompt } from "@/lib/ai/context";
@@ -43,6 +45,9 @@ export async function POST(req: Request) {
     const { data } = await supabase.from("recordings").select("workspace_id").eq("id", body.recordingId).maybeSingle();
     workspaceId = data?.workspace_id ?? null;
   }
+  // Staff asking across the library (not about one recording) can make designs.
+  const tools = typeof body.recordingId === "string" ? null : designChatTools(supabase, await getStaff());
+  if (tools) system = `${system}\n\n${DESIGN_TOOLS_NOTE}`;
   const settings = await getAiSettings(supabase);
   const candidates = await resolveCandidates(supabase, body.modelId, { workspaceId, settings });
   if (!candidates.length) return Response.json({ error: "This model isn't available. Add your own key under Settings → AI models, or pick another." }, { status: 503 });
@@ -56,6 +61,7 @@ export async function POST(req: Request) {
       model: picked.model,
       system,
       messages,
+      ...(tools ? { tools, stopWhen: stepCountIs(4) } : {}),
       abortSignal: req.signal,
       onError: ({ error }) => console.error(`[chat:${body.modelId}:${picked.keySource}]`, error),
       onFinish: ({ totalUsage }) => void logUsage(supabase, {
@@ -85,11 +91,15 @@ export async function POST(req: Request) {
 
     const stream = new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(encoder.encode(first!)); },
+      // Skip parts that aren't text (tool calls, step ends) until there's
+      // text or the end: a pull that enqueues nothing isn't called again.
       async pull(controller) {
-        const { done, value } = await parts.next();
-        if (done) return controller.close();
-        if (value.type === "text-delta") controller.enqueue(encoder.encode(value.text));
-        else if (value.type === "error") controller.close();
+        for (;;) {
+          const { done, value } = await parts.next();
+          if (done) return controller.close();
+          if (value.type === "text-delta") return controller.enqueue(encoder.encode(value.text));
+          if (value.type === "error") return controller.close();
+        }
       },
       cancel() { parts.return?.(); },
     });

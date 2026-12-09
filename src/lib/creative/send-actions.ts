@@ -1,6 +1,5 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminAudit } from "@/lib/admin/audit";
@@ -13,9 +12,7 @@ import { isUuid } from "@/lib/data";
 import { siteUrl } from "@/lib/notify/senders";
 import { savePost } from "@/lib/social/posts";
 import { createClient } from "@/lib/supabase/server";
-import { drawDesign } from "./draw";
-import type { Layout } from "./layout";
-import { sizeById } from "./sizes";
+import { design, needApproved, publicCopy, type Design } from "./share";
 
 // Design step 7: sending a design out. Designs stay private; the first time a
 // size is shared, a PNG copy goes to the public 'creative-share' bucket (one
@@ -25,47 +22,7 @@ import { sizeById } from "./sizes";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : String(e || "Something went wrong.") });
-const BUCKET = "creative-share";
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-
-type Design = { id: string; title: string; status: string; sizes: string[]; current_version_id: string | null; contact_id: string | null };
-
-async function design(db: SupabaseClient, id: string): Promise<Design> {
-  if (!isUuid(id)) throw new Error("Design not found.");
-  const { data } = await db.from("creatives").select("id, title, status, sizes, current_version_id, contact_id").eq("id", id).maybeSingle();
-  if (!data) throw new Error("Design not found.");
-  if (!data.current_version_id) throw new Error("Save the design first.");
-  return data as Design;
-}
-
-const needApproved = (d: Design) => { if (d.status !== "approved" && d.status !== "sent") throw new Error("Approve the design first. Only approved designs go out to people."); };
-
-/** The public URL of the design's current version at one size, made once. */
-async function publicCopy(db: SupabaseClient, d: Design, sizeId: string): Promise<string> {
-  const size = sizeById(sizeId);
-  if (!size || !d.sizes.includes(sizeId)) throw new Error("Pick one of the design's sizes.");
-  const { data: had } = await db.from("creative_assets").select("meta").eq("creative_id", d.id).eq("version_id", d.current_version_id!)
-    .eq("kind", "share").eq("size", sizeId).limit(1).maybeSingle();
-  const url = (had?.meta as { url?: string } | null)?.url;
-  if (url) return url;
-
-  const { data: v } = await db.from("creative_versions").select("layout, art").eq("id", d.current_version_id!).maybeSingle();
-  if (!v) throw new Error("Design not found.");
-  // 1600px on the long side keeps MMS under carrier limits and is plenty for social and email.
-  const img = await drawDesign(db, { layout: v.layout as Layout, artPath: (v.art as { path?: string } | null)?.path ?? null, size, max: Math.max(size.w, size.h) > 1600 ? 1600 : 0 });
-  const bytes = new Uint8Array(await img.arrayBuffer());
-  if (!bytes.length) throw new Error("The picture couldn't be drawn.");
-  const path = `redial/${d.id}/${randomUUID()}.png`;
-  const { error: up } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: "image/png" });
-  if (up) throw new Error(up.message);
-  const publicUrl = db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-  const { error } = await db.from("creative_assets").insert({
-    creative_id: d.id, version_id: d.current_version_id, kind: "share", size: sizeId, path: `${BUCKET}/${path}`, mime: "image/png",
-    bytes: bytes.length, meta: { bucket: BUCKET, url: publicUrl },
-  });
-  if (error) throw new Error(error.message);
-  return publicUrl;
-}
 
 /** A public link to the picture (Copy link). */
 export async function shareLink(creativeId: string, sizeId: string): Promise<Result<{ url: string }>> {

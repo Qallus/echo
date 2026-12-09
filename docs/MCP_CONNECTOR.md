@@ -264,6 +264,10 @@ CRM and operations actions (staff, `src/lib/mcp/tools/crm.ts` and `insights.ts`)
 | `social_accounts_list` / `social_post_list` | read | Connected LinkedIn, Facebook and Instagram accounts; posts with status and links (`social.manage`) | `status?` |
 | `social_post_create` / `social_post_schedule` | write | Draft a post, or schedule it for a time (the scheduled job publishes it) | `body`, `account_ids`, `image_url?`, `link_url?`, `scheduled_at?` |
 | `social_post_publish` | high | Publish now: preview, runs after `confirm_action` | `post_id` |
+| `creative_list` / `creative_get` | read | Designs in Design (ads and marketing pictures) with editor links; one design's brief, sizes, versions and landing page (`crm.view`) | `query?`, `status?` / `design_id` |
+| `creative_create` | write | Make a design from an idea: AI writes the words and paints up to 3 pictures (small AI cost, about a minute). Nothing is sent (`crm.manage`) | `idea`, `type?`, `sizes?`, `style?`, `goal?`, `contact_id?`, `prospect_id?`, `recording_id?`, `kit_id?`, `variations?` |
+| `creative_variations` | write | Paint variations 1-3 again (small AI cost), or `choose` a saved version as current | `design_id`, `variations?`, `choose?` |
+| `creative_share_link` | write | Public https link to the current picture at one size (made once) | `design_id`, `size` |
 | `prospects_to_leads` | write | Prospects → CRM leads, tagged by provider; do-not-contact refused | `prospect_ids` |
 
 **Two-step sign-in and the connector.** Supabase OAuth access tokens carry the `aal` level of the sign-in that approved them. So when two-step is required for staff (Admin → Settings → Security), the consent page sends staff to two-step first and then back. That way the connection's tokens are `aal2` and the staff tools appear.

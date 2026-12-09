@@ -7,6 +7,7 @@ export const AGENT_AREAS = [
   { id: "prospects", label: "Prospects (find businesses, carrier lookups, to leads)", domains: ["prospects"] },
   { id: "research", label: "Web search and lead research", domains: ["research"] },
   { id: "social", label: "Social posts (draft and schedule; publishing now asks a person)", domains: ["social"] },
+  { id: "creative", label: "Design (make ads and pictures, public picture links)", domains: ["creative"] },
   { id: "comms", label: "Inbox and texts (reply, save to CRM, send a text)", domains: ["comms"] },
   { id: "insights", label: "Reports, analytics and the app waitlist", domains: ["reports", "analytics", "waitlist"] },
   { id: "recordings", label: "Recordings, transcripts and summaries", domains: ["folder", "recording", "search", "transcript", "segment", "highlight", "summary", "action", "design"] },
