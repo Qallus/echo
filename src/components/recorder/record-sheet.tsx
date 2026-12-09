@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Loader2, Mic, MonitorSpeaker, Phone, Upload } from "lucide-react";
+import { ChevronRight, Lightbulb, Loader2, Mic, MonitorSpeaker, Phone, Upload } from "lucide-react";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import type { CaptureMode } from "@/lib/recorder/media";
 import type { RecordingSource } from "@/lib/types";
 import { canShareTab, useRecorder } from "./recorder-provider";
 
-// The "+" button's choices: three big rows that are easy to tap on a phone.
+// The "+" button's choices: four big rows that are easy to tap on a phone.
 // A bottom sheet on phones, a side sheet on computers. Recording starts right
 // away; where it's saved is chosen after it stops (the Save sheet).
 // On a computer, "Record a meeting" first asks whether to add a shared tab.
@@ -22,9 +22,9 @@ export function RecordSheet({ state, onChange }: { state: SheetState | null; onC
   const busy = r.status !== "idle";
   const close = () => onChange(null);
 
-  const go = async (source: RecordingSource, mode: CaptureMode = "mic") => {
+  const go = async (source: RecordingSource, mode: CaptureMode = "mic", idea = false) => {
     setStarting(true);
-    const err = await r.begin(source, mode);
+    const err = await r.begin(source, mode, { idea });
     setStarting(false);
     if (err) onChange({ view: state?.view ?? "menu", error: err }); else close();
   };
@@ -33,6 +33,7 @@ export function RecordSheet({ state, onChange }: { state: SheetState | null; onC
     { icon: Mic, title: "Record a meeting", hint: "In the room, or a video call.", off: busy,
       go: () => (canShareTab() ? onChange({ view: "audio" }) : void go("meeting")) },
     { icon: Phone, title: "Record a call", hint: "Put the call on speaker.", off: busy, go: () => void go("phone_call") },
+    { icon: Lightbulb, title: "Record an idea", hint: "Say it out loud. Saved as a feature request.", off: busy, go: () => void go("meeting", "mic", true) },
     { icon: Upload, title: "Upload audio", hint: "A file from your phone or computer.", go: () => { close(); r.openUpload(); } },
   ];
   const audio: Row[] = [

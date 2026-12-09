@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, LayoutGrid, Mic, Phone, PhoneCall, Search, Send, Upload } from "lucide-react";
+import { ArrowRight, LayoutGrid, Lightbulb, Mic, Phone, PhoneCall, Search, Send, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -124,6 +124,7 @@ export function RecorderCard() {
         <div className="grid gap-2">
           <Button size="lg" className="w-full" onClick={() => r.openStart("meeting")}><Mic /> Record a meeting</Button>
           <Button size="lg" variant="outline" className="w-full" onClick={() => r.openStart("phone_call")}><Phone /> Record a call</Button>
+          <Button size="lg" variant="outline" className="w-full" onClick={() => r.openStart("meeting", { idea: true })}><Lightbulb /> Record an idea</Button>
           <Button size="lg" variant="ghost" className="w-full" onClick={() => r.openUpload()}><Upload /> Upload audio</Button>
         </div>
       )}

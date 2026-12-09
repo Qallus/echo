@@ -24,7 +24,7 @@ export const CARDS: Record<CardType, CardMeta> = {
   clock: { title: "Date and time", what: "Today's date and the time.", icon: AlarmClock, category: "Tools", size: "sm", repeat: true },
   weather: { title: "Weather", what: "Weather where you are.", icon: CloudSun, category: "Tools", size: "sm", repeat: true },
   dialpad: { title: "Dialpad", what: "Call from your Redial number.", icon: Phone, category: "Communication", size: "md" },
-  recorder: { title: "Recorder", what: "Record a meeting or a call, or upload audio.", icon: Mic, category: "Tools", size: "md" },
+  recorder: { title: "Recorder", what: "Record a meeting, a call or an idea, or upload audio.", icon: Mic, category: "Tools", size: "md" },
   notepad: { title: "Notepad", what: "Quick notes that save as you type.", icon: NotebookPen, category: "Tools", size: "md", repeat: true },
   ask_echo: { title: "Ask Echo", what: "Ask about your calls, meetings or Redial.", icon: Sparkles, category: "Tools", size: "lg" },
   quick_links: { title: "Quick links", what: "Your most used pages as buttons.", icon: Link2, category: "Tools", size: "md" },

@@ -10,9 +10,10 @@ import { choiceDetails, SaveFields, type SaveChoice } from "./save-fields";
 
 export type SaveDetails = { workspaceId: string; title: string; summaryTemplate: string | null; links: string[] };
 
-const defaultTitle = (source: string, startedAt: string) => {
-  const d = new Date(startedAt);
-  return `${source === "phone_call" ? "Call" : "Meeting"} ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+const kindLabel = (s: { source: string; idea?: boolean }) => (s.idea ? "Idea" : s.source === "phone_call" ? "Call" : "Meeting");
+const defaultTitle = (s: { source: string; startedAt: string; idea?: boolean }) => {
+  const d = new Date(s.startedAt);
+  return `${kindLabel(s)} ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
 };
 
 // Shown when a recording stops. The audio is only in this browser until Save,
@@ -20,19 +21,19 @@ const defaultTitle = (source: string, startedAt: string) => {
 export function SaveSheet({ open }: { open: boolean }) {
   const r = useRecorder();
   const s = r.session!;
-  const [choice, setChoice] = useState<SaveChoice>(() => ({ workspaceId: null, title: defaultTitle(s.source, s.startedAt), type: "adaptive", links: [] }));
+  const [choice, setChoice] = useState<SaveChoice>(() => ({ workspaceId: null, title: defaultTitle(s), type: s.idea ? "feature-request" : "adaptive", links: [] }));
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const saving = r.status === "saving";
   const ws = r.workspaces.find((w) => w.id === choice.workspaceId);
 
   const save = () => {
     if (!ws) return;
-    r.save({ workspaceId: ws.id, title: choice.title.trim() || defaultTitle(s.source, s.startedAt), ...choiceDetails(choice, ws.isPersonal) });
+    r.save({ workspaceId: ws.id, title: choice.title.trim() || defaultTitle(s), ...choiceDetails(choice, ws.isPersonal) });
   };
 
   return (
     <ResponsivePanel open={open} onOpenChange={(o) => { if (!o && !saving) setConfirmDiscard(true); }} id="save-recording" defaultWidth={480} fullHeight
-      title="Save recording" description={`${s.source === "phone_call" ? "Call" : "Meeting"} · ${formatClock(r.elapsed)}`}
+      title="Save recording" description={`${kindLabel(s)} · ${formatClock(r.elapsed)}`}
       footer={confirmDiscard ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">Delete this recording? It hasn&apos;t been saved, so it can&apos;t be brought back.</p>

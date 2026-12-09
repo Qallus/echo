@@ -16,7 +16,8 @@ import { UploadDialog, UploadDropZone } from "./upload-dialog";
 export type Note = { startSec: number; text: string; flag?: boolean };
 // review: stopped, the audio waits in memory while the Save sheet is open.
 export type Status = "idle" | "recording" | "paused" | "review" | "saving" | "failed";
-export type Session = { source: RecordingSource; startedAt: string };
+// idea: started from "Record an idea" (saves as a Feature request by default).
+export type Session = { source: RecordingSource; startedAt: string; idea?: boolean };
 
 type Ctx = {
   workspaces: Workspace[];
@@ -30,10 +31,10 @@ type Ctx = {
   pipSupported: boolean;
   inPip: boolean;
   openMenu: () => void;
-  openStart: (source: RecordingSource) => void;
+  openStart: (source: RecordingSource, opts?: { idea?: boolean }) => void;
   openUpload: (files?: File[]) => void;
   /** Starts recording right away. Returns an error to show, or null. */
-  begin: (source: RecordingSource, mode?: CaptureMode) => Promise<string | null>;
+  begin: (source: RecordingSource, mode?: CaptureMode, opts?: { idea?: boolean }) => Promise<string | null>;
   pause: () => void;
   resume: () => void;
   stop: () => void;
@@ -190,7 +191,7 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
     }
   }, [reset, router, userId, seconds, session]);
 
-  const start = async (source: RecordingSource, mode: CaptureMode) => {
+  const start = async (source: RecordingSource, mode: CaptureMode, idea = false) => {
     const mimeType = pickMimeType();
     if (!mimeType) throw new Error("This browser can't record audio. Try Chrome, Edge, Firefox or Safari.");
     const cap = await startCapture(mode); // throws on denied permission
@@ -203,16 +204,16 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
     recorder.current = rec;
     clock.current = { accumulated: 0, since: Date.now() };
     setAnalyser(cap.analyser);
-    setSession({ source, startedAt: new Date().toISOString() });
+    setSession({ source, startedAt: new Date().toISOString(), idea });
     setNotes([]);
     setElapsed(0);
     setStatus("recording");
   };
 
-  const begin: Ctx["begin"] = async (source, mode = "mic") => {
+  const begin: Ctx["begin"] = async (source, mode = "mic", opts) => {
     if (status !== "idle") return "A recording is already running. Stop it to start another.";
     try {
-      await start(source, mode);
+      await start(source, mode, Boolean(opts?.idea));
       return null;
     } catch (e) {
       const name = e instanceof DOMException ? e.name : "";
@@ -224,10 +225,10 @@ export function RecorderProvider({ workspaces, userId, children }: { workspaces:
 
   // Record buttons elsewhere in Echo. A meeting on a computer asks whether to
   // also record a shared tab; otherwise recording starts right away.
-  const openStart = (source: RecordingSource) => {
+  const openStart = (source: RecordingSource, opts?: { idea?: boolean }) => {
     if (status !== "idle") return;
-    if (source === "meeting" && canShareTab()) { setSheet({ view: "audio" }); return; }
-    void begin(source).then((err) => { if (err) setSheet({ view: "menu", error: err }); });
+    if (source === "meeting" && !opts?.idea && canShareTab()) { setSheet({ view: "audio" }); return; }
+    void begin(source, "mic", opts).then((err) => { if (err) setSheet({ view: "menu", error: err }); });
   };
 
   const pause = () => {
