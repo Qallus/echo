@@ -9,17 +9,18 @@ import { useDictation } from "@/hooks/use-dictation";
 import { chooseVariation, makeVariation, startCreative } from "@/lib/creative/actions";
 import { STYLES, TEMPLATES, type Brief } from "@/lib/creative/layout";
 import { CAMPAIGN_PACK, DEFAULT_SIZES, DIGITAL_SIZES, sizeById } from "@/lib/creative/sizes";
-import { CREATIVE_TYPES } from "@/lib/creative/types";
+import { CREATIVE_TYPES, type BrandKit, type Business } from "@/lib/creative/types";
+import { WhoStep, type Goal } from "./who-step";
 import { cn } from "@/lib/utils";
 
 type Slot = { state: "busy" | "done" | "error"; versionId?: string; error?: string };
-const STEPS = ["What", "Idea", "Pick one"] as const;
+const STEPS = ["What", "Who", "Idea", "Pick one"] as const;
 const GROUPS = [...new Set(DIGITAL_SIZES.map((s) => s.group))];
 const renderUrl = (v: string, size: string, max = 720) => `/api/creative/render?v=${v}&size=${size}&max=${max}`;
 
 // New Design: what to make and its sizes, the idea (typed or spoken), then
 // three variations to pick from. Pictures take a little while each.
-export function DesignWizard() {
+export function DesignWizard({ businesses, kits }: { businesses: Business[]; kits: BrandKit[] }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [type, setType] = useState("ad");
@@ -33,6 +34,8 @@ export function DesignWizard() {
   const [preview, setPreview] = useState<string>("");
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [goal, setGoal] = useState<Goal>("own");
+  const [businessKey, setBusinessKey] = useState<string | null>(null);
 
   // Speaking adds after whatever is already typed.
   const before = useRef("");
@@ -58,13 +61,13 @@ export function DesignWizard() {
 
   const generate = async () => {
     setError(null);
-    setStep(2);
+    setStep(3);
     setWriting(true);
     setSlots([{ state: "busy" }, { state: "busy" }, { state: "busy" }]);
     setPreview(sizes[0]);
-    const r = await startCreative({ type, sizes, prompt, style });
+    const r = await startCreative({ type, sizes, prompt, style, goal, businessKey: goal === "own" ? null : businessKey });
     setWriting(false);
-    if (!r.ok) { setError(r.error); setStep(1); setSlots([]); return; }
+    if (!r.ok) { setError(r.error); setStep(2); setSlots([]); return; }
     setCreativeId(r.data.id);
     setBrief(r.data.brief);
     paint(r.data.id, [0, 1, 2]);
@@ -140,6 +143,11 @@ export function DesignWizard() {
       )}
 
       {step === 1 && (
+        <WhoStep goal={goal} setGoal={setGoal} businesses={businesses} kits={kits} businessKey={businessKey} setBusinessKey={setBusinessKey}
+          onBack={() => setStep(0)} onNext={() => setStep(2)} />
+      )}
+
+      {step === 2 && (
         <section className="space-y-5">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -163,13 +171,13 @@ export function DesignWizard() {
             </div>
           </div>
           <div className="flex justify-between">
-            <Button variant="outline" onClick={() => setStep(0)}><ArrowLeft className="size-4" /> Back</Button>
+            <Button variant="outline" onClick={() => setStep(1)}><ArrowLeft className="size-4" /> Back</Button>
             <Button onClick={generate} disabled={prompt.trim().length < 5}><Sparkles className="size-4" /> Make 3 designs</Button>
           </div>
         </section>
       )}
 
-      {step === 2 && (
+      {step === 3 && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -214,7 +222,7 @@ export function DesignWizard() {
             })}
           </div>
           <div className="flex justify-between">
-            <Button variant="outline" disabled={busy} onClick={() => { setStep(1); setSlots([]); setCreativeId(null); setBrief(null); }}><ArrowLeft className="size-4" /> Change the idea</Button>
+            <Button variant="outline" disabled={busy} onClick={() => { setStep(2); setSlots([]); setCreativeId(null); setBrief(null); }}><ArrowLeft className="size-4" /> Change the idea</Button>
             <p className="self-center text-xs text-muted-foreground">Each picture takes about 20–60 seconds. The words are added by Redial, so they&apos;re always spelled right.</p>
           </div>
         </section>

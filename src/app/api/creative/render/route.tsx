@@ -31,16 +31,17 @@ export async function GET(req: Request) {
   const layout = version.layout as Layout;
   const artPath = (version.art as { path?: string } | null)?.path;
 
-  let art: string | null = null;
-  if (artPath) {
-    const { data: file } = await db.storage.from("creatives").download(artPath);
-    if (file) art = `data:${file.type || "image/png"};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
-  }
+  const dataUrl = async (path: string | null | undefined) => {
+    if (!path) return null;
+    const { data: file } = await db.storage.from("creatives").download(path);
+    return file ? `data:${file.type || "image/png"};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}` : null;
+  };
+  const [art, logo] = await Promise.all([dataUrl(artPath), dataUrl(layout.logo)]);
 
   const scale = max && Math.max(size.w, size.h) > max ? max / Math.max(size.w, size.h) : 1;
   const w = Math.round(size.w * scale), h = Math.round(size.h * scale);
   const [regular, bold, black] = await fonts;
-  return new ImageResponse(<CreativeImage layout={layout} art={art} w={w} h={h} />, {
+  return new ImageResponse(<CreativeImage layout={layout} art={art} logo={logo} w={w} h={h} />, {
     width: w, height: h,
     fonts: [
       { name: "Geist", data: regular, weight: 400, style: "normal" },

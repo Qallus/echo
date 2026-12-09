@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { Creative } from "./types";
+import type { BrandKit, Business, Creative } from "./types";
 
 // Redial's own designs (workspace_id null; staff only while Design is built).
 // RLS is the real check.
@@ -8,7 +8,7 @@ export async function listCreatives(): Promise<Creative[]> {
   const db = await createClient();
   const { data, error } = await db
     .from("creatives")
-    .select("id, title, type, status, goal, source, prompt, sizes, tags, brand_kit_id, contact_id, recording_id, current_version_id, scheduled_at, cover_path, created_at, updated_at, contact:crm_contacts(first_name, last_name, company_name), kit:creative_brand_kits(name)")
+    .select("id, title, type, status, goal, source, prompt, sizes, tags, brand_kit_id, contact_id, recording_id, current_version_id, scheduled_at, cover_path, created_at, updated_at, biz:brief->business, contact:crm_contacts(first_name, last_name, company_name), kit:creative_brand_kits(name)")
     .is("workspace_id", null)
     .order("updated_at", { ascending: false })
     .limit(500);
@@ -23,15 +23,56 @@ export async function listCreatives(): Promise<Creative[]> {
     const { data: signed } = await db.storage.from("creatives").createSignedUrls(paths, 60 * 60);
     for (const s of signed ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
   }
-  return rows.map(({ cover_path, contact, kit, ...r }) => {
+  return rows.map(({ cover_path, contact, kit, biz, ...r }) => {
     const c = (Array.isArray(contact) ? contact[0] : contact) as { first_name: string | null; last_name: string | null; company_name: string | null } | null;
     const person = [c?.first_name, c?.last_name].filter(Boolean).join(" ");
     const k = (Array.isArray(kit) ? kit[0] : kit) as { name: string } | null;
     return {
       ...r,
       cover: cover_path ? urls.get(cover_path) ?? null : null,
-      business: c?.company_name || person || null,
+      business: c?.company_name || person || (biz as { name?: string } | null)?.name || null,
       brandKit: k?.name ?? null,
     } as Creative;
   });
+}
+
+const KIT_COLS = "id, name, website, contact_id, logo_path, colors, voice, notes, is_default, updated_at";
+
+export async function listBrandKits(): Promise<BrandKit[]> {
+  const db = await createClient();
+  const { data, error } = await db.from("creative_brand_kits").select(KIT_COLS).is("workspace_id", null).is("archived_at", null).order("updated_at", { ascending: false }).limit(1000);
+  if (error) { console.error("[brand kits]", error.message); return []; }
+  const paths = (data ?? []).map((k) => k.logo_path).filter((p): p is string => Boolean(p));
+  const urls = new Map<string, string>();
+  if (paths.length) {
+    const { data: signed } = await db.storage.from("creatives").createSignedUrls(paths, 60 * 60);
+    for (const s of signed ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
+  }
+  return (data ?? []).map((k) => ({ ...k, logo: k.logo_path ? urls.get(k.logo_path) ?? null : null })) as BrandKit[];
+}
+
+const ROLE_GROUP: Record<string, Business["group"]> = { lead: "Leads", prospect: "Prospects", client: "Clients" };
+const place = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ") || null;
+
+/** Every business Redial's staff can design for, for the picker. */
+export async function listBusinesses(): Promise<Business[]> {
+  const db = await createClient();
+  const [contacts, prospects, found] = await Promise.all([
+    db.from("crm_contacts").select("id, first_name, last_name, company_name, role, website").is("workspace_id", null).neq("status", "archived").order("updated_at", { ascending: false }).limit(3000),
+    db.from("prospects").select("id, business_name, website, phone_e164, address, city, state, category, crm_contact_id").is("workspace_id", null).is("crm_contact_id", null).order("created_at", { ascending: false }).limit(2000),
+    db.from("lead_gen_results").select("id, name, website, phone, address, city, state, category, contact_id").is("workspace_id", null).is("contact_id", null).neq("status", "archived").order("created_at", { ascending: false }).limit(2000),
+  ]);
+  for (const r of [contacts, prospects, found]) if (r.error) console.error("[businesses]", r.error.message);
+  const out: Business[] = [];
+  for (const c of contacts.data ?? []) {
+    const name = c.company_name || [c.first_name, c.last_name].filter(Boolean).join(" ");
+    if (name) out.push({ key: `c:${c.id}`, name, group: ROLE_GROUP[c.role] ?? "Contacts", website: c.website, phone: null, address: null, category: null, contactId: c.id });
+  }
+  for (const p of prospects.data ?? []) {
+    if (p.business_name) out.push({ key: `p:${p.id}`, name: p.business_name, group: "Prospects", website: p.website, phone: p.phone_e164, address: place(p.address, p.city, p.state), category: p.category, contactId: null });
+  }
+  for (const g of found.data ?? []) {
+    out.push({ key: `g:${g.id}`, name: g.name, group: "Lead Gen", website: g.website, phone: g.phone, address: place(g.address, g.city, g.state), category: g.category, contactId: null });
+  }
+  return out;
 }

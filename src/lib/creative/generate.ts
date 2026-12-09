@@ -20,7 +20,28 @@ From the idea, write a brief for one design made three ways.
 - Three variations, each a different template: "photo" (full photo, text over the bottom), "sticker" (a bold badge on a textured real-world surface like a wall or pole), "split" (a headline panel above the product on a clean pastel background).
 - art: describe only the picture (subject, setting, lighting, lens, mood) for a photo-real image. No words, letters, numbers, signs, labels, packaging text or logos anywhere in it.`;
 
-export type BriefInput = { prompt: string; type: string; sizes: string[]; style?: string | null };
+export type BriefInput = {
+  prompt: string; type: string; sizes: string[]; style?: string | null;
+  /** own: Redial's own ad. their_business: an ad for the business. pitch_redial: Redial's ad aimed at them. */
+  goal?: "own" | "their_business" | "pitch_redial";
+  business?: { name: string; website: string | null; phone: string | null; address: string | null; category: string | null } | null;
+  kit?: { voice: string | null; notes: string | null } | null;
+};
+
+const GOALS = {
+  own: "",
+  their_business: `This ad is FOR the business below, in their name and their voice, selling what they sell. brand is their name. Use their phone, address or website in the footer when known.`,
+  pitch_redial: `This is Redial's ad aimed AT the business below and businesses like it. brand is "Redial". Redial is an AI phone assistant: it answers every call, screens spam and scams, takes messages and texts a summary. Speak to that kind of business's real problem (missed calls while busy, bookings, after hours). Don't promise prices, discounts or free offers unless the idea says so. The footer is "redial.si".`,
+} as const;
+
+function context(input: BriefInput): string {
+  const b = input.business;
+  const lines: (string | null)[] = [GOALS[input.goal ?? "own"]];
+  if (b) lines.push(`Business: ${b.name}`, b.category && `Kind of business: ${b.category}`, b.website && `Website: ${b.website}`, b.phone && `Phone: ${b.phone}`, b.address && `Address: ${b.address}`);
+  if (input.kit?.voice) lines.push(`Brand voice: ${input.kit.voice}`);
+  if (input.kit?.notes) lines.push(`Brand notes:\n${input.kit.notes}`);
+  return lines.filter(Boolean).join("\n");
+}
 
 export async function writeBrief(db: SupabaseClient, input: BriefInput): Promise<Brief> {
   const settings = await getAiSettings(db);
@@ -30,7 +51,7 @@ export async function writeBrief(db: SupabaseClient, input: BriefInput): Promise
     if (attempts.length >= 2) break;
   }
   const sizes = input.sizes.map((s) => sizeById(s)?.label).filter(Boolean).join(", ");
-  const prompt = `Make: ${typeLabel(input.type)} (${sizes})\n${input.style ? `Style: ${input.style}\n` : ""}Idea:\n${input.prompt}`;
+  const prompt = `Make: ${typeLabel(input.type)} (${sizes})\n${input.style ? `Style: ${input.style}\n` : ""}${context(input)}\nIdea:\n${input.prompt}`;
   let last: unknown = null;
   for (const [i, picked] of attempts.entries()) {
     const started = Date.now();

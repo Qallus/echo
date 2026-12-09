@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireStaff } from "@/lib/admin/guard";
 import { isUuid } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
-import { makeArt, writeBrief } from "./generate";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { makeArt, writeBrief, type BriefInput } from "./generate";
+import { kitFor } from "./kits";
 import { STYLES, type Brief, type Layout } from "./layout";
 import { artShape, sizeById } from "./sizes";
 import { CREATIVE_TYPES } from "./types";
@@ -14,7 +16,33 @@ import { CREATIVE_TYPES } from "./types";
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : "Something went wrong." });
 
-export type StartInput = { type: string; sizes: string[]; prompt: string; style?: string | null };
+export type StartInput = {
+  type: string; sizes: string[]; prompt: string; style?: string | null;
+  goal?: "own" | "their_business" | "pitch_redial"; businessKey?: string | null;
+};
+
+type Biz = NonNullable<BriefInput["business"]> & { contactId: string | null };
+const place = (...p: (string | null | undefined)[]) => p.filter(Boolean).join(", ") || null;
+
+// The business behind a picker key, read with the user's client (RLS).
+async function business(db: SupabaseClient, key: string): Promise<Biz | null> {
+  const [kind, id] = key.split(":");
+  if (!id || !isUuid(id)) return null;
+  if (kind === "c") {
+    const { data: c } = await db.from("crm_contacts").select("id, first_name, last_name, company_name, website").eq("id", id).maybeSingle();
+    const name = c && (c.company_name || [c.first_name, c.last_name].filter(Boolean).join(" "));
+    return c && name ? { name, website: c.website, phone: null, address: null, category: null, contactId: c.id } : null;
+  }
+  if (kind === "p") {
+    const { data: p } = await db.from("prospects").select("business_name, website, phone_e164, address, city, state, category").eq("id", id).maybeSingle();
+    return p?.business_name ? { name: p.business_name, website: p.website, phone: p.phone_e164, address: place(p.address, p.city, p.state), category: p.category, contactId: null } : null;
+  }
+  if (kind === "g") {
+    const { data: g } = await db.from("lead_gen_results").select("name, website, phone, address, city, state, category").eq("id", id).maybeSingle();
+    return g ? { name: g.name, website: g.website, phone: g.phone, address: place(g.address, g.city, g.state), category: g.category, contactId: null } : null;
+  }
+  return null;
+}
 
 /** Writes the brief and saves the design (no pictures yet). */
 export async function startCreative(input: StartInput): Promise<Result<{ id: string; brief: Brief }>> {
@@ -27,10 +55,24 @@ export async function startCreative(input: StartInput): Promise<Result<{ id: str
     if (!sizes.length) return { ok: false, error: "Pick at least one size." };
     if (prompt.length < 5) return { ok: false, error: "Describe your idea first." };
 
+    const goal = input.goal === "their_business" || input.goal === "pitch_redial" ? input.goal : "own";
     const db = await createClient();
-    const brief = await writeBrief(db, { prompt, type, sizes, style });
+    const biz = goal !== "own" && input.businessKey ? await business(db, input.businessKey) : null;
+    if (goal !== "own" && !biz) return { ok: false, error: "Pick the business first." };
+    // Their ad uses their brand kit (made from their website the first time).
+    const kit = biz && goal === "their_business" ? await kitFor(db, biz) : null;
+    const brief = await writeBrief(db, { prompt, type, sizes, style, goal, business: biz, kit });
+    const kitColors = kit?.colors as Brief["colors"] | undefined;
+    if (kitColors?.accent && kitColors.bg && kitColors.fg && kitColors.accentFg) {
+      brief.colors = kitColors;
+      brief.variations = brief.variations.map((v) => ({ ...v, colors: null }));
+    }
     const { data, error } = await db.from("creatives")
-      .insert({ title: brief.title || "Untitled design", type, sizes, prompt, source: "prompt", goal: "own", brief: { ...brief, style } })
+      .insert({
+        title: brief.title || "Untitled design", type, sizes, prompt, source: "prompt", goal,
+        contact_id: biz?.contactId ?? null, brand_kit_id: kit?.id ?? null,
+        brief: { ...brief, style, business: biz ? { name: biz.name, website: biz.website, key: input.businessKey } : null, logo: kit?.logo_path ?? null },
+      })
       .select("id").single();
     if (error) throw new Error(error.message);
     return { ok: true, data: { id: data.id, brief } };
@@ -47,7 +89,7 @@ export async function makeVariation(creativeId: string, index: number): Promise<
     const db = await createClient();
     const { data: c } = await db.from("creatives").select("id, sizes, brief").eq("id", creativeId).maybeSingle();
     if (!c) return { ok: false, error: "Not found." };
-    const brief = c.brief as Brief;
+    const brief = c.brief as Brief & { logo?: string | null };
     const v = brief.variations?.[index];
     if (!v) return { ok: false, error: "That variation isn't in the brief." };
 
@@ -57,7 +99,7 @@ export async function makeVariation(creativeId: string, index: number): Promise<
     const up = await db.storage.from("creatives").upload(path, art.bytes, { contentType: art.mime, upsert: false });
     if (up.error) throw new Error(up.error.message);
 
-    const layout: Layout = { template: v.template, colors: v.colors ?? brief.colors, text: brief.text };
+    const layout: Layout = { template: v.template, colors: v.colors ?? brief.colors, text: brief.text, logo: brief.logo ?? null };
     const { data: version, error } = await db.from("creative_versions")
       .insert({ creative_id: creativeId, label: `Variation ${index + 1}`, layout, art: { path, prompt: v.art, provider: art.provider, model: art.model } })
       .select("id").single();

@@ -34,7 +34,8 @@ export const textSchema = z.object({
 });
 export type LayoutText = z.infer<typeof textSchema>;
 
-export type Layout = { template: TemplateId; colors: Colors; text: LayoutText };
+/** `logo`: the brand kit's logo (a storage path), drawn in place of the brand name. */
+export type Layout = { template: TemplateId; colors: Colors; text: LayoutText; logo?: string | null };
 
 export const briefSchema = z.object({
   title: z.string().max(80).describe("a short name for this design in the library"),

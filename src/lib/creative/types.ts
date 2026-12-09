@@ -56,3 +56,30 @@ export type Creative = {
 export const typeLabel = (t: string) => CREATIVE_TYPES.find((x) => x.id === t)?.label ?? t;
 export const statusLabel = (s: string) => CREATIVE_STATUSES.find((x) => x.id === s)?.label ?? s;
 export const sourceLabel = (s: string) => CREATIVE_SOURCES.find((x) => x.id === s)?.label ?? s;
+
+export type BrandKit = {
+  id: string;
+  name: string;
+  website: string | null;
+  contact_id: string | null;
+  logo_path: string | null;
+  /** Signed URL of the logo. */
+  logo: string | null;
+  colors: Partial<{ bg: string; fg: string; accent: string; accentFg: string }>;
+  voice: string | null;
+  notes: string | null;
+  is_default: boolean;
+  updated_at: string;
+};
+
+/** A business to design for: a CRM contact, a prospect or a Lead Gen find. */
+export type Business = {
+  key: string; // c:<crm contact id> | p:<prospect id> | g:<lead gen result id>
+  name: string;
+  group: "Leads" | "Prospects" | "Clients" | "Contacts" | "Lead Gen";
+  website: string | null;
+  phone: string | null;
+  address: string | null;
+  category: string | null;
+  contactId: string | null;
+};

@@ -48,15 +48,20 @@ async function allowed(url: URL): Promise<boolean> {
 }
 
 type Page = { url: string; html: string } | { error: "blocked" | "unreachable" };
+export type Fetched = { url: string; bytes: Buffer; type: string } | { error: "blocked" | "unreachable" };
 
-async function getPage(start: string): Promise<Page> {
+/** Fetches a public URL safely: every redirect hop is checked against private
+ *  addresses, with a timeout and a size cap. Used for pages and for images
+ *  (Design reads a business's logo). */
+export async function fetchPublic(start: string, opts: { accept: string; type: RegExp; maxBytes?: number }): Promise<Fetched> {
+  const max = opts.maxBytes ?? MAX_BYTES;
   let url: URL;
   try { url = new URL(start); } catch { return { error: "unreachable" }; }
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
     if (!(await allowed(url))) return { error: "blocked" };
     let res: Response;
     try {
-      res = await fetch(url, { redirect: "manual", headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await fetch(url, { redirect: "manual", headers: { "user-agent": UA, accept: opts.accept }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       return { error: "unreachable" };
     }
@@ -67,7 +72,8 @@ async function getPage(start: string): Promise<Page> {
       try { url = new URL(loc, url); } catch { return { error: "unreachable" }; }
       continue;
     }
-    if (!res.ok || !/html|xml|text/i.test(res.headers.get("content-type") ?? "text/html")) {
+    const type = res.headers.get("content-type") ?? "";
+    if (!res.ok || !opts.type.test(type)) {
       await res.body?.cancel().catch(() => {});
       return { error: "unreachable" };
     }
@@ -75,7 +81,7 @@ async function getPage(start: string): Promise<Page> {
     const chunks: Uint8Array[] = [];
     let size = 0;
     try {
-      while (reader && size < MAX_BYTES) {
+      while (reader && size < max) {
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value);
@@ -83,9 +89,15 @@ async function getPage(start: string): Promise<Page> {
       }
     } catch { /* keep what arrived */ }
     await reader?.cancel().catch(() => {});
-    return { url: url.toString(), html: new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES)) };
+    return { url: url.toString(), bytes: Buffer.concat(chunks).subarray(0, max), type };
   }
   return { error: "unreachable" };
+}
+
+export async function getPage(start: string): Promise<Page> {
+  const r = await fetchPublic(start, { accept: "text/html,application/xhtml+xml", type: /html|xml|text|^$/i });
+  if ("error" in r) return r;
+  return { url: r.url, html: new TextDecoder().decode(r.bytes) };
 }
 
 // Every URL-ish attribute value in the page (src, href, action, data-*).

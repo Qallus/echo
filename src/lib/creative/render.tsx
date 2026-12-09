@@ -4,7 +4,7 @@ import type { Layout } from "./layout";
 // styles, every multi-child box is display:flex. Units scale from the short
 // side so one layout works from a 320×50 banner to a 1920×1080 hero.
 
-type Props = { layout: Layout; art: string | null; w: number; h: number };
+type Props = { layout: Layout; art: string | null; w: number; h: number; logo?: string | null };
 
 const FONT = "Geist";
 
@@ -15,13 +15,26 @@ const fit = (text: string, width: number, max: number, k = 0.6) => {
   return Math.min(max, width / (longest * k));
 };
 
-export function CreativeImage({ layout, art, w, h }: Props) {
-  const ratio = w / h;
-  if (ratio >= 2.5) return <Banner layout={layout} art={art} w={w} h={h} />;
-  if (ratio <= 0.4) return <Tower layout={layout} art={art} w={w} h={h} />;
-  if (layout.template === "sticker") return <Sticker layout={layout} art={art} w={w} h={h} />;
-  if (layout.template === "split") return ratio > 1.3 ? <SplitRow layout={layout} art={art} w={w} h={h} /> : <SplitColumn layout={layout} art={art} w={w} h={h} />;
-  return <Photo layout={layout} art={art} w={w} h={h} />;
+export function CreativeImage(p: Props) {
+  const ratio = p.w / p.h;
+  if (ratio >= 2.5) return <Banner {...p} />;
+  if (ratio <= 0.4) return <Tower {...p} />;
+  if (p.layout.template === "sticker") return <Sticker {...p} />;
+  if (p.layout.template === "split") return ratio > 1.3 ? <SplitRow {...p} /> : <SplitColumn {...p} />;
+  return <Photo {...p} />;
+}
+
+// The logo when the kit has one, else the brand name in the given style.
+function Brand({ logo, name, height, style, light }: { logo?: string | null; name: string; height: number; style: React.CSSProperties; light?: boolean }) {
+  if (logo) {
+    return (
+      <div style={{ display: "flex", background: light ? "rgba(255,255,255,0.92)" : "transparent", borderRadius: height * 0.25, padding: light ? height * 0.18 : 0 }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logo} alt="" style={{ height, maxWidth: height * 4, objectFit: "contain" }} />
+      </div>
+    );
+  }
+  return <div style={{ display: "flex", ...style }}>{name}</div>;
 }
 
 function Art({ art, style }: { art: string | null; style?: React.CSSProperties }) {
@@ -39,14 +52,16 @@ function Pill({ text, bg, fg, size }: { text: string; bg: string; fg: string; si
   );
 }
 
-function Photo({ layout, art, w, h }: Props) {
+function Photo({ layout, art, w, h, logo }: Props) {
   const { colors: c, text: t } = layout;
   const u = Math.min(w, h) / 100;
   return (
     <div style={{ width: w, height: h, display: "flex", position: "relative", fontFamily: FONT, color: "#fff" }}>
       <Art art={art} style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
       <div style={{ position: "absolute", left: 0, top: 0, width: w, height: h, display: "flex", background: "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.78) 100%)" }} />
-      <div style={{ position: "absolute", left: u * 6, top: u * 6, display: "flex", fontSize: u * 5, fontWeight: 900, letterSpacing: u * 0.2, textTransform: "uppercase" }}>{t.brand}</div>
+      <div style={{ position: "absolute", left: u * 6, top: u * 6, display: "flex" }}>
+        <Brand logo={logo} name={t.brand} height={u * 9} light style={{ fontSize: u * 5, fontWeight: 900, letterSpacing: u * 0.2, textTransform: "uppercase" }} />
+      </div>
       <div style={{ position: "absolute", left: u * 6, right: u * 6, bottom: u * 7, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: u * 2.5 }}>
         <div style={{ display: "flex", fontSize: fit(t.headline, w - u * 12, u * 12), fontWeight: 900, lineHeight: 1, letterSpacing: -u * 0.3 }}>{t.headline}</div>
         {t.subhead ? <div style={{ display: "flex", fontSize: u * 4.6, lineHeight: 1.25, opacity: 0.92 }}>{t.subhead}</div> : null}
@@ -59,14 +74,14 @@ function Photo({ layout, art, w, h }: Props) {
   );
 }
 
-function Sticker({ layout, art, w, h }: Props) {
+function Sticker({ layout, art, w, h, logo }: Props) {
   const { colors: c, text: t } = layout;
   const u = Math.min(w, h) / 100;
   return (
     <div style={{ width: w, height: h, display: "flex", position: "relative", fontFamily: FONT, alignItems: "center", justifyContent: "center" }}>
       <Art art={art} style={{ position: "absolute", left: 0, top: 0, width: w, height: h }} />
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", maxWidth: w * 0.82, background: c.accent, color: c.accentFg, border: `${u * 1.4}px solid #ffffff`, borderRadius: u * 7, padding: `${u * 5}px ${u * 7}px`, transform: "rotate(-3deg)", boxShadow: "0 18px 40px rgba(0,0,0,0.35)" }}>
-        <div style={{ display: "flex", fontSize: u * 5, fontWeight: 700, letterSpacing: u * 0.15, textTransform: "uppercase", opacity: 0.95 }}>{t.brand}</div>
+        <Brand logo={logo} name={t.brand} height={u * 8} light style={{ fontSize: u * 5, fontWeight: 700, letterSpacing: u * 0.15, textTransform: "uppercase", opacity: 0.95 }} />
         <div style={{ display: "flex", textAlign: "center", fontSize: fit(t.headline, w * 0.82 - u * 17, u * 13, 0.74), fontWeight: 900, lineHeight: 0.98, marginTop: u * 1.5, textTransform: "uppercase" }}>{t.headline}</div>
         {t.subhead ? <div style={{ display: "flex", textAlign: "center", fontSize: u * 4.2, marginTop: u * 2 }}>{t.subhead}</div> : null}
       </div>
@@ -79,7 +94,7 @@ function Sticker({ layout, art, w, h }: Props) {
   );
 }
 
-function SplitColumn({ layout, art, w, h }: Props) {
+function SplitColumn({ layout, art, w, h, logo }: Props) {
   const { colors: c, text: t } = layout;
   const u = Math.min(w, h) / 100;
   const tall = h / w > 1.3;
@@ -87,7 +102,7 @@ function SplitColumn({ layout, art, w, h }: Props) {
   return (
     <div style={{ width: w, height: h, display: "flex", flexDirection: "column", fontFamily: FONT, background: c.accent, padding: pad, gap: pad * 0.6 }}>
       <div style={{ display: "flex", flexDirection: "column", background: c.bg, color: c.fg, borderRadius: u * 5, padding: `${u * 5}px ${u * 6}px`, gap: u * 1.5 }}>
-        <div style={{ display: "flex", fontSize: u * 4.6, fontWeight: 900, color: c.accent, textTransform: "uppercase", letterSpacing: u * 0.15 }}>{t.brand}</div>
+        <Brand logo={logo} name={t.brand} height={u * 7} style={{ fontSize: u * 4.6, fontWeight: 900, color: c.accent, textTransform: "uppercase", letterSpacing: u * 0.15 }} />
         <div style={{ display: "flex", fontSize: fit(t.headline, w - u * 22, u * (tall ? 10.5 : 7)), fontWeight: 900, lineHeight: 1, letterSpacing: -u * 0.25 }}>{t.headline}</div>
         {t.subhead && tall ? <div style={{ display: "flex", fontSize: u * 4.2, lineHeight: 1.25, opacity: 0.85 }}>{t.subhead}</div> : null}
       </div>
@@ -101,13 +116,13 @@ function SplitColumn({ layout, art, w, h }: Props) {
   );
 }
 
-function SplitRow({ layout, art, w, h }: Props) {
+function SplitRow({ layout, art, w, h, logo }: Props) {
   const { colors: c, text: t } = layout;
   const u = Math.min(w, h) / 100;
   return (
     <div style={{ width: w, height: h, display: "flex", fontFamily: FONT, background: c.bg, color: c.fg }}>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", width: w * 0.46, padding: u * 8, gap: u * 3 }}>
-        <div style={{ display: "flex", fontSize: u * 5.5, fontWeight: 900, color: c.accent, textTransform: "uppercase", letterSpacing: u * 0.2 }}>{t.brand}</div>
+        <Brand logo={logo} name={t.brand} height={u * 9} style={{ fontSize: u * 5.5, fontWeight: 900, color: c.accent, textTransform: "uppercase", letterSpacing: u * 0.2 }} />
         <div style={{ display: "flex", fontSize: fit(t.headline, w * 0.46 - u * 16, u * 12), fontWeight: 900, lineHeight: 1, letterSpacing: -u * 0.3 }}>{t.headline}</div>
         {t.subhead ? <div style={{ display: "flex", fontSize: u * 5, lineHeight: 1.25, opacity: 0.85 }}>{t.subhead}</div> : null}
         <div style={{ display: "flex", marginTop: u * 2 }}><Pill text={t.cta} bg={c.accent} fg={c.accentFg} size={u * 5} /></div>
@@ -119,7 +134,7 @@ function SplitRow({ layout, art, w, h }: Props) {
 }
 
 // Very wide: leaderboards, mobile banners, email headers.
-function Banner({ layout, art, w, h }: Props) {
+function Banner({ layout, art, w, h, logo }: Props) {
   const { colors: c, text: t } = layout;
   const pad = h * 0.14;
   return (
@@ -127,7 +142,7 @@ function Banner({ layout, art, w, h }: Props) {
       <Art art={art} style={{ width: Math.min(w * 0.3, h * 1.6), height: h }} />
       <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between", padding: `0 ${pad * 1.5}px`, gap: pad }}>
         <div style={{ display: "flex", flexDirection: "column", gap: h * 0.04 }}>
-          <div style={{ display: "flex", fontSize: h * 0.16, fontWeight: 900, color: c.accent, textTransform: "uppercase", letterSpacing: h * 0.01 }}>{t.brand}</div>
+          <Brand logo={logo} name={t.brand} height={h * 0.22} style={{ fontSize: h * 0.16, fontWeight: 900, color: c.accent, textTransform: "uppercase", letterSpacing: h * 0.01 }} />
           <div style={{ display: "flex", fontSize: h * 0.3, fontWeight: 900, lineHeight: 1 }}>{t.headline}</div>
         </div>
         <Pill text={t.cta} bg={c.accent} fg={c.accentFg} size={h * 0.2} />
@@ -137,13 +152,13 @@ function Banner({ layout, art, w, h }: Props) {
 }
 
 // Very tall: skyscrapers.
-function Tower({ layout, art, w, h }: Props) {
+function Tower({ layout, art, w, h, logo }: Props) {
   const { colors: c, text: t } = layout;
   const u = w / 100;
   return (
     <div style={{ width: w, height: h, display: "flex", flexDirection: "column", fontFamily: FONT, background: c.bg, color: c.fg }}>
       <div style={{ display: "flex", flexDirection: "column", padding: u * 9, gap: u * 4 }}>
-        <div style={{ display: "flex", fontSize: u * 10, fontWeight: 900, color: c.accent, textTransform: "uppercase" }}>{t.brand}</div>
+        <Brand logo={logo} name={t.brand} height={u * 16} style={{ fontSize: u * 10, fontWeight: 900, color: c.accent, textTransform: "uppercase" }} />
         <div style={{ display: "flex", fontSize: fit(t.headline, w - u * 18, u * 17), fontWeight: 900, lineHeight: 1 }}>{t.headline}</div>
       </div>
       <Art art={art} style={{ width: w, flex: 1 }} />
