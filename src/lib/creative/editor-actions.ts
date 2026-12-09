@@ -8,7 +8,8 @@ import { editLayout, improveIdea, makeArt, type LayoutEdit } from "./generate";
 import { layoutSchema, type Layout } from "./layout";
 import { kitLook } from "./kit-look";
 import { kitById } from "./kits";
-import { artShape } from "./sizes";
+import { imageSize, printChecks, type PrintIssue } from "./print";
+import { artShape, sizeById } from "./sizes";
 import type { KitImagery } from "./types";
 
 // The editor's writes (/design/[id]). Staff only while Design is built; RLS
@@ -151,6 +152,46 @@ export async function setCreativeKit(creativeId: string, kitId: string | null): 
     const old = (c.brief ?? {}) as Record<string, unknown>;
     const brief = { ...old, logo: look?.logo ?? old.logo ?? null, font: look?.font ?? null, look: look?.style ?? null, imagery: kit?.imagery ?? null };
     const { error } = await db.from("creatives").update({ brand_kit_id: kit?.id ?? null, brief }).eq("id", creativeId);
+    if (error) throw new Error(error.message);
+    refresh(creativeId);
+    return { ok: true, data: null };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Print checks for one print size of the editor's draft (picture sharpness,
+ *  small type, sign contrast). */
+export async function checkPrint(creativeId: string, layout: Layout, artPath: string | null, sizeId: string): Promise<Result<PrintIssue[]>> {
+  await requireStaff("crm.view");
+  try {
+    const size = sizeById(sizeId);
+    const parsed = layoutSchema.safeParse(layout);
+    if (!isUuid(creativeId) || !size?.print || !parsed.success) return { ok: false, error: "Not found." };
+    if (artPath && !artOk(creativeId, { path: artPath, prompt: "" })) return { ok: false, error: "That picture isn't part of this design." };
+    const db = await createClient();
+    let artSize: { w: number; h: number } | null = null;
+    if (artPath) {
+      const { data } = await db.storage.from("creatives").download(artPath);
+      if (data) artSize = imageSize(new Uint8Array(await data.slice(0, 64 * 1024).arrayBuffer()));
+    }
+    return { ok: true, data: printChecks(parsed.data, artSize, size) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Adds a size (digital or print) to a design. Drawing it costs nothing. */
+export async function addCreativeSize(creativeId: string, sizeId: string): Promise<Result<null>> {
+  await requireStaff("crm.manage");
+  try {
+    if (!isUuid(creativeId) || !sizeById(sizeId)) return { ok: false, error: "Not found." };
+    const db = await createClient();
+    const { data: c } = await db.from("creatives").select("sizes").eq("id", creativeId).maybeSingle();
+    if (!c) return { ok: false, error: "Not found." };
+    const sizes = [...new Set([...(c.sizes as string[]), sizeId])];
+    if (sizes.length > 30) return { ok: false, error: "A design can have up to 30 sizes." };
+    const { error } = await db.from("creatives").update({ sizes }).eq("id", creativeId);
     if (error) throw new Error(error.message);
     refresh(creativeId);
     return { ok: true, data: null };

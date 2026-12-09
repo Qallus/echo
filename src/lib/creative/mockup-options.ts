@@ -8,6 +8,12 @@ export const FRAMES = [
   { id: "tablet", label: "Tablet", hint: "The post size on a tablet", size: "post" },
   { id: "tv", label: "TV / signage", hint: "A wall screen in a shop or lobby", size: "hero" },
   { id: "poster", label: "Poster", hint: "A framed flyer on a wall", size: "flyer" },
+  { id: "yard", label: "Yard sign", hint: "A 24×18 yard sign on wire stakes", size: "yard", print: true },
+  { id: "aframe", label: "A-frame", hint: "A 24×36 sidewalk A-frame", size: "aframe", print: true },
+  { id: "banner", label: "Banner", hint: "A 3×6 ft vinyl banner with grommets", size: "banner-3x6", print: true },
+  { id: "retract", label: "Retractable stand", hint: "A 33×78 trade-show stand", size: "retract", print: true },
+  { id: "cards", label: "Business cards", hint: "A pair of 3.5×2 cards", size: "card", print: true },
+  { id: "framed", label: "Framed print", hint: "An 18×24 framed print on a wall", size: "wall-18x24", print: true },
 ] as const;
 export type FrameId = (typeof FRAMES)[number]["id"];
 
@@ -47,6 +53,9 @@ export const SCENE_IDEAS = [
   "A cozy café table with a latte, warm morning light, shallow depth of field",
   "A modern office lobby with polished concrete and warm wood, evening light",
   "A storefront window on a city street at golden hour, bokeh lights",
+  "A green front lawn by a suburban street, soft afternoon sun",
+  "A city sidewalk in front of a café, morning light, people blurred",
+  "A busy trade show hall with carpet and booth lights, blurred",
 ];
 
 /** The spec as query parameters for /api/creative/mockup. */

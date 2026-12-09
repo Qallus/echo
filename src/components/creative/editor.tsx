@@ -10,12 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { chooseVariation } from "@/lib/creative/actions";
 import type { CreativeDetail, CreativeVersion } from "@/lib/creative/data";
-import { chatEdit, paintArt, renameCreative, saveVersion, setApproved, setCreativeKit, type Art } from "@/lib/creative/editor-actions";
+import { addCreativeSize, chatEdit, paintArt, renameCreative, saveVersion, setApproved, setCreativeKit, type Art } from "@/lib/creative/editor-actions";
 import { applyKit } from "@/lib/creative/kit-look";
 import { TEMPLATES, type Layout, type TemplateId } from "@/lib/creative/layout";
-import { sizeById } from "@/lib/creative/sizes";
+import { ALL_SIZES, sizeById } from "@/lib/creative/sizes";
+import { Pick } from "@/components/ui/pick";
 import { statusLabel, type BrandKit, type CreativeStatus } from "@/lib/creative/types";
 import { EditorPanel, type ChatLine } from "./editor-panel";
+import { PrintGuides, PrintPanel } from "./print-panel";
 import { cn } from "@/lib/utils";
 
 type Draft = { layout: Layout; art: Art };
@@ -181,6 +183,15 @@ export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; k
             {creative.sizes.map((s) => (
               <Button key={s} size="sm" variant={size === s ? "default" : "ghost"} onClick={() => setSize(s)}>{sizeById(s)?.label ?? s}</Button>
             ))}
+            <Pick label="Add a size" size="sm" className="ml-1 w-40" value=""
+              options={[{ value: "", label: "+ Add a size" }, ...ALL_SIZES.filter((s) => !creative.sizes.includes(s.id)).map((s) => ({ value: s.id, label: s.label, group: s.group }))]}
+              onChange={async (id) => {
+                if (!id) return;
+                const r = await addCreativeSize(creative.id, id);
+                if (!r.ok) { setError(r.error); return; }
+                setSize(id);
+                router.refresh();
+              }} />
           </div>
           <div className="relative grid place-items-center rounded-xl border bg-muted/40 p-4">
             <div className="relative w-full" style={{ maxWidth: preset ? `min(100%, calc(70vh * ${preset.w / preset.h}))` : undefined, aspectRatio: preset ? `${preset.w} / ${preset.h}` : "1" }}>
@@ -188,6 +199,7 @@ export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; k
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img src={preview} alt="Preview" className="size-full rounded-md object-contain shadow-sm" />
                 : <div className="size-full animate-pulse rounded-md bg-muted" />}
+              {preset?.print && preview && <PrintGuides size={preset} />}
               {(drawing || painting) && <Loader2 className="absolute top-2 right-2 size-5 animate-spin text-muted-foreground" />}
             </div>
           </div>
@@ -207,6 +219,10 @@ export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; k
               ? <Button size="sm" variant="outline" render={<a href={`${savedUrl(creative.current_version_id, size)}&download`} download />} nativeButton={false}><Download className="size-4" /> PNG</Button>
               : <span className="text-xs text-muted-foreground">{dirty ? "Unsaved changes" : ""}</span>}
           </div>
+          {preset?.print && (
+            <PrintPanel creativeId={creative.id} size={preset} layout={draft.layout} artPath={draft.art.path}
+              versionId={creative.current_version_id} dirty={dirty} />
+          )}
         </div>
 
         <EditorPanel layout={draft.layout} setLayout={setLayout}

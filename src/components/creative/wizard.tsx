@@ -11,7 +11,7 @@ import { chooseVariation, makeVariation, startCreative } from "@/lib/creative/ac
 import { improvePrompt } from "@/lib/creative/editor-actions";
 import type { IdeaRecording } from "@/lib/creative/data";
 import { TEMPLATES, type Brief } from "@/lib/creative/layout";
-import { CAMPAIGN_PACK, DEFAULT_SIZES, DIGITAL_SIZES, sizeById } from "@/lib/creative/sizes";
+import { ALL_SIZES, CAMPAIGN_PACK, DEFAULT_SIZES, PRINT_PACK, sizeById } from "@/lib/creative/sizes";
 import { CREATIVE_TYPES, type BrandKit, type Business } from "@/lib/creative/types";
 import { InspirationStep, type Upload } from "./inspiration-step";
 import { WhoStep, type Goal } from "./who-step";
@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 type Slot = { state: "busy" | "done" | "error"; versionId?: string; error?: string };
 const STEPS = ["What", "Who", "Inspiration", "Idea", "Pick one"] as const;
-const GROUPS = [...new Set(DIGITAL_SIZES.map((s) => s.group))];
+const GROUPS = [...new Set(ALL_SIZES.map((s) => s.group))];
 const renderUrl = (v: string, size: string, max = 720) => `/api/creative/render?v=${v}&size=${size}&max=${max}`;
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
@@ -120,7 +120,7 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
           <div className="space-y-2">
             <h2 className="font-semibold">What are you making?</h2>
             <div className="flex flex-wrap gap-2">
-              {CREATIVE_TYPES.filter((t) => t.id !== "print").map((t) => (
+              {CREATIVE_TYPES.map((t) => (
                 <Button key={t.id} size="sm" variant={type === t.id ? "default" : "outline"} onClick={() => pickType(t.id)}>{t.label}</Button>
               ))}
             </div>
@@ -128,15 +128,20 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">Sizes</h2>
-              <Button size="sm" variant="ghost" onClick={() => setSizes(sizes.length === CAMPAIGN_PACK.length ? DEFAULT_SIZES[type] ?? [] : CAMPAIGN_PACK)}>
-                {sizes.length === CAMPAIGN_PACK.length ? "Back to the usual sizes" : "Campaign pack (every size)"}
-              </Button>
+              <span className="flex flex-col items-end gap-1 sm:flex-row">
+                <Button size="sm" variant="ghost" onClick={() => setSizes(CAMPAIGN_PACK.every((s) => sizes.includes(s)) ? DEFAULT_SIZES[type] ?? [] : CAMPAIGN_PACK)}>
+                  {CAMPAIGN_PACK.every((s) => sizes.includes(s)) ? "Back to the usual sizes" : "Campaign pack (every digital size)"}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setSizes((x) => PRINT_PACK.every((s) => x.includes(s)) ? x.filter((s) => !PRINT_PACK.includes(s)) : [...new Set([...x, ...PRINT_PACK])])}>
+                  {PRINT_PACK.every((s) => sizes.includes(s)) ? "Remove the print pack" : "+ Print pack"}
+                </Button>
+              </span>
             </div>
             {GROUPS.map((g) => (
               <div key={g} className="space-y-1.5">
                 <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g}</p>
                 <div className="flex flex-wrap gap-2">
-                  {DIGITAL_SIZES.filter((s) => s.group === g).map((s) => {
+                  {ALL_SIZES.filter((s) => s.group === g).map((s) => {
                     const on = sizes.includes(s.id);
                     return (
                       <button key={s.id} type="button" onClick={() => toggleSize(s.id)}
@@ -144,14 +149,14 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
                         <span className="flex size-6 shrink-0 items-center justify-center">
                           <span className="rounded-[2px] border border-current" style={{ width: Math.max(4, 22 * Math.min(1, s.w / s.h)), height: Math.max(4, 22 * Math.min(1, s.h / s.w)) }} />
                         </span>
-                        <span><span className="block font-medium">{s.label}</span><span className="block text-xs text-muted-foreground">{s.w}×{s.h}</span></span>
+                        <span><span className="block font-medium">{s.label}</span><span className="block text-xs text-muted-foreground">{s.print ? `${s.print.productName} · ${s.print.inW}×${s.print.inH} in` : `${s.w}×${s.h}`}</span></span>
                       </button>
                     );
                   })}
                 </div>
               </div>
             ))}
-            <p className="text-xs text-muted-foreground">Print sizes (signs, banners, business cards from Ctrl+P) are coming in a later step.</p>
+            <p className="text-xs text-muted-foreground">Print sizes are Ctrl+P products, made with bleed and a safe zone, ready to order.</p>
           </div>
           <div className="flex justify-end">
             <Button onClick={() => setStep(1)} disabled={!sizes.length}>Next <ArrowRight className="size-4" /></Button>

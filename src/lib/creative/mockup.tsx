@@ -1,6 +1,7 @@
 import { CreativeImage } from "./render";
 import type { Layout } from "./layout";
 import type { FrameId } from "./mockup-options";
+import { printInset, sizeById } from "./sizes";
 
 // Device mockups for next/og (Satori): the design is drawn straight into the
 // screen (crisp text, no AI), framed by simple vector devices on a backdrop.
@@ -15,7 +16,10 @@ type Props = {
 };
 
 // Width / height of each device group, so it can be fitted to the canvas.
-const ASPECT: Record<FrameId, number> = { phone: 0.49, phones: 1.44, laptop: 1.72, desktop: 1.36, tablet: 0.77, tv: 1.66, poster: 0.74 };
+const ASPECT: Record<FrameId, number> = {
+  phone: 0.49, phones: 1.44, laptop: 1.72, desktop: 1.36, tablet: 0.77, tv: 1.66, poster: 0.74,
+  yard: 0.86, aframe: 0.6, banner: 1.9, retract: 0.4, cards: 1.35, framed: 0.7,
+};
 
 export function MockupImage(p: Props) {
   const a = ASPECT[p.frame];
@@ -35,6 +39,12 @@ export function MockupImage(p: Props) {
       {p.frame === "tablet" ? <Tablet width={fw} screen={main} /> : null}
       {p.frame === "tv" ? <Tv width={fw} screen={main} /> : null}
       {p.frame === "poster" ? <Poster width={fw} screen={main} /> : null}
+      {p.frame === "yard" ? <Yard width={fw} screen={main} /> : null}
+      {p.frame === "aframe" ? <AFrame width={fw} screen={main} /> : null}
+      {p.frame === "banner" ? <Banner width={fw} screen={main} /> : null}
+      {p.frame === "retract" ? <Retract width={fw} screen={main} /> : null}
+      {p.frame === "cards" ? <Cards width={fw} screen={main} /> : null}
+      {p.frame === "framed" ? <Framed width={fw} screen={main} /> : null}
     </div>
   );
 }
@@ -168,6 +178,110 @@ function Poster({ width, screen }: { width: number; screen: Screen }) {
       <div style={{ display: "flex", padding: mat, background: "#fbfaf7", boxShadow: `inset 0 0 ${width * 0.02}px rgba(0,0,0,0.15)` }}>
         <div style={{ display: "flex", width: sw, height: sh, overflow: "hidden" }}><Shot s={screen} w={sw} h={sh} /></div>
       </div>
+    </div>
+  );
+}
+
+// ---- print pieces --------------------------------------------------------------
+
+/** A print size drawn trimmed: the full piece with bleed, cropped at the trim line. */
+function PrintShot({ s, size, w }: { s: Screen; size: string; w: number }) {
+  const p = sizeById(size);
+  if (!p?.print) return <Shot s={s} w={w} h={w} />;
+  const k = w / (p.print.inW * p.print.dpi);
+  const bleed = p.print.bleed * p.print.dpi * k;
+  const h = w * (p.print.inH / p.print.inW);
+  return (
+    <div style={{ display: "flex", width: w, height: h, overflow: "hidden", position: "relative" }}>
+      <div style={{ display: "flex", position: "absolute", left: -bleed, top: -bleed }}>
+        <CreativeImage layout={s.layout} art={s.art} logo={s.logo} fonts={s.fonts} w={Math.round(p.w * k)} h={Math.round(p.h * k)} inset={printInset(p, k)} />
+      </div>
+    </div>
+  );
+}
+
+const shadow = (w: number, k = 1) => `0 ${w * 0.03 * k}px ${w * 0.08 * k}px rgba(0,0,0,0.4)`;
+
+function Yard({ width, screen }: { width: number; screen: Screen }) {
+  const stake = Math.max(2, width * 0.008);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width }}>
+      <div style={{ display: "flex", boxShadow: shadow(width) }}><PrintShot s={screen} size="yard" w={width} /></div>
+      <div style={{ display: "flex", justifyContent: "space-between", width: width * 0.62 }}>
+        <div style={{ display: "flex", width: stake, height: width * 0.36, background: "linear-gradient(90deg, #6b7280, #d1d5db, #6b7280)" }} />
+        <div style={{ display: "flex", width: stake, height: width * 0.36, background: "linear-gradient(90deg, #6b7280, #d1d5db, #6b7280)" }} />
+      </div>
+      <div style={{ display: "flex", width: width * 1.15, height: width * 0.05, marginTop: -width * 0.03, borderRadius: "50%", background: "radial-gradient(ellipse at 50% 50%, rgba(34,90,40,0.85) 0%, rgba(34,90,40,0) 70%)" }} />
+    </div>
+  );
+}
+
+function AFrame({ width, screen }: { width: number; screen: Screen }) {
+  const rim = width * 0.04, inner = width - rim * 2;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width }}>
+      <div style={{ display: "flex", padding: rim, background: "#1f2937", borderRadius: width * 0.03, boxShadow: shadow(width) }}>
+        <PrintShot s={screen} size="aframe" w={inner} />
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", width: width * 1.06 }}>
+        <div style={{ display: "flex", width: rim, height: width * 0.1, background: "#111827", borderRadius: `0 0 ${rim * 0.3}px ${rim * 0.3}px` }} />
+        <div style={{ display: "flex", width: rim, height: width * 0.1, background: "#111827", borderRadius: `0 0 ${rim * 0.3}px ${rim * 0.3}px` }} />
+      </div>
+    </div>
+  );
+}
+
+function Banner({ width, screen }: { width: number; screen: Screen }) {
+  const g = width * 0.012;
+  const grommet = { display: "flex", position: "absolute" as const, width: g, height: g, borderRadius: "50%", background: "#d4d4d8", border: `${g * 0.25}px solid #52525b` };
+  const w = width * 0.92, h = w / 2;
+  return (
+    <div style={{ display: "flex", width, height: h, alignItems: "center", justifyContent: "center", position: "relative" }}>
+      <div style={{ display: "flex", position: "relative", boxShadow: shadow(width, 0.6) }}>
+        <PrintShot s={screen} size="banner-3x6" w={w} />
+        <div style={{ ...grommet, left: g, top: g }} />
+        <div style={{ ...grommet, right: g, top: g }} />
+        <div style={{ ...grommet, left: g, bottom: g }} />
+        <div style={{ ...grommet, right: g, bottom: g }} />
+      </div>
+    </div>
+  );
+}
+
+function Retract({ width, screen }: { width: number; screen: Screen }) {
+  const w = width * 0.9;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width }}>
+      <div style={{ display: "flex", boxShadow: shadow(width, 0.5) }}><PrintShot s={screen} size="retract" w={w} /></div>
+      <div style={{ display: "flex", width, height: width * 0.07, marginTop: -width * 0.02, borderRadius: width * 0.02, background: "linear-gradient(180deg, #e5e7eb 0%, #9ca3af 55%, #4b5563 100%)", boxShadow: shadow(width, 0.4) }} />
+      <div style={{ display: "flex", justifyContent: "space-between", width: width * 0.9 }}>
+        <div style={{ display: "flex", width: width * 0.18, height: width * 0.02, background: "#374151", borderRadius: width * 0.01 }} />
+        <div style={{ display: "flex", width: width * 0.18, height: width * 0.02, background: "#374151", borderRadius: width * 0.01 }} />
+      </div>
+    </div>
+  );
+}
+
+function Cards({ width, screen }: { width: number; screen: Screen }) {
+  const w = width * 0.62, h = w * (2 / 3.5);
+  const card = (rotate: number, left: number, top: number) => (
+    <div style={{ display: "flex", position: "absolute", left, top, width: w, height: h, transform: `rotate(${rotate}deg)`, boxShadow: shadow(width, 0.5) }}>
+      <PrintShot s={screen} size="card" w={w} />
+    </div>
+  );
+  return (
+    <div style={{ display: "flex", position: "relative", width, height: width / 1.35 }}>
+      {card(-8, width * 0.04, width * 0.06)}
+      {card(5, width * 0.34, width * 0.26 + h * 0.1)}
+    </div>
+  );
+}
+
+function Framed({ width, screen }: { width: number; screen: Screen }) {
+  const frame = width * 0.04;
+  return (
+    <div style={{ display: "flex", padding: frame, background: "linear-gradient(135deg, #3f2a1d, #1c130d)", boxShadow: shadow(width) }}>
+      <div style={{ display: "flex", boxShadow: `inset 0 0 ${width * 0.02}px rgba(0,0,0,0.4)` }}><PrintShot s={screen} size="wall-18x24" w={width - frame * 2} /></div>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Frame, GalleryHorizontal, Laptop, Loader2, Monitor, Paintbrush, Save, Smartphone, Tablet, Tv } from "lucide-react";
+import { CreditCard, Download, Flag, Frame, GalleryHorizontal, Image as ImageIcon, Laptop, Loader2, Monitor, Paintbrush, PanelTop, RectangleVertical, Save, Signpost, Smartphone, Tablet, Tv } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MultiCombobox } from "@/components/ui/multi-combobox";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,7 +11,12 @@ import { paintScene, saveMockup } from "@/lib/creative/mockup-actions";
 import { BACKGROUNDS, CANVASES, FRAMES, SCENE_IDEAS, canvasById, mockupQuery, type BackgroundId, type CanvasId, type FrameId, type MockupSpec } from "@/lib/creative/mockup-options";
 import { cn } from "@/lib/utils";
 
-const FRAME_ICON: Record<FrameId, typeof Smartphone> = { phone: Smartphone, phones: GalleryHorizontal, laptop: Laptop, desktop: Monitor, tablet: Tablet, tv: Tv, poster: Frame };
+const FRAME_ICON: Record<FrameId, typeof Smartphone> = {
+  phone: Smartphone, phones: GalleryHorizontal, laptop: Laptop, desktop: Monitor, tablet: Tablet, tv: Tv, poster: Frame,
+  yard: Signpost, aframe: RectangleVertical, banner: Flag, retract: PanelTop, cards: CreditCard, framed: ImageIcon,
+};
+const DIGITAL = FRAMES.filter((f) => !("print" in f));
+const PRINT = FRAMES.filter((f) => "print" in f);
 const CHECKER = "repeating-conic-gradient(#d4d4d8 0% 25%, #ffffff 0% 50%) 50% / 12px 12px";
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
@@ -83,17 +88,22 @@ export function Mockups({ designs, assets, initial }: { designs: MockupDesign[];
         </Group>
 
         <Group title="Show it on">
-          <div className="grid grid-cols-2 gap-2">
-            {FRAMES.map((f) => {
-              const Icon = FRAME_ICON[f.id];
-              return (
-                <button key={f.id} type="button" title={f.hint} onClick={() => setFrame(f.id)}
-                  className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors", frame === f.id ? "border-foreground bg-muted" : "hover:bg-muted/60")}>
-                  <Icon className="size-4 shrink-0" /> {f.label}
-                </button>
-              );
-            })}
-          </div>
+          {[{ title: "Screens", list: DIGITAL }, { title: "Print", list: PRINT }].map((g) => (
+            <div key={g.title} className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">{g.title}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {g.list.map((f) => {
+                  const Icon = FRAME_ICON[f.id];
+                  return (
+                    <button key={f.id} type="button" title={f.hint} onClick={() => setFrame(f.id)}
+                      className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors", frame === f.id ? "border-foreground bg-muted" : "hover:bg-muted/60")}>
+                      <Icon className="size-4 shrink-0" /> {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
           {phoneFrame && (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={ui} onChange={(e) => setUi(e.target.checked)} className="size-4 accent-foreground" />
