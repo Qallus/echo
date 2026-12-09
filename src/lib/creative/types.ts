@@ -43,6 +43,7 @@ export type Creative = {
   brand_kit_id: string | null;
   contact_id: string | null;
   recording_id: string | null;
+  current_version_id: string | null;
   scheduled_at: string | null;
   created_at: string;
   updated_at: string;

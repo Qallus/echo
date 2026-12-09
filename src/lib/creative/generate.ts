@@ -1,0 +1,80 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { generateImage, generateText, Output } from "ai";
+import { echoImageModel, logUsage, resolveCandidates, type ModelChoice, type Resolved } from "@/lib/ai/providers";
+import { getAiSettings } from "@/lib/ai/settings";
+import { secret } from "@/lib/secrets";
+import { briefSchema, type Brief } from "./layout";
+import { typeLabel } from "./types";
+import { sizeById } from "./sizes";
+
+// Step 1: a chat model turns the idea into a brief (headline, offer, button,
+// colors) and three art directions. Step 2: an image model paints each one,
+// with no text in the picture. Redial draws the words (render.tsx).
+
+const SYSTEM = `You are the art director and copywriter for short, high-converting ads.
+From the idea, write a brief for one design made three ways.
+- Copy: a 2 to 6 word headline with the offer or hook, one short subhead (or empty), a 1 to 3 word button, and a footer only if an address, website or phone was given. Use only facts that were given (prices, names, places). Never invent prices, addresses or phone numbers.
+- brand: the business named in the idea. If none is named, use "Redial".
+- Colors: hex values that suit the brand and mood, with readable contrast (accentFg on accent, fg on bg).
+- Three variations, each a different template: "photo" (full photo, text over the bottom), "sticker" (a bold badge on a textured real-world surface like a wall or pole), "split" (a headline panel above the product on a clean pastel background).
+- art: describe only the picture (subject, setting, lighting, lens, mood) for a photo-real image. No words, letters, numbers, signs, labels, packaging text or logos anywhere in it.`;
+
+export type BriefInput = { prompt: string; type: string; sizes: string[]; style?: string | null };
+
+export async function writeBrief(db: SupabaseClient, input: BriefInput): Promise<Brief> {
+  const settings = await getAiSettings(db);
+  const attempts: Resolved[] = [];
+  for (const choice of (settings.summaryOrder as ModelChoice[]).filter((m, i, a) => !!m && a.indexOf(m) === i)) {
+    attempts.push(...(await resolveCandidates(db, choice, { settings, keys: [] })));
+    if (attempts.length >= 2) break;
+  }
+  const sizes = input.sizes.map((s) => sizeById(s)?.label).filter(Boolean).join(", ");
+  const prompt = `Make: ${typeLabel(input.type)} (${sizes})\n${input.style ? `Style: ${input.style}\n` : ""}Idea:\n${input.prompt}`;
+  let last: unknown = null;
+  for (const [i, picked] of attempts.entries()) {
+    const started = Date.now();
+    try {
+      const { output, usage } = await generateText({ model: picked.model, system: SYSTEM, prompt, output: Output.object({ schema: briefSchema }) });
+      void logUsage(db, { feature: "design", resolved: picked, fallback: i > 0, settings, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs: Date.now() - started });
+      return output;
+    } catch (e) {
+      last = e;
+      void logUsage(db, { feature: "design", resolved: picked, fallback: i > 0, settings, ok: false, error: e instanceof Error ? e.message : String(e), latencyMs: Date.now() - started });
+    }
+  }
+  throw new Error(last ? "The AI couldn't write the brief. Try again." : "No AI model is set up. Add a key in Admin → Settings → Integrations.");
+}
+
+const SHAPE = {
+  portrait: { size: "1024x1536", aspectRatio: "2:3" },
+  landscape: { size: "1536x1024", aspectRatio: "3:2" },
+  square: { size: "1024x1024", aspectRatio: "1:1" },
+} as const;
+
+const NO_TEXT = " Photo-real advertising photography, rich color, sharp focus. Absolutely no text, words, letters, numbers, signage or logos anywhere in the image.";
+
+/** Paints one picture. OpenAI first, then Grok. Logs the cost per image. */
+export async function makeArt(db: SupabaseClient, art: string, shape: keyof typeof SHAPE): Promise<{ bytes: Uint8Array; mime: string; provider: string; model: string }> {
+  const cents = Number(await secret("DESIGN_IMAGE_CENTS")) || 6;
+  let last: unknown = null;
+  for (const prefer of ["openai", "xai"] as const) {
+    const picked = await echoImageModel(prefer);
+    if (!picked || picked.provider !== prefer) continue;
+    const started = Date.now();
+    const resolved = { provider: picked.provider === "openai" ? "gpt" : "grok", modelName: picked.modelName, keySource: "echo" as const };
+    try {
+      const { image } = await generateImage({
+        model: picked.model, prompt: art + NO_TEXT,
+        ...(picked.provider === "openai" ? { size: SHAPE[shape].size } : { aspectRatio: SHAPE[shape].aspectRatio }),
+      });
+      void logUsage(db, { feature: "design", resolved, fallback: prefer === "xai", costCents: cents, latencyMs: Date.now() - started });
+      return { bytes: image.uint8Array, mime: image.mediaType || "image/png", provider: picked.provider, model: picked.modelName };
+    } catch (e) {
+      last = e;
+      void logUsage(db, { feature: "design", resolved, fallback: prefer === "xai", ok: false, costCents: 0, error: e instanceof Error ? e.message : String(e), latencyMs: Date.now() - started });
+      console.error("[design art]", picked.provider, e instanceof Error ? e.message : e);
+    }
+  }
+  throw new Error(last ? "The picture couldn't be made. Try again." : "No image AI is set up. Add an OpenAI or xAI key in Admin → Settings → Integrations.");
+}

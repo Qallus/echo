@@ -1,0 +1,55 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ImageResponse } from "next/og";
+import { createClient } from "@/lib/supabase/server";
+import { CreativeImage } from "@/lib/creative/render";
+import { sizeById } from "@/lib/creative/sizes";
+import type { Layout } from "@/lib/creative/layout";
+
+// GET /api/creative/render?v=<version id>&size=<preset>[&max=<px>]
+// Draws one version of a design at one size as a PNG. The signed-in user's
+// client reads the version, so RLS decides who can see it. `max` shrinks it
+// for thumbnails (the layout scales with the size).
+
+const dir = join(process.cwd(), "public", "fonts", "creative");
+const fonts = Promise.all([
+  readFile(join(dir, "Geist-Regular.ttf")), readFile(join(dir, "Geist-Bold.ttf")), readFile(join(dir, "Geist-Black.ttf")),
+]);
+
+const ID = /^[0-9a-f-]{36}$/;
+
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const v = url.searchParams.get("v") ?? "";
+  const size = sizeById(url.searchParams.get("size") ?? "");
+  if (!ID.test(v) || !size) return new Response("Not found", { status: 404 });
+  const max = Math.min(Math.max(Number(url.searchParams.get("max")) || 0, 0), 2400);
+
+  const db = await createClient();
+  const { data: version } = await db.from("creative_versions").select("layout, art").eq("id", v).maybeSingle();
+  if (!version) return new Response("Not found", { status: 404 });
+  const layout = version.layout as Layout;
+  const artPath = (version.art as { path?: string } | null)?.path;
+
+  let art: string | null = null;
+  if (artPath) {
+    const { data: file } = await db.storage.from("creatives").download(artPath);
+    if (file) art = `data:${file.type || "image/png"};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
+  }
+
+  const scale = max && Math.max(size.w, size.h) > max ? max / Math.max(size.w, size.h) : 1;
+  const w = Math.round(size.w * scale), h = Math.round(size.h * scale);
+  const [regular, bold, black] = await fonts;
+  return new ImageResponse(<CreativeImage layout={layout} art={art} w={w} h={h} />, {
+    width: w, height: h,
+    fonts: [
+      { name: "Geist", data: regular, weight: 400, style: "normal" },
+      { name: "Geist", data: bold, weight: 700, style: "normal" },
+      { name: "Geist", data: black, weight: 900, style: "normal" },
+    ],
+    headers: {
+      "Cache-Control": "private, max-age=300",
+      ...(url.searchParams.has("download") ? { "Content-Disposition": `attachment; filename="design-${size.id}-${size.w}x${size.h}.png"` } : {}),
+    },
+  });
+}

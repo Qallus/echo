@@ -135,13 +135,15 @@ export type UsageRow = {
   settings?: AiSettings;
   /** What it was for (the call cost breakdown). callId: server jobs only. */
   recordingId?: string | null; callId?: string | null;
+  /** A known cost (AI images are priced per picture, not per token). */
+  costCents?: number;
 };
 
 // One ai_usage row per AI call (never throws: usage logging mustn't break a request).
 export async function logUsage(supabase: SupabaseClient, u: UsageRow) {
   try {
     const settings = u.settings ?? (await getAiSettings(supabase));
-    const cost = u.audioSeconds != null
+    const cost = u.costCents != null ? u.costCents : u.audioSeconds != null
       ? (u.audioSeconds / 60) * settings.transcriptionCentsPerMinute
       : estimateCost(settings, u.resolved.modelName, u.inputTokens, u.outputTokens);
     const { error } = await supabase.from("ai_usage").insert({

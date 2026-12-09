@@ -8,7 +8,7 @@ export async function listCreatives(): Promise<Creative[]> {
   const db = await createClient();
   const { data, error } = await db
     .from("creatives")
-    .select("id, title, type, status, goal, source, prompt, sizes, tags, brand_kit_id, contact_id, recording_id, scheduled_at, cover_path, created_at, updated_at, contact:crm_contacts(first_name, last_name, company_name), kit:creative_brand_kits(name)")
+    .select("id, title, type, status, goal, source, prompt, sizes, tags, brand_kit_id, contact_id, recording_id, current_version_id, scheduled_at, cover_path, created_at, updated_at, contact:crm_contacts(first_name, last_name, company_name), kit:creative_brand_kits(name)")
     .is("workspace_id", null)
     .order("updated_at", { ascending: false })
     .limit(500);

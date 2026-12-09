@@ -1,0 +1,224 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowRight, Check, Loader2, Mic, MicOff, RefreshCw, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { useDictation } from "@/hooks/use-dictation";
+import { chooseVariation, makeVariation, startCreative } from "@/lib/creative/actions";
+import { STYLES, TEMPLATES, type Brief } from "@/lib/creative/layout";
+import { CAMPAIGN_PACK, DEFAULT_SIZES, DIGITAL_SIZES, sizeById } from "@/lib/creative/sizes";
+import { CREATIVE_TYPES } from "@/lib/creative/types";
+import { cn } from "@/lib/utils";
+
+type Slot = { state: "busy" | "done" | "error"; versionId?: string; error?: string };
+const STEPS = ["What", "Idea", "Pick one"] as const;
+const GROUPS = [...new Set(DIGITAL_SIZES.map((s) => s.group))];
+const renderUrl = (v: string, size: string, max = 720) => `/api/creative/render?v=${v}&size=${size}&max=${max}`;
+
+// New Design: what to make and its sizes, the idea (typed or spoken), then
+// three variations to pick from. Pictures take a little while each.
+export function DesignWizard() {
+  const router = useRouter();
+  const [step, setStep] = useState(0);
+  const [type, setType] = useState("ad");
+  const [sizes, setSizes] = useState<string[]>(DEFAULT_SIZES.ad);
+  const [prompt, setPrompt] = useState("");
+  const [style, setStyle] = useState<string | null>(null);
+  const [creativeId, setCreativeId] = useState<string | null>(null);
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [preview, setPreview] = useState<string>("");
+  const [saving, setSaving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Speaking adds after whatever is already typed.
+  const before = useRef("");
+  const dictation = useDictation((heard) => setPrompt(`${before.current}${heard}`));
+  const talk = () => {
+    if (!dictation.listening) before.current = prompt && !prompt.endsWith(" ") ? `${prompt} ` : prompt;
+    dictation.toggle();
+  };
+
+  const pickType = (t: string) => { setType(t); setSizes(DEFAULT_SIZES[t] ?? ["square"]); };
+  const toggleSize = (id: string) => setSizes((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  const paint = (id: string, which: number[]) => {
+    setSlots((s) => { const next = [...s]; for (const i of which) next[i] = { state: "busy" }; return next; });
+    for (const i of which) {
+      makeVariation(id, i).then((r) => setSlots((s) => {
+        const next = [...s];
+        next[i] = r.ok ? { state: "done", versionId: r.data.versionId } : { state: "error", error: r.error };
+        return next;
+      }));
+    }
+  };
+
+  const generate = async () => {
+    setError(null);
+    setStep(2);
+    setWriting(true);
+    setSlots([{ state: "busy" }, { state: "busy" }, { state: "busy" }]);
+    setPreview(sizes[0]);
+    const r = await startCreative({ type, sizes, prompt, style });
+    setWriting(false);
+    if (!r.ok) { setError(r.error); setStep(1); setSlots([]); return; }
+    setCreativeId(r.data.id);
+    setBrief(r.data.brief);
+    paint(r.data.id, [0, 1, 2]);
+  };
+
+  const keep = async (versionId: string) => {
+    if (!creativeId) return;
+    setSaving(versionId);
+    const r = await chooseVariation(creativeId, versionId);
+    setSaving(null);
+    if (!r.ok) { setError(r.error); return; }
+    router.push("/design");
+    router.refresh();
+  };
+
+  const busy = writing || slots.some((s) => s.state === "busy");
+
+  return (
+    <div className="space-y-6">
+      <ol className="flex flex-wrap items-center gap-2 text-sm">
+        {STEPS.map((label, i) => (
+          <li key={label} className={cn("flex items-center gap-2 rounded-full border px-3 py-1", i === step ? "border-foreground font-medium" : "text-muted-foreground")}>
+            <span className={cn("grid size-5 place-items-center rounded-full text-xs", i < step ? "bg-foreground text-background" : "bg-muted")}>{i < step ? <Check className="size-3" /> : i + 1}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
+
+      {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
+
+      {step === 0 && (
+        <section className="space-y-6">
+          <div className="space-y-2">
+            <h2 className="font-semibold">What are you making?</h2>
+            <div className="flex flex-wrap gap-2">
+              {CREATIVE_TYPES.filter((t) => t.id !== "print").map((t) => (
+                <Button key={t.id} size="sm" variant={type === t.id ? "default" : "outline"} onClick={() => pickType(t.id)}>{t.label}</Button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">Sizes</h2>
+              <Button size="sm" variant="ghost" onClick={() => setSizes(sizes.length === CAMPAIGN_PACK.length ? DEFAULT_SIZES[type] ?? [] : CAMPAIGN_PACK)}>
+                {sizes.length === CAMPAIGN_PACK.length ? "Back to the usual sizes" : "Campaign pack (every size)"}
+              </Button>
+            </div>
+            {GROUPS.map((g) => (
+              <div key={g} className="space-y-1.5">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g}</p>
+                <div className="flex flex-wrap gap-2">
+                  {DIGITAL_SIZES.filter((s) => s.group === g).map((s) => {
+                    const on = sizes.includes(s.id);
+                    return (
+                      <button key={s.id} type="button" onClick={() => toggleSize(s.id)}
+                        className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors", on ? "border-foreground bg-muted" : "hover:bg-muted/60")}>
+                        <span className="flex size-6 shrink-0 items-center justify-center">
+                          <span className="rounded-[2px] border border-current" style={{ width: Math.max(4, 22 * Math.min(1, s.w / s.h)), height: Math.max(4, 22 * Math.min(1, s.h / s.w)) }} />
+                        </span>
+                        <span><span className="block font-medium">{s.label}</span><span className="block text-xs text-muted-foreground">{s.w}×{s.h}</span></span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">Print sizes (signs, banners, business cards from Ctrl+P) are coming in a later step.</p>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={() => setStep(1)} disabled={!sizes.length}>Next <ArrowRight className="size-4" /></Button>
+          </div>
+        </section>
+      )}
+
+      {step === 1 && (
+        <section className="space-y-5">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold">Your idea</h2>
+              {dictation.supported && (
+                <Button size="sm" variant={dictation.listening ? "default" : "outline"} onClick={talk}>
+                  {dictation.listening ? <><MicOff className="size-4" /> Stop</> : <><Mic className="size-4" /> Speak</>}
+                </Button>
+              )}
+            </div>
+            <Textarea rows={6} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={8000}
+              placeholder="Example: Taquería La Trokita, $18 TGIF combo (taco, chips and a drink), Fridays only, 1150 S Flower St. Fun, sunny, street-food feel." />
+            <p className="text-xs text-muted-foreground">Name the business, the offer, the price and where, if they matter. Only what you write here is used for prices, addresses and phone numbers.</p>
+          </div>
+          <div className="space-y-2">
+            <h2 className="font-semibold">Style <span className="font-normal text-muted-foreground">(optional)</span></h2>
+            <div className="flex flex-wrap gap-2">
+              {STYLES.map((s) => (
+                <Button key={s} size="sm" variant={style === s ? "default" : "outline"} onClick={() => setStyle(style === s ? null : s)}>{s}</Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex justify-between">
+            <Button variant="outline" onClick={() => setStep(0)}><ArrowLeft className="size-4" /> Back</Button>
+            <Button onClick={generate} disabled={prompt.trim().length < 5}><Sparkles className="size-4" /> Make 3 designs</Button>
+          </div>
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">{writing ? "Writing the brief…" : brief?.title ?? "Pick one"}</h2>
+              {brief && <p className="text-sm text-muted-foreground">“{brief.text.headline}” · {brief.text.cta}</p>}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {sizes.map((s) => (
+                <Button key={s} size="sm" variant={preview === s ? "default" : "ghost"} onClick={() => setPreview(s)}>{sizeById(s)?.label}</Button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {[0, 1, 2].map((i) => {
+              const slot = slots[i];
+              const tpl = TEMPLATES.find((t) => t.id === brief?.variations[i]?.template);
+              const size = sizeById(preview);
+              return (
+                <div key={i} className="space-y-2 rounded-xl border p-3">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">Variation {i + 1}</span>
+                    <span className="text-xs text-muted-foreground">{tpl?.label}</span>
+                  </div>
+                  <div className="grid place-items-center overflow-hidden rounded-lg bg-muted" style={{ aspectRatio: size ? `${size.w} / ${size.h}` : "1" }}>
+                    {slot?.state === "done" && slot.versionId
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={renderUrl(slot.versionId, preview)} alt={`Variation ${i + 1}`} className="size-full object-contain" />
+                      : slot?.state === "error"
+                        ? <p className="p-4 text-center text-sm text-destructive">{slot.error}</p>
+                        : <span className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {writing ? "Writing…" : "Painting…"}</span>}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" className="flex-1" disabled={slot?.state !== "done" || saving !== null} onClick={() => slot?.versionId && keep(slot.versionId)}>
+                      {saving === slot?.versionId ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Use this
+                    </Button>
+                    <Button size="sm" variant="outline" aria-label="New picture" disabled={!creativeId || slot?.state === "busy"} onClick={() => creativeId && paint(creativeId, [i])}>
+                      <RefreshCw className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex justify-between">
+            <Button variant="outline" disabled={busy} onClick={() => { setStep(1); setSlots([]); setCreativeId(null); setBrief(null); }}><ArrowLeft className="size-4" /> Change the idea</Button>
+            <p className="self-center text-xs text-muted-foreground">Each picture takes about 20–60 seconds. The words are added by Redial, so they&apos;re always spelled right.</p>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
