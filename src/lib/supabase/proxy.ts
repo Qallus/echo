@@ -5,8 +5,9 @@ import { safeNext } from "@/lib/safe-next";
 // /.well-known: OAuth discovery for the MCP connector (fetched without a session).
 // /live-agents: the public Live Agents browse, profiles and how-it-works pages.
 // /l: tracked short links in texts and campaigns.
+// /d: a design's landing page (lead form).
 // /robots.txt, /sitemap.xml, /llms.txt: read by search engines and AI assistants.
-const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/.well-known", "/book", "/card", "/s", "/live-agents", "/l",
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password", "/auth", "/.well-known", "/book", "/card", "/s", "/live-agents", "/l", "/d",
   "/robots.txt", "/sitemap.xml", "/llms.txt",
   // Feature, industry and comparison pages, and ad landing pages.
   "/features", "/for", "/vs", "/lp"];

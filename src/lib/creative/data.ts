@@ -97,14 +97,14 @@ export type CreativeVersion = { id: string; label: string | null; created_at: st
 export type CreativeDetail = {
   id: string; title: string; type: string; status: string; sizes: string[]; prompt: string | null;
   current_version_id: string | null; logo: string | null; versions: CreativeVersion[];
-  brand_kit_id: string | null;
+  brand_kit_id: string | null; contact_id: string | null;
 };
 
 /** One design with every saved version, newest first (for the editor). */
 export async function getCreative(id: string): Promise<CreativeDetail | null> {
   const db = await createClient();
   const [{ data: c }, { data: versions }] = await Promise.all([
-    db.from("creatives").select("id, title, type, status, sizes, prompt, current_version_id, brand_kit_id, brief").eq("id", id).maybeSingle(),
+    db.from("creatives").select("id, title, type, status, sizes, prompt, current_version_id, brand_kit_id, contact_id, brief").eq("id", id).maybeSingle(),
     db.from("creative_versions").select("id, label, created_at, layout, art").eq("creative_id", id).order("created_at", { ascending: false }).limit(200),
   ]);
   if (!c) return null;
@@ -145,4 +145,31 @@ export async function listKitVersions(kitId: string): Promise<KitVersion[]> {
   const db = await createClient();
   const { data } = await db.from("creative_brand_kit_versions").select("id, version, note, created_at").eq("kit_id", kitId).order("version", { ascending: false }).limit(50);
   return (data ?? []) as KitVersion[];
+}
+
+export type SendContact = { id: string; name: string; company: string | null; email: string | null; phone: string | null; role: string };
+export type SendPage = { slug: string; headline: string; body: string | null; cta: string; published: boolean; views: number; leads: number };
+export type SendData = { contacts: SendContact[]; page: SendPage | null };
+
+/** What the editor's Send sheet needs: Redial's contacts and the design's landing page. */
+export async function getSendData(creativeId: string): Promise<SendData> {
+  const db = await createClient();
+  const [{ data: contacts, error }, { data: page }] = await Promise.all([
+    db.from("crm_contacts").select("id, first_name, last_name, company_name, email, phone, role").is("workspace_id", null).neq("status", "archived")
+      .order("updated_at", { ascending: false }).limit(3000),
+    db.from("creative_pages").select("id, slug, headline, body, cta, published, views").eq("creative_id", creativeId).maybeSingle(),
+  ]);
+  if (error) console.error("[design send contacts]", error.message);
+  let leads = 0;
+  if (page) {
+    const { count } = await db.from("creative_page_leads").select("id", { count: "exact", head: true }).eq("page_id", page.id);
+    leads = count ?? 0;
+  }
+  return {
+    contacts: (contacts ?? []).map((c) => ({
+      id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.company_name || c.email || "Unnamed",
+      company: c.company_name, email: c.email, phone: c.phone, role: c.role,
+    })),
+    page: page ? { slug: page.slug, headline: page.headline, body: page.body, cta: page.cta, published: page.published, views: page.views, leads } : null,
+  };
 }

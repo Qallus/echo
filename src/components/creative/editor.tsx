@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Download, History, Loader2, MonitorSmartphone, RotateCcw, Save } from "lucide-react";
+import { ArrowLeft, Check, Download, History, Loader2, MonitorSmartphone, RotateCcw, Save, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { chooseVariation } from "@/lib/creative/actions";
-import type { CreativeDetail, CreativeVersion } from "@/lib/creative/data";
+import type { CreativeDetail, CreativeVersion, SendData } from "@/lib/creative/data";
 import { addCreativeSize, chatEdit, paintArt, renameCreative, saveVersion, setApproved, setCreativeKit, type Art } from "@/lib/creative/editor-actions";
 import { applyKit } from "@/lib/creative/kit-look";
 import { TEMPLATES, type Layout, type TemplateId } from "@/lib/creative/layout";
@@ -18,6 +18,7 @@ import { Pick } from "@/components/ui/pick";
 import { statusLabel, type BrandKit, type CreativeStatus } from "@/lib/creative/types";
 import { EditorPanel, type ChatLine } from "./editor-panel";
 import { PrintGuides, PrintPanel } from "./print-panel";
+import { SendPanel } from "./send-panel";
 import { cn } from "@/lib/utils";
 
 type Draft = { layout: Layout; art: Art };
@@ -28,7 +29,7 @@ const savedUrl = (v: string, size: string, max?: number) => `/api/creative/rende
 
 // One design: live preview at every size, edits by hand or by asking, a new
 // picture when needed, saved versions to go back to, and Approve.
-export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; kits: BrandKit[] }) {
+export function CreativeEditor({ creative, kits, send }: { creative: CreativeDetail; kits: BrandKit[]; send: SendData }) {
   const router = useRouter();
   const start = creative.versions.find((v) => v.id === creative.current_version_id) ?? creative.versions[0];
   const [base, setBase] = useState<Draft>(() => fromVersion(start));
@@ -42,11 +43,12 @@ export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; k
   const [painting, setPainting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kitId, setKitId] = useState(creative.brand_kit_id);
   const logo = kits.find((k) => k.id === kitId)?.logo_path ?? creative.logo;
   const dirty = !same(draft, base);
-  const approved = creative.status === "approved";
+  const approved = creative.status === "approved" || creative.status === "sent";
 
   // Live preview: redraw the draft at the chosen size a moment after each change.
   const body = useMemo(() => JSON.stringify({ layout: draft.layout, art: draft.art.path, size, max: 1080 }), [draft.layout, draft.art.path, size]);
@@ -170,12 +172,13 @@ export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; k
           {approved
             ? <Button variant="outline" onClick={() => approve(false)}><RotateCcw className="size-4" /> Back to draft</Button>
             : <Button variant="outline" onClick={() => approve(true)} disabled={dirty} title={dirty ? "Save first" : undefined}><Check className="size-4" /> Approve</Button>}
+          <Button variant="outline" onClick={() => setSendOpen(true)}><Send className="size-4" /> Send</Button>
           <Button onClick={save} disabled={!dirty || saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save</Button>
         </div>
       </div>
 
       {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
-      {approved && <p className="text-sm text-muted-foreground">Approved. Saving a change puts it back to draft until it&apos;s approved again.</p>}
+      {approved && <p className="text-sm text-muted-foreground">{creative.status === "sent" ? "Sent" : "Approved"}. Saving a change puts it back to draft until it&apos;s approved again.</p>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-3">
@@ -231,6 +234,8 @@ export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; k
           chat={chat} onAsk={ask} asking={asking} onPaint={() => paint(draft.art.prompt)} painting={painting}
           kits={kits} kitId={kitId} onKit={changeKit} />
       </div>
+
+      <SendPanel open={sendOpen} onOpenChange={setSendOpen} creative={creative} size={size} dirty={dirty} send={send} />
 
       <Sheet open={versionsOpen} onOpenChange={setVersionsOpen}>
         <SheetContent className="w-full overflow-y-auto p-5 sm:max-w-md">

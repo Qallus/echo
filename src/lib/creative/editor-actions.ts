@@ -41,7 +41,7 @@ export async function saveVersion(creativeId: string, draft: { layout: Layout; a
     const { data: v, error } = await db.from("creative_versions").insert({ creative_id: creativeId, label, layout: layout.data, art }).select("id").single();
     if (error) throw new Error(error.message);
     const { error: upErr } = await db.from("creatives")
-      .update({ current_version_id: v.id, cover_path: art.path, ...(c.status === "approved" ? { status: "draft" } : {}) })
+      .update({ current_version_id: v.id, cover_path: art.path, ...(c.status === "approved" || c.status === "sent" ? { status: "draft" } : {}) })
       .eq("id", creativeId);
     if (upErr) throw new Error(upErr.message);
     refresh(creativeId);

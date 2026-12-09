@@ -17,12 +17,15 @@ const done = <T extends Result>(r: T): T => { revalidatePath("/admin/communicati
 
 // Sends from Echo's number. Refuses numbers that texted STOP. Logs on the CRM
 // timeline when the number belongs to a contact (or a contact/deal is given).
-export async function sendText(input: { to: string; body: string; contactId?: string | null; dealId?: string | null }): Promise<Result> {
+// `mediaUrl` (a public https image) makes it an MMS, e.g. a design from /design.
+export async function sendText(input: { to: string; body: string; contactId?: string | null; dealId?: string | null; mediaUrl?: string | null }): Promise<Result> {
   await requireStaff("comms.manage");
   const to = e164(input.to);
   const body = text(input.body, 1600);
   if (!to) return { error: "Enter a valid phone number, e.g. (480) 555-0142." };
   if (!body) return { error: "Write a message." };
+  const media = input.mediaUrl && /^https:\/\/[^\s]+$/.test(input.mediaUrl) ? input.mediaUrl : undefined;
+  if (input.mediaUrl && !media) return { error: "The picture needs a public https link." };
   const supabase = await createClient();
   const { data: optedOut } = await supabase.from("phone_opt_outs").select("number").eq("number", to).maybeSingle();
   if (optedOut) return { error: "This number replied STOP. They have to text START before you can text them." };
@@ -36,7 +39,7 @@ export async function sendText(input: { to: string; body: string; contactId?: st
     contactId = match?.id ?? null;
     companyId = match?.company_id ?? null;
   }
-  const res = await twilioSms(to, body);
+  const res = await twilioSms(to, body, undefined, media);
   await supabase.from("phone_messages").insert({
     direction: "outbound", from_number: (await phoneNumber()) ?? "", to_number: to, body, status: res.ok ? res.status ?? "queued" : "failed",
     error: res.error?.slice(0, 500) ?? null, twilio_sid: res.sid ?? null, contact_id: contactId, deal_id: ref(input.dealId),
@@ -44,11 +47,11 @@ export async function sendText(input: { to: string; body: string; contactId?: st
   if (!res.ok) return { error: res.error ?? "Couldn't send." };
   if (contactId || input.dealId) {
     await supabase.from("crm_activities").insert({
-      kind: "sms", direction: "outbound", body, status: "sent", to_addr: to, contact_id: contactId, company_id: companyId, deal_id: ref(input.dealId),
+      kind: "sms", direction: "outbound", body: media ? `${body}\n\n[Picture: ${media}]` : body, status: "sent", to_addr: to, contact_id: contactId, company_id: companyId, deal_id: ref(input.dealId),
     });
   }
-  await adminAudit(supabase, "comms.text.send", { type: "phone", id: to }, { contact_id: contactId, deal_id: ref(input.dealId) });
-  return done({ ok: "Text sent." });
+  await adminAudit(supabase, "comms.text.send", { type: "phone", id: to }, { contact_id: contactId, deal_id: ref(input.dealId), mms: !!media });
+  return done({ ok: media ? "Picture text sent." : "Text sent." });
 }
 
 // Who a scheduled text would reach, the final message and anything blocking it.

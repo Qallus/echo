@@ -25,13 +25,14 @@ const auth = (e: { sid?: string; token?: string }) => `Basic ${Buffer.from(`${e.
 const api = (sid: string | undefined, path: string) => `https://api.twilio.com/2010-04-01/Accounts/${sid}${path}`;
 
 // `from`: send from a Redial line's own number (defaults to Redial's number).
-export async function twilioSms(to: string, body: string, from?: string): Promise<{ ok: boolean; sid?: string; status?: string; error?: string }> {
+// `mediaUrl`: a public https image, which makes it an MMS.
+export async function twilioSms(to: string, body: string, from?: string, mediaUrl?: string): Promise<{ ok: boolean; sid?: string; status?: string; error?: string }> {
   const e = await env();
   if (!e.sid || !e.token || !(from || e.from)) return { ok: false, error: "Texting isn't set up (Admin → Settings → Integrations → Twilio)." };
   try {
     const res = await fetch(api(e.sid, "/Messages.json"), {
       method: "POST", headers: { Authorization: auth(e), "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ To: to, From: (from || e.from)!, Body: body, StatusCallback: siteUrl("/api/webhooks/twilio/sms-status") }),
+      body: new URLSearchParams({ To: to, From: (from || e.from)!, Body: body, StatusCallback: siteUrl("/api/webhooks/twilio/sms-status"), ...(mediaUrl ? { MediaUrl: mediaUrl } : {}) }),
     });
     const json = (await res.json().catch(() => ({}))) as { sid?: string; status?: string; message?: string };
     return res.ok ? { ok: true, sid: json.sid, status: json.status } : { ok: false, error: json.message ?? `Twilio ${res.status}` };
