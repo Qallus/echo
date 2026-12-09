@@ -13,6 +13,7 @@ import { prospectE164 } from "@/lib/prospects/phone";
 import { searchPlacesText, type PlaceResult } from "@/lib/prospects/places";
 import { monthSpent } from "@/lib/prospects/runner";
 import { loadProspecting } from "@/lib/prospects/settings";
+import { insertPlaces } from "@/lib/prospects/ops";
 import { createClient } from "@/lib/supabase/server";
 import { checkSite, cleanWebsite } from "./site";
 import { FINGERPRINT_CATEGORIES, RESULT_STATUSES, type Fingerprint, type LeadGenSearch, type ResultPatch, type ResultStatus, type SearchInput } from "./types";
@@ -399,4 +400,33 @@ export async function deleteFingerprint(id: string): Promise<Result> {
   await adminAudit(db, "lead_gen.fingerprint.delete", { type: "lead_gen_fingerprint", id });
   refresh();
   return { ok: "Deleted." };
+}
+
+// Look up carriers: Lookup runs on the Prospects list, so the picked
+// businesses join it first (by phone; ones already there are reused).
+// Returns their prospect ids for the Lookup panel.
+export async function resultsToProspects(ids: string[]): Promise<Result & { prospectIds?: string[]; noPhone?: number }> {
+  await requireStaff("crm.manage");
+  const list = uuids(ids).slice(0, 200);
+  if (!list.length) return { error: "Nothing selected." };
+  const db = await createClient();
+  const { data, error } = await db.from("lead_gen_results")
+    .select("place_id, name, phone, phone_e164, website, address, city, state, zip, category, rating, reviews, latitude, longitude")
+    .is("workspace_id", null).in("id", list);
+  if (error) return { error: error.message };
+  const rows = (data ?? []).filter((r) => r.phone_e164 || r.phone);
+  const noPhone = (data ?? []).length - rows.length;
+  if (!rows.length) return { error: "None of these have a phone number." };
+  const places: PlaceResult[] = rows.map((r) => ({
+    placeId: r.place_id ?? "", name: r.name, phone: r.phone, phoneE164: r.phone_e164, website: r.website,
+    address: r.address, address2: null, city: r.city, state: r.state, zip: r.zip, country: "US", category: r.category,
+    rating: r.rating == null ? null : Number(r.rating), reviews: r.reviews, lat: r.latitude, lng: r.longitude, open: true,
+  }));
+  const added = await insertPlaces(db, places, "lead-gen");
+  if (added.error) return { error: added.error };
+  const phones = [...new Set(rows.map((r) => prospectE164(String(r.phone_e164 ?? r.phone ?? ""))).filter((p): p is string => Boolean(p)))];
+  const { data: found, error: e2 } = await db.from("prospects").select("id").is("workspace_id", null).in("phone_e164", phones);
+  if (e2) return { error: e2.message };
+  revalidatePath("/admin/prospects");
+  return { prospectIds: (found ?? []).map((p) => p.id as string), noPhone };
 }

@@ -67,6 +67,8 @@ export type CollectionProps<T> = {
   columns: CollectionColumn<T>[];
   searchText: (row: T) => string;
   filters?: CollectionFilter<T>[];
+  /** Filters as the searchable multi-select on every screen size, not chips (long filter lists). */
+  filterSelect?: boolean;
   /** Turns on the map view. */
   location?: (row: T) => { lat: number; lng: number } | null;
   /** Turns on the calendar view (ISO date or datetime). */
@@ -165,13 +167,13 @@ export function CollectionView<T>(p: CollectionProps<T>) {
 
       {p.filters && p.filters.length > 1 && (
         <>
-          {/* Phones: one searchable multi-select instead of chips. */}
+          {/* Phones (and long lists everywhere): one searchable multi-select instead of chips. */}
           {(
-            <MultiCombobox className="md:hidden" label={`Filter ${many}`} placeholder={`${p.filters[0].label} ${many}: type to filter…`}
+            <MultiCombobox className={p.filterSelect ? "md:max-w-md" : "md:hidden"} label={`Filter ${many}`} placeholder={`${p.filters[0].label} ${many}: type to filter…`}
               options={p.filters.slice(1).map((f) => ({ value: f.id, label: f.label, count: p.items.filter(f.test).length }))}
               value={chosen} onChange={setChosen} />
           )}
-          <div className="flex flex-wrap gap-2 max-md:hidden">
+          {!p.filterSelect && <div className="flex flex-wrap gap-2 max-md:hidden">
             {p.filters.map((f, i) => {
               const on = chosen.length ? chosen.includes(f.id) : i === 0;
               return (
@@ -181,7 +183,7 @@ export function CollectionView<T>(p: CollectionProps<T>) {
                 </button>
               );
             })}
-          </div>
+          </div>}
         </>
       )}
 

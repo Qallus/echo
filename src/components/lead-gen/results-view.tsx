@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Archive, CalendarClock, ExternalLink, Fingerprint as FingerprintIcon, GitBranchPlus, Globe, Kanban, Mail, MapPin, MessageSquare, Pencil, Phone,
-  Plus, RefreshCw, Star, Trash2, UserPlus, X,
+  Plus, Radar, RefreshCw, Star, Trash2, UserPlus, X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,9 @@ import { CollectionView, type CollectionAction } from "@/components/collection/c
 import { muted } from "@/components/collection/kit";
 import { ComposeDialog, type Person } from "@/components/admin/comms/compose-dialog";
 import { StatRow, StatTile } from "@/components/admin/crm/crm-kit";
-import { checkSites, deleteResults, resultsToLeads, scheduleFollowUp, setResultStatus, updateResult } from "@/lib/lead-gen/actions";
+import { LookupPanel } from "@/app/(admin)/admin/prospects/lookup-panel";
+import { LINE_TYPES } from "@/lib/prospects/types";
+import { checkSites, deleteResults, resultsToLeads, resultsToProspects, scheduleFollowUp, setResultStatus, updateResult } from "@/lib/lead-gen/actions";
 import { RESULT_STATUSES, SITE_STATUSES, type Fingerprint, type LeadGenResult, type LeadGenSearch, type ResultPatch, type ResultStatus } from "@/lib/lead-gen/types";
 import { cn } from "@/lib/utils";
 
@@ -36,8 +38,8 @@ export function StatusBadge({ status }: { status: ResultStatus }) {
   return <Badge className={cn("border-transparent", s.tone)}>{s.label}</Badge>;
 }
 
-export function ResultsView({ results, prints, searches, readOnly }: {
-  results: LeadGenResult[]; prints: Fingerprint[]; searches: Pick<LeadGenSearch, "id" | "name">[]; readOnly: boolean;
+export function ResultsView({ results, prints, searches, readOnly, canLookup }: {
+  results: LeadGenResult[]; prints: Fingerprint[]; searches: Pick<LeadGenSearch, "id" | "name">[]; readOnly: boolean; canLookup: boolean;
 }) {
   const router = useRouter();
   const [list, setList] = useState(results);
@@ -48,6 +50,7 @@ export function ResultsView({ results, prints, searches, readOnly }: {
   const [scheduling, setScheduling] = useState<LeadGenResult[] | null>(null);
   const [composeTo, setComposeTo] = useState<Person[] | null>(null);
   const [reading, setReading] = useState<string | null>(null);
+  const [lookup, setLookup] = useState<{ ids: string[]; label: string } | null>(null);
   const [pending, start] = useTransition();
   const [now] = useState(() => Date.now());
 
@@ -109,6 +112,17 @@ export function ResultsView({ results, prints, searches, readOnly }: {
     window.open(`sms:${r.phone_e164}`, "_self");
   };
 
+  // Carrier lookup: the businesses join Prospects (where Lookup lives), then
+  // the same panel shows the cost, asks, and runs it.
+  const lookUp = (rows: LeadGenResult[]) => start(async () => {
+    const r = await resultsToProspects(ids(rows));
+    if (r.error || !r.prospectIds?.length) { setMsg({ error: r.error ?? "None of these have a phone number." }); return; }
+    if (r.noPhone) setMsg({ ok: `${r.noPhone} ${r.noPhone === 1 ? "has" : "have"} no phone number and ${r.noPhone === 1 ? "was" : "were"} skipped.` });
+    setLookup({ ids: r.prospectIds, label: `${r.prospectIds.length} selected` });
+  });
+  const line = (r: LeadGenResult) => (r.lookup ? [LINE_TYPES[r.lookup.line_type ?? ""] ?? r.lookup.line_type, r.lookup.carrier_name].filter(Boolean).join(" · ") || "Looked up" : null);
+  const lineTypes = [...new Set(list.map((r) => r.lookup?.line_type).filter((t): t is string => Boolean(t)))];
+
   const actions: CollectionAction<LeadGenResult>[] = [
     ...(readOnly ? [] : [
       { label: "Add to pipeline", icon: GitBranchPlus, run: (rows: LeadGenResult[]) => done(resultsToLeads(ids(rows), true)) },
@@ -122,6 +136,7 @@ export function ResultsView({ results, prints, searches, readOnly }: {
       { label: "Edit", icon: Pencil, single: true, run: ([r]: LeadGenResult[]) => setEditing(r) },
       { label: "Status", icon: Kanban, options: RESULT_STATUSES.map((s) => ({ value: s.id, label: s.label })), pick: (rows: LeadGenResult[], v: string) => done(setResultStatus(ids(rows), v as ResultStatus)) },
       { label: "Read website again", icon: RefreshCw, run: (rows: LeadGenResult[]) => readSites(rows) },
+      ...(canLookup ? [{ label: "Look up carriers", icon: Radar, run: lookUp }] : []),
       { label: "Archive", icon: Archive, run: (rows: LeadGenResult[]) => done(setResultStatus(ids(rows), "archived")) },
       { label: "Delete", icon: Trash2, destructive: true,
         run: (rows: LeadGenResult[]) => confirm(`Delete ${rows.length === 1 ? rows[0].name : `${rows.length} businesses`}? Leads already added stay in your CRM.`) && done(deleteResults(ids(rows))) },
@@ -153,6 +168,7 @@ export function ResultsView({ results, prints, searches, readOnly }: {
         badge={(r) => <StatusBadge status={r.status} />}
         meta={(r) => (r.follow_up_at ? `Follow up ${new Date(r.follow_up_at).toLocaleDateString()}` : host(r.website) ?? "")}
         searchText={(r) => `${r.name} ${soft(r).join(" ")} ${r.category ?? ""} ${r.city ?? ""} ${r.state ?? ""} ${r.zip ?? ""} ${r.website ?? ""} ${r.email ?? ""} ${r.phone ?? ""} ${r.notes ?? ""} ${searchName.get(r.search_id ?? "") ?? ""}`}
+        filterSelect
         filters={[
           { id: "match", label: "Use your software", test: (r) => r.software.length > 0 && r.status !== "archived" },
           { id: "new", label: "New", test: (r) => r.status === "new" },
@@ -162,6 +178,8 @@ export function ResultsView({ results, prints, searches, readOnly }: {
           { id: "nomatch", label: "No match", test: (r) => r.site_status === "checked" && !r.software.length },
           { id: "pending", label: "Not read yet", test: (r) => r.site_status === "pending" },
           { id: "followup", label: "Follow-ups", test: (r) => Boolean(r.follow_up_at) },
+          ...lineTypes.map((t) => ({ id: `line-${t}`, label: LINE_TYPES[t] ?? t, test: (r: LeadGenResult) => r.lookup?.line_type === t })),
+          { id: "nolookup", label: "Carrier not looked up", test: (r) => Boolean(r.phone_e164) && !r.lookup },
           { id: "archived", label: "Archived", test: (r) => r.status === "archived" },
           { id: "all", label: "All", test: () => true },
         ]}
@@ -174,6 +192,7 @@ export function ResultsView({ results, prints, searches, readOnly }: {
           { id: "category", label: "Category", cell: (r) => muted(r.category), sort: (r) => r.category },
           { id: "city", label: "City", cell: (r) => muted(where(r) || null), sort: (r) => where(r) || null },
           { id: "phone", label: "Phone", cell: (r) => muted(r.phone), sort: (r) => r.phone },
+          { id: "line", label: "Line", cell: (r) => muted(line(r)), sort: (r) => line(r) },
           { id: "email", label: "Email", cell: (r) => muted(r.email), sort: (r) => r.email },
           { id: "rating", label: "Rating", cell: (r) => (r.rating != null ? `${r.rating.toFixed(1)} (${r.reviews ?? 0})` : muted(null)), sort: (r) => r.rating },
           { id: "website", label: "Website", cell: (r) => muted(host(r.website)), sort: (r) => host(r.website) },
@@ -190,7 +209,7 @@ export function ResultsView({ results, prints, searches, readOnly }: {
         date={(r) => r.follow_up_at ?? r.created_at}
         actions={actions}
         preview={(r, close) => (
-          <ResultPreview r={r} names={names} search={searchName.get(r.search_id ?? "") ?? null} readOnly={readOnly} pending={pending}
+          <ResultPreview r={r} line={line(r)} names={names} search={searchName.get(r.search_id ?? "") ?? null} readOnly={readOnly} pending={pending}
             onPipeline={() => run(() => resultsToLeads([r.id], true))} onLead={() => run(() => resultsToLeads([r.id]))}
             onEdit={() => { close(); setEditing(r); }} onSchedule={() => { close(); setScheduling([r]); }}
             onCall={() => call([r])} onEmail={() => { close(); email([r]); }} onRecheck={() => readSites([r])} />
@@ -204,6 +223,7 @@ export function ResultsView({ results, prints, searches, readOnly }: {
         empty="Nothing found yet. Run a search from the Searches tab."
       />
 
+      {lookup && <LookupPanel ids={lookup.ids} label={lookup.label} onClose={() => { setLookup(null); router.refresh(); }} />}
       {editing && <EditPanel r={editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); setMsg({ ok: m }); router.refresh(); }} />}
       {scheduling && <SchedulePanel rows={scheduling} onClose={() => setScheduling(null)} onDone={(m) => { setScheduling(null); setMsg(m); router.refresh(); }} />}
       {composeTo && <ComposeDialog initial={composeTo} people={composeTo} onClose={() => setComposeTo(null)}
@@ -212,8 +232,8 @@ export function ResultsView({ results, prints, searches, readOnly }: {
   );
 }
 
-function ResultPreview({ r, names, search, readOnly, pending, onPipeline, onLead, onEdit, onSchedule, onCall, onEmail, onRecheck }: {
-  r: LeadGenResult; names: Map<string, string>; search: string | null; readOnly: boolean; pending: boolean;
+function ResultPreview({ r, line, names, search, readOnly, pending, onPipeline, onLead, onEdit, onSchedule, onCall, onEmail, onRecheck }: {
+  r: LeadGenResult; line: string | null; names: Map<string, string>; search: string | null; readOnly: boolean; pending: boolean;
   onPipeline: () => void; onLead: () => void; onEdit: () => void; onSchedule: () => void; onCall: () => void; onEmail: () => void; onRecheck: () => void;
 }) {
   return (
@@ -237,6 +257,7 @@ function ResultPreview({ r, names, search, readOnly, pending, onPipeline, onLead
 
       <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2">
         <dt className="text-muted-foreground">Phone</dt><dd>{r.phone ? <a href={`tel:${r.phone_e164 ?? r.phone}`} className="hover:underline">{r.phone}</a> : "—"}</dd>
+        <dt className="text-muted-foreground">Phone line</dt><dd>{line ?? "Not looked up"}{r.lookup?.caller_name ? ` · ${r.lookup.caller_name}` : ""}</dd>
         <dt className="text-muted-foreground">Email</dt><dd className="break-all">{r.email ?? "—"}</dd>
         <dt className="text-muted-foreground">Website</dt><dd className="break-all">{r.website ? <a href={r.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline"><Globe className="size-3" />{host(r.website)}</a> : "—"}</dd>
         <dt className="text-muted-foreground">Address</dt><dd className="flex items-start gap-1">{r.city ? <><MapPin className="mt-0.5 size-3 shrink-0" />{[r.address, r.city, r.state, r.zip].filter(Boolean).join(", ")}</> : "—"}</dd>

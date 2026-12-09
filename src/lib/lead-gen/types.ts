@@ -52,6 +52,8 @@ export type LeadGenResult = {
   software: string[]; evidence: Evidence[]; site_status: SiteStatus; checked_at: string | null;
   status: ResultStatus; contact_id: string | null; notes: string | null; follow_up_at: string | null;
   created_at: string; updated_at: string;
+  /** The carrier lookup for its phone number, if one has been run (Prospects → Look up). */
+  lookup?: { line_type: string | null; carrier_name: string | null; caller_name: string | null } | null;
 };
 
 export type ResultPatch = Partial<Pick<LeadGenResult, "name" | "website" | "phone" | "email" | "address" | "city" | "state" | "zip" | "category" | "notes">>;
