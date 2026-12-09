@@ -34,8 +34,27 @@ export const textSchema = z.object({
 });
 export type LayoutText = z.infer<typeof textSchema>;
 
-/** `logo`: the brand kit's logo (a storage path), drawn in place of the brand name. */
-export type Layout = { template: TemplateId; colors: Colors; text: LayoutText; logo?: string | null };
+/** `logo`: the brand kit's logo (a storage path), drawn in place of the brand name.
+ *  `scale`: headline size (1 = automatic). `bySize`: a different template for one size. */
+export type Layout = {
+  template: TemplateId; colors: Colors; text: LayoutText; logo?: string | null;
+  scale?: number; bySize?: Record<string, { template?: TemplateId }>;
+};
+
+const templateId = z.enum(["photo", "sticker", "split"]);
+
+/** What the editor may save or preview (checked on the server). */
+export const layoutSchema = z.object({
+  template: templateId,
+  colors: colorsSchema,
+  text: textSchema,
+  logo: z.string().regex(/^redial\/[\w./-]+$/).max(400).nullable().optional(),
+  scale: z.number().min(0.6).max(1.5).optional(),
+  bySize: z.record(z.string().max(20), z.object({ template: templateId.optional() })).optional(),
+});
+
+/** The layout for one size: its own template if it has one. */
+export const forSize = (l: Layout, size: string): Layout => ({ ...l, template: l.bySize?.[size]?.template ?? l.template });
 
 export const briefSchema = z.object({
   title: z.string().max(80).describe("a short name for this design in the library"),

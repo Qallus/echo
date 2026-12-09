@@ -2,12 +2,13 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, AudioLines, Check, Loader2, Mic, MicOff, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, Loader2, Mic, MicOff, RefreshCw, Sparkles, WandSparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MultiCombobox } from "@/components/ui/multi-combobox";
 import { Textarea } from "@/components/ui/textarea";
 import { useDictation } from "@/hooks/use-dictation";
 import { chooseVariation, makeVariation, startCreative } from "@/lib/creative/actions";
+import { improvePrompt } from "@/lib/creative/editor-actions";
 import type { IdeaRecording } from "@/lib/creative/data";
 import { TEMPLATES, type Brief } from "@/lib/creative/layout";
 import { CAMPAIGN_PACK, DEFAULT_SIZES, DIGITAL_SIZES, sizeById } from "@/lib/creative/sizes";
@@ -43,6 +44,7 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
   const [businessKey, setBusinessKey] = useState<string | null>(null);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [improving, setImproving] = useState(false);
 
   // Speaking adds after whatever is already typed.
   const before = useRef("");
@@ -50,6 +52,14 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
   const talk = () => {
     if (!dictation.listening) before.current = prompt && !prompt.endsWith(" ") ? `${prompt} ` : prompt;
     dictation.toggle();
+  };
+
+  const improve = async () => {
+    setImproving(true);
+    setError(null);
+    const r = await improvePrompt(prompt);
+    setImproving(false);
+    if (r.ok) setPrompt(r.data); else setError(r.error);
   };
 
   const pickType = (t: string) => { setType(t); setSizes(DEFAULT_SIZES[t] ?? ["square"]); };
@@ -87,8 +97,7 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
     const r = await chooseVariation(creativeId, versionId);
     setSaving(null);
     if (!r.ok) { setError(r.error); return; }
-    router.push("/design");
-    router.refresh();
+    router.push(`/design/${creativeId}`);
   };
 
   const busy = writing || slots.some((s) => s.state === "busy");
@@ -164,11 +173,16 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">Your idea</h2>
-              {dictation.supported && (
-                <Button size="sm" variant={dictation.listening ? "default" : "outline"} onClick={talk}>
-                  {dictation.listening ? <><MicOff className="size-4" /> Stop</> : <><Mic className="size-4" /> Speak</>}
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={improve} disabled={improving || prompt.trim().length < 5}>
+                  {improving ? <Loader2 className="size-4 animate-spin" /> : <WandSparkles className="size-4" />} Improve my idea
                 </Button>
-              )}
+                {dictation.supported && (
+                  <Button size="sm" variant={dictation.listening ? "default" : "outline"} onClick={talk}>
+                    {dictation.listening ? <><MicOff className="size-4" /> Stop</> : <><Mic className="size-4" /> Speak</>}
+                  </Button>
+                )}
+              </div>
             </div>
             <Textarea rows={6} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={8000}
               placeholder="Example: Taquería La Trokita, $18 TGIF combo (taco, chips and a drink), Fridays only, 1150 S Flower St. Fun, sunny, street-food feel." />

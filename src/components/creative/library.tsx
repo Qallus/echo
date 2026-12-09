@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CircleDot, Download, FileStack, ImageIcon, Plus, Sparkles } from "lucide-react";
+import { CircleDot, Download, FileStack, ImageIcon, PenLine, Plus, Sparkles } from "lucide-react";
 import { CollectionView, type CollectionFilter } from "@/components/collection/collection-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,7 @@ function SizesPreview({ c }: { c: Creative }) {
   if (!c.current_version_id) return <p className="text-sm text-muted-foreground">No picture was kept for this design yet.</p>;
   return (
     <div className="space-y-5">
+      <Button render={<Link href={`/design/${c.id}`} />} nativeButton={false}><PenLine className="size-4" /> Edit design</Button>
       {c.prompt && <p className="text-sm text-muted-foreground">{c.prompt}</p>}
       {c.sizes.map((id) => {
         const s = sizeById(id);

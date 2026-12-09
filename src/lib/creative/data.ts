@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import type { Layout } from "./layout";
 import type { BrandKit, Business, Creative } from "./types";
 
 // Redial's own designs (workspace_id null; staff only while Design is built).
@@ -90,4 +91,22 @@ export async function listIdeaRecordings(): Promise<IdeaRecording[]> {
     return [];
   }
   return (data ?? []).map((r) => ({ id: r.id, title: r.title || "Untitled recording", createdAt: r.created_at }));
+}
+
+export type CreativeVersion = { id: string; label: string | null; created_at: string; layout: Layout; art: { path: string | null; prompt: string; provider?: string; model?: string } };
+export type CreativeDetail = {
+  id: string; title: string; type: string; status: string; sizes: string[]; prompt: string | null;
+  current_version_id: string | null; logo: string | null; versions: CreativeVersion[];
+};
+
+/** One design with every saved version, newest first (for the editor). */
+export async function getCreative(id: string): Promise<CreativeDetail | null> {
+  const db = await createClient();
+  const [{ data: c }, { data: versions }] = await Promise.all([
+    db.from("creatives").select("id, title, type, status, sizes, prompt, current_version_id, brief").eq("id", id).maybeSingle(),
+    db.from("creative_versions").select("id, label, created_at, layout, art").eq("creative_id", id).order("created_at", { ascending: false }).limit(200),
+  ]);
+  if (!c) return null;
+  const { brief, ...rest } = c;
+  return { ...rest, logo: (brief as { logo?: string | null } | null)?.logo ?? null, versions: (versions ?? []) as CreativeVersion[] };
 }

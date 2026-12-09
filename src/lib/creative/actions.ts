@@ -167,6 +167,7 @@ export async function chooseVariation(creativeId: string, versionId: string): Pr
     const { error } = await db.from("creatives").update({ current_version_id: v.id, cover_path: (v.art as { path?: string }).path ?? null }).eq("id", creativeId);
     if (error) throw new Error(error.message);
     revalidatePath("/design");
+    revalidatePath(`/design/${creativeId}`);
     return { ok: true, data: null };
   } catch (e) {
     return fail(e);
