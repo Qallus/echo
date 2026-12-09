@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Archive, CalendarClock, ExternalLink, Fingerprint as FingerprintIcon, GitBranchPlus, Globe, Kanban, Mail, MapPin, MessageSquare, Pencil, Phone,
-  Plus, Radar, RefreshCw, Star, Trash2, UserPlus, X,
+  LayoutTemplate, Plus, Radar, RefreshCw, Star, Trash2, UserPlus, X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,10 @@ export function ResultsView({ results, prints, searches, readOnly, canLookup }: 
   const counts = new Map<string, number>();
   for (const r of list) for (const s of r.software) counts.set(s, (counts.get(s) ?? 0) + 1);
   const topSoftware = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const pcounts = new Map<string, number>();
+  for (const r of list) for (const s of r.platforms ?? []) pcounts.set(s, (pcounts.get(s) ?? 0) + 1);
+  const topPlatforms = [...pcounts].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const built = (r: LeadGenResult) => (r.platforms ?? []).map((s) => names.get(s) ?? s).join(", ");
 
   const move = (r: LeadGenResult, status: ResultStatus) => {
     if (readOnly || r.status === status) return;
@@ -167,27 +171,28 @@ export function ResultsView({ results, prints, searches, readOnly, canLookup }: 
         subtitle={(r) => [soft(r).join(", ") || SITE_STATUSES[r.site_status], r.category, where(r)].filter(Boolean).join(" · ")}
         badge={(r) => <StatusBadge status={r.status} />}
         meta={(r) => (r.follow_up_at ? `Follow up ${new Date(r.follow_up_at).toLocaleDateString()}` : host(r.website) ?? "")}
-        searchText={(r) => `${r.name} ${soft(r).join(" ")} ${r.category ?? ""} ${r.city ?? ""} ${r.state ?? ""} ${r.zip ?? ""} ${r.website ?? ""} ${r.email ?? ""} ${r.phone ?? ""} ${r.notes ?? ""} ${searchName.get(r.search_id ?? "") ?? ""}`}
-        filterSelect
+        searchText={(r) => `${r.name} ${soft(r).join(" ")} ${built(r)} ${r.category ?? ""} ${r.city ?? ""} ${r.state ?? ""} ${r.zip ?? ""} ${r.website ?? ""} ${r.email ?? ""} ${r.phone ?? ""} ${r.notes ?? ""} ${searchName.get(r.search_id ?? "") ?? ""}`}
         filters={[
           { id: "match", label: "Use your software", test: (r) => r.software.length > 0 && r.status !== "archived" },
-          { id: "new", label: "New", test: (r) => r.status === "new" },
-          { id: "open", label: "Not archived", test: (r) => r.status !== "archived" },
-          ...topSoftware.map(([slug]) => ({ id: `sw-${slug}`, label: names.get(slug) ?? slug, test: (r: LeadGenResult) => r.software.includes(slug) })),
-          { id: "email", label: "Has email", test: (r) => Boolean(r.email) },
-          { id: "nomatch", label: "No match", test: (r) => r.site_status === "checked" && !r.software.length },
-          { id: "pending", label: "Not read yet", test: (r) => r.site_status === "pending" },
-          { id: "followup", label: "Follow-ups", test: (r) => Boolean(r.follow_up_at) },
-          ...lineTypes.map((t) => ({ id: `line-${t}`, label: LINE_TYPES[t] ?? t, test: (r: LeadGenResult) => r.lookup?.line_type === t })),
-          { id: "nolookup", label: "Carrier not looked up", test: (r) => Boolean(r.phone_e164) && !r.lookup },
-          { id: "archived", label: "Archived", test: (r) => r.status === "archived" },
-          { id: "all", label: "All", test: () => true },
+          { id: "new", label: "New", group: "Status", icon: Kanban, test: (r) => r.status === "new" },
+          { id: "open", label: "Not archived", group: "Status", icon: Kanban, test: (r) => r.status !== "archived" },
+          { id: "archived", label: "Archived", group: "Status", icon: Kanban, test: (r) => r.status === "archived" },
+          { id: "all", label: "All", group: "Status", icon: Kanban, test: () => true },
+          ...topSoftware.map(([slug]) => ({ id: `sw-${slug}`, label: names.get(slug) ?? slug, group: "Software", icon: FingerprintIcon, test: (r: LeadGenResult) => r.software.includes(slug) })),
+          ...topPlatforms.map(([slug]) => ({ id: `pf-${slug}`, label: names.get(slug) ?? slug, group: "Built on", icon: LayoutTemplate, test: (r: LeadGenResult) => (r.platforms ?? []).includes(slug) })),
+          { id: "nomatch", label: "No match", group: "Website", icon: Globe, test: (r) => r.site_status === "checked" && !r.software.length },
+          { id: "pending", label: "Not read yet", group: "Website", icon: Globe, test: (r) => r.site_status === "pending" },
+          { id: "email", label: "Has email", group: "Contact", icon: Mail, test: (r) => Boolean(r.email) },
+          ...lineTypes.map((t) => ({ id: `line-${t}`, label: LINE_TYPES[t] ?? t, group: "Phone line", icon: Phone, test: (r: LeadGenResult) => r.lookup?.line_type === t })),
+          { id: "nolookup", label: "Carrier not looked up", group: "Phone line", icon: Phone, test: (r) => Boolean(r.phone_e164) && !r.lookup },
+          { id: "followup", label: "Has a follow-up", group: "Follow-ups", icon: CalendarClock, test: (r) => Boolean(r.follow_up_at) },
         ]}
         columns={[
           { id: "name", label: "Business", cell: (r) => <span className="font-medium">{r.name}</span>, sort: (r) => r.name },
           { id: "software", label: "Software", cell: (r) => (r.software.length
             ? <span className="flex flex-wrap gap-1">{soft(r).map((s) => <Badge key={s} variant="outline" className="font-normal">{s}</Badge>)}</span>
             : muted(SITE_STATUSES[r.site_status])), sort: (r) => soft(r).join(", ") || null },
+          { id: "built", label: "Built on", cell: (r) => muted(built(r) || null), sort: (r) => built(r) || null },
           { id: "status", label: "Status", cell: (r) => <StatusBadge status={r.status} />, sort: (r) => RESULT_STATUSES.findIndex((s) => s.id === r.status) },
           { id: "category", label: "Category", cell: (r) => muted(r.category), sort: (r) => r.category },
           { id: "city", label: "City", cell: (r) => muted(where(r) || null), sort: (r) => where(r) || null },
@@ -246,7 +251,7 @@ function ResultPreview({ r, line, names, search, readOnly, pending, onPipeline, 
           <ul className="space-y-2">
             {r.evidence.map((e) => (
               <li key={e.slug} className="rounded-lg border p-2.5">
-                <p className="font-medium">{names.get(e.slug) ?? e.slug}</p>
+                <p className="font-medium">{names.get(e.slug) ?? e.slug}{r.platforms?.includes(e.slug) && <span className="ml-1.5 text-xs font-normal text-muted-foreground">website platform</span>}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground" title={e.match}>Trace: <code>{e.match}</code></p>
                 <a href={e.page} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-xs hover:underline">Seen on {e.page.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)} <ExternalLink className="size-3" /></a>
               </li>

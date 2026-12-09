@@ -56,7 +56,7 @@ export function SearchForm({ search, prints, pageCents, onClose, onSaved }: {
     onSaved(r.id, run);
   });
 
-  const byCat = FINGERPRINT_CATEGORIES.map((c) => ({ ...c, items: prints.filter((p) => p.category === c.id && p.active) })).filter((c) => c.items.length);
+  const byCat = FINGERPRINT_CATEGORIES.map((c) => ({ ...c, items: prints.filter((p) => p.category === c.id && p.active) })).filter((c) => c.items.length && c.id !== "website"); // platforms aren't matches
 
   return (
     <ResponsivePanel open onOpenChange={(o) => !o && onClose()} id="lead-gen-search" defaultWidth={720} fullHeight

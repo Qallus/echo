@@ -15,12 +15,12 @@ export function LeadGenNav({ newCount }: { newCount: number }) {
     { href: "/leads/lead-gen/software", label: "Software", icon: Fingerprint },
   ];
   return (
-    <nav aria-label="Lead Gen" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav aria-label="Lead Gen" className="flex flex-wrap gap-x-1 border-b">
       {tabs.map(({ href, label, icon: Icon, count }) => {
         const on = path === href;
         return (
           <Link key={href} href={href} aria-current={on ? "page" : undefined}
-            className={cn("flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors", on ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>
+            className={cn("-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors", on ? "border-foreground font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>
             <Icon className="size-4" /> {label}
             {count ? <span className="rounded-full bg-emerald-500/15 px-1.5 text-xs font-medium text-emerald-700 tabular-nums dark:text-emerald-300">{count}</span> : null}
           </Link>

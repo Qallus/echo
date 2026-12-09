@@ -198,13 +198,17 @@ export async function checkSites(searchId?: string | null, ids?: string[]): Prom
   if (error) return { error: error.message };
   const { data: prints } = await db.from("lead_gen_fingerprints").select("*").eq("active", true);
   const fps = (prints ?? []) as Fingerprint[];
+  // Website platforms are kept apart: nearly every site runs on one, so they
+  // don't make a business a match.
+  const platform = new Set(fps.filter((f) => f.category === "website").map((f) => f.slug));
   const now = new Date().toISOString();
   let matched = 0;
   await Promise.all((rows ?? []).map(async (r) => {
     const c = await checkSite(r.website as string | null, fps);
-    if (c.software.length) matched++;
+    const software = c.software.filter((s) => !platform.has(s));
+    if (software.length) matched++;
     await db.from("lead_gen_results").update({
-      software: c.software, evidence: c.evidence, site_status: c.status, checked_at: now, updated_at: now,
+      software, platforms: c.software.filter((s) => platform.has(s)), evidence: c.evidence, site_status: c.status, checked_at: now, updated_at: now,
       ...(r.email ? {} : c.email ? { email: c.email } : {}),
     }).eq("id", r.id);
   }));
@@ -328,7 +332,7 @@ export async function resultsToLeads(ids: string[], pipeline = false): Promise<R
         website: r.website, address: r.address, city: r.city, state: r.state, zip: r.zip,
         source: "Lead Gen", interest: software.length ? `Uses ${software.slice(0, 3).join(", ")}` : null,
         role: "lead", lead_status: "new", notes,
-        tags: [...new Set(["source:lead-gen", ...(r.software as string[]).map((s) => `software:${s}`), r.category && String(r.category).toLowerCase().replace(/[^a-z0-9]+/g, "-")].filter(Boolean) as string[])].slice(0, 20),
+        tags: [...new Set(["source:lead-gen", ...(r.software as string[]).map((s) => `software:${s}`), ...((r.platforms as string[] | null) ?? []).map((s) => `platform:${s}`), r.category && String(r.category).toLowerCase().replace(/[^a-z0-9]+/g, "-")].filter(Boolean) as string[])].slice(0, 20),
         details: Object.fromEntries(Object.entries({ "Google rating": r.rating != null ? `${r.rating} (${r.reviews ?? 0} reviews)` : null, Category: r.category }).filter(([, v]) => v)),
       }).select("id").single();
       if (e || !made) return { error: e?.message ?? "Couldn't create the lead." };

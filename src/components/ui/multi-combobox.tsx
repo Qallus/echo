@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Combobox } from "@base-ui/react/combobox";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // A multi-select field you can type in to search (shadcn's multiple combobox,
@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 // with a group are listed under that group's heading. With `create`, what you
 // type can become an option of its own (a phone number that isn't a contact).
 
-export type ComboOption = { value: string; label: string; count?: number; group?: string; hint?: string };
-type ComboGroup = { value: string; items: ComboOption[] };
+export type ComboOption = { value: string; label: string; count?: number; group?: string; hint?: string; icon?: LucideIcon };
+type ComboGroup = { value: string; items: ComboOption[]; icon?: LucideIcon };
 
 // Matches the label or the hint, as text or (for phone numbers) as digits.
 const match = (o: ComboOption, query: string) => {
@@ -37,12 +37,13 @@ export function MultiCombobox({ options: base, value, onChange, placeholder = "S
   if (grouped) for (const o of options) {
     const name = o.group ?? "Other";
     const g = groups.find((x) => x.value === name);
-    if (g) g.items.push(o); else groups.push({ value: name, items: [o] });
+    if (g) g.items.push(o); else groups.push({ value: name, items: [o], icon: o.icon });
   }
   const item = (o: ComboOption) => (
     <Combobox.Item key={o.value} value={o}
       className="flex cursor-default items-center gap-2 rounded-md px-2 py-2 outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground">
       <span className="flex size-4 items-center justify-center"><Combobox.ItemIndicator><Check className="size-4" /></Combobox.ItemIndicator></span>
+      {o.icon && !grouped && <o.icon className="size-4 shrink-0 text-muted-foreground" />}
       <span className="min-w-0 flex-1 truncate">{o.label}{o.hint && <span className="block truncate text-xs text-muted-foreground">{o.hint}</span>}</span>
       {o.count !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{o.count}</span>}
     </Combobox.Item>
@@ -78,8 +79,10 @@ export function MultiCombobox({ options: base, value, onChange, placeholder = "S
             <Combobox.List>
               {grouped
                 ? (g: ComboGroup) => (
-                  <Combobox.Group key={g.value} items={g.items} className="not-first:mt-1 not-first:border-t not-first:pt-1">
-                    <Combobox.GroupLabel className="px-2 py-1 text-xs font-medium text-muted-foreground">{g.value}</Combobox.GroupLabel>
+                  <Combobox.Group key={g.value} items={g.items} className="not-first:mt-1.5">
+                    <Combobox.GroupLabel className="sticky top-0 z-10 flex items-center gap-1.5 rounded-md bg-muted px-2 py-1.5 text-xs font-semibold tracking-wide text-foreground/80 uppercase">
+                      {g.icon && <g.icon className="size-3.5" />}{g.value}
+                    </Combobox.GroupLabel>
                     <Combobox.Collection>{item}</Combobox.Collection>
                   </Combobox.Group>
                 )

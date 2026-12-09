@@ -35,7 +35,8 @@ export type CollectionColumn<T> = {
   /** Makes the column sortable (and adds it to the Sort menu). */
   sort?: (row: T) => string | number | null; className?: string;
 };
-export type CollectionFilter<T> = { id: string; label: string; test: (row: T) => boolean };
+/** `group` lists the filter under a heading in the filter field; `icon` marks that group. */
+export type CollectionFilter<T> = { id: string; label: string; test: (row: T) => boolean; group?: string; icon?: LucideIcon };
 export type CollectionAction<T> = {
   label: string; icon: LucideIcon; run?: (rows: T[]) => unknown; destructive?: boolean;
   /** Only when exactly one row is ticked (Edit, Contact…). */
@@ -67,8 +68,6 @@ export type CollectionProps<T> = {
   columns: CollectionColumn<T>[];
   searchText: (row: T) => string;
   filters?: CollectionFilter<T>[];
-  /** Filters as the searchable multi-select on every screen size, not chips (long filter lists). */
-  filterSelect?: boolean;
   /** Turns on the map view. */
   location?: (row: T) => { lat: number; lng: number } | null;
   /** Turns on the calendar view (ISO date or datetime). */
@@ -103,8 +102,7 @@ export function CollectionView<T>(p: CollectionProps<T>) {
   const allowed = VIEWS.filter((v) => (v.id !== "map" || p.location) && (v.id !== "calendar" || p.date) && (v.id !== "board" || p.board)).map((v) => v.id);
   const [view, setView] = useView(p.storageKey, p.defaultView ?? "table", allowed);
   const [q, setQ] = useState("");
-  // Chosen filters (empty = the first filter, usually All). Chips pick one;
-  // the phone multi-select (long filter lists) picks several, any of which matches.
+  // Chosen filters (empty = the first filter, usually All); any picked one matches.
   const [chosen, setChosen] = useState<string[]>([]);
   const sortable = p.columns.filter((c) => c.sort);
   const [sort, setSort] = useState<{ id: string; dir: "asc" | "desc" } | null>(null);
@@ -166,25 +164,10 @@ export function CollectionView<T>(p: CollectionProps<T>) {
       </div>
 
       {p.filters && p.filters.length > 1 && (
-        <>
-          {/* Phones (and long lists everywhere): one searchable multi-select instead of chips. */}
-          {(
-            <MultiCombobox className={p.filterSelect ? "md:max-w-md" : "md:hidden"} label={`Filter ${many}`} placeholder={`${p.filters[0].label} ${many}: type to filter…`}
-              options={p.filters.slice(1).map((f) => ({ value: f.id, label: f.label, count: p.items.filter(f.test).length }))}
-              value={chosen} onChange={setChosen} />
-          )}
-          {!p.filterSelect && <div className="flex flex-wrap gap-2 max-md:hidden">
-            {p.filters.map((f, i) => {
-              const on = chosen.length ? chosen.includes(f.id) : i === 0;
-              return (
-                <button key={f.id} type="button" aria-pressed={on} onClick={() => setChosen(i === 0 ? [] : [f.id])}
-                  className={cn("rounded-full border px-3 py-1 text-sm whitespace-nowrap transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>
-                  {f.label} <span className="opacity-70">{p.items.filter(f.test).length}</span>
-                </button>
-              );
-            })}
-          </div>}
-        </>
+        // One searchable multi-select (picked filters: any of them matches).
+        <MultiCombobox className="md:max-w-md" label={`Filter ${many}`} placeholder={`${p.filters[0].label} ${many}: type to filter…`}
+          options={p.filters.slice(1).map((f) => ({ value: f.id, label: f.label, group: f.group, icon: f.icon, count: p.items.filter(f.test).length }))}
+          value={chosen} onChange={setChosen} />
       )}
 
       {view !== "table" && shown.length > 0 && p.actions?.length ? (

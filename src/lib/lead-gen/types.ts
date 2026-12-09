@@ -12,6 +12,7 @@ export const FINGERPRINT_CATEGORIES = [
   { id: "restaurant", label: "Restaurants" },
   { id: "crm", label: "CRM and marketing" },
   { id: "payments", label: "Payments" },
+  { id: "website", label: "Website platforms" },
   { id: "other", label: "Other" },
 ] as const;
 export type FingerprintCategory = (typeof FINGERPRINT_CATEGORIES)[number]["id"];
@@ -49,7 +50,8 @@ export type LeadGenResult = {
   phone: string | null; phone_e164: string | null; email: string | null;
   address: string | null; city: string | null; state: string | null; zip: string | null; category: string | null;
   rating: number | null; reviews: number | null; latitude: number | null; longitude: number | null;
-  software: string[]; evidence: Evidence[]; site_status: SiteStatus; checked_at: string | null;
+  /** What it uses that counts as a match; `platforms` is what the site is built on (WordPress, Wix…). */
+  software: string[]; platforms: string[]; evidence: Evidence[]; site_status: SiteStatus; checked_at: string | null;
   status: ResultStatus; contact_id: string | null; notes: string | null; follow_up_at: string | null;
   created_at: string; updated_at: string;
   /** The carrier lookup for its phone number, if one has been run (Prospects → Look up). */
