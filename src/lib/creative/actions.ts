@@ -19,7 +19,40 @@ const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: 
 export type StartInput = {
   type: string; sizes: string[]; prompt: string; style?: string | null;
   goal?: "own" | "their_business" | "pitch_redial"; businessKey?: string | null;
+  /** Inspiration files already uploaded to redial/inspiration/ (see inspiration-step). */
+  inspiration?: string[]; recordingId?: string | null;
 };
+
+const INSPIRATION = /^redial\/inspiration\/[0-9a-f-]{36}\.(jpg|pdf)$/;
+const MAX_FILES = 6;
+
+// The uploads the model looks at. Only files in the inspiration folder.
+async function inspirationFiles(db: SupabaseClient, paths: string[]) {
+  const files: { path: string; bytes: Uint8Array; mime: string }[] = [];
+  for (const path of paths) {
+    const { data } = await db.storage.from("creatives").download(path);
+    if (!data || data.size > 10 * 1024 * 1024) continue;
+    files.push({ path, bytes: new Uint8Array(await data.arrayBuffer()), mime: path.endsWith(".pdf") ? "application/pdf" : "image/jpeg" });
+  }
+  return files;
+}
+
+// A recording's summary as plain notes for the brief (RLS: only ones you can open).
+async function recordingNotes(db: SupabaseClient, id: string): Promise<string | null> {
+  const [{ data: r }, { data: s }] = await Promise.all([
+    db.from("recordings").select("title").eq("id", id).maybeSingle(),
+    db.from("summaries").select("title, overview, key_points, sections").eq("recording_id", id).maybeSingle(),
+  ]);
+  if (!r || !s) return null;
+  const points = (s.key_points as string[] | null) ?? [];
+  const sections = (s.sections as { heading: string; bullets: string[] }[] | null) ?? [];
+  const text = [
+    `Title: ${s.title || r.title}`, s.overview,
+    points.length ? `Key points:\n${points.map((p) => `- ${p}`).join("\n")}` : "",
+    ...sections.map((x) => `${x.heading}:\n${x.bullets.map((b) => `- ${b}`).join("\n")}`),
+  ].filter(Boolean).join("\n\n");
+  return text.slice(0, 6000);
+}
 
 type Biz = NonNullable<BriefInput["business"]> & { contactId: string | null };
 const place = (...p: (string | null | undefined)[]) => p.filter(Boolean).join(", ") || null;
@@ -52,8 +85,10 @@ export async function startCreative(input: StartInput): Promise<Result<{ id: str
     const sizes = [...new Set(input.sizes)].filter((s) => sizeById(s)).slice(0, 20);
     const prompt = input.prompt.trim().slice(0, 8000);
     const style = STYLES.find((s) => s === input.style) ?? null;
+    const recordingId = input.recordingId && isUuid(input.recordingId) ? input.recordingId : null;
+    const paths = [...new Set(input.inspiration ?? [])].filter((p) => INSPIRATION.test(p)).slice(0, MAX_FILES);
     if (!sizes.length) return { ok: false, error: "Pick at least one size." };
-    if (prompt.length < 5) return { ok: false, error: "Describe your idea first." };
+    if (prompt.length < 5 && !recordingId) return { ok: false, error: "Describe your idea first, or pick a recording." };
 
     const goal = input.goal === "their_business" || input.goal === "pitch_redial" ? input.goal : "own";
     const db = await createClient();
@@ -61,7 +96,10 @@ export async function startCreative(input: StartInput): Promise<Result<{ id: str
     if (goal !== "own" && !biz) return { ok: false, error: "Pick the business first." };
     // Their ad uses their brand kit (made from their website the first time).
     const kit = biz && goal === "their_business" ? await kitFor(db, biz) : null;
-    const brief = await writeBrief(db, { prompt, type, sizes, style, goal, business: biz, kit });
+    const recording = recordingId ? await recordingNotes(db, recordingId) : null;
+    if (recordingId && !recording) return { ok: false, error: "That recording has no summary yet." };
+    const files = await inspirationFiles(db, paths);
+    const brief = await writeBrief(db, { prompt, type, sizes, style, goal, business: biz, kit, files, recording });
     const kitColors = kit?.colors as Brief["colors"] | undefined;
     if (kitColors?.accent && kitColors.bg && kitColors.fg && kitColors.accentFg) {
       brief.colors = kitColors;
@@ -69,12 +107,16 @@ export async function startCreative(input: StartInput): Promise<Result<{ id: str
     }
     const { data, error } = await db.from("creatives")
       .insert({
-        title: brief.title || "Untitled design", type, sizes, prompt, source: "prompt", goal,
+        title: brief.title || "Untitled design", type, sizes, prompt, goal,
+        source: recordingId ? "recording" : files.length ? "upload" : "prompt", recording_id: recordingId,
         contact_id: biz?.contactId ?? null, brand_kit_id: kit?.id ?? null,
-        brief: { ...brief, style, business: biz ? { name: biz.name, website: biz.website, key: input.businessKey } : null, logo: kit?.logo_path ?? null },
+        brief: { ...brief, style, business: biz ? { name: biz.name, website: biz.website, key: input.businessKey } : null, logo: kit?.logo_path ?? null, inspiration: files.map((f) => f.path) },
       })
       .select("id").single();
     if (error) throw new Error(error.message);
+    if (files.length) {
+      await db.from("creative_assets").insert(files.map((f) => ({ creative_id: data.id, kind: "upload", path: f.path, mime: f.mime, bytes: f.bytes.byteLength })));
+    }
     return { ok: true, data: { id: data.id, brief } };
   } catch (e) {
     return fail(e);

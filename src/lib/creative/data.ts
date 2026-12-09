@@ -76,3 +76,18 @@ export async function listBusinesses(): Promise<Business[]> {
   }
   return out;
 }
+
+export type IdeaRecording = { id: string; title: string; createdAt: string };
+
+/** Recordings with a finished summary, newest first, for "Use an Echo recording". */
+export async function listIdeaRecordings(): Promise<IdeaRecording[]> {
+  const db = await createClient();
+  const { data, error } = await db.from("recordings").select("id, title, created_at")
+    .eq("status", "generated").is("deleted_at", null)
+    .order("created_at", { ascending: false }).limit(300);
+  if (error) {
+    console.error("[design recordings]", error.message);
+    return [];
+  }
+  return (data ?? []).map((r) => ({ id: r.id, title: r.title || "Untitled recording", createdAt: r.created_at }));
+}

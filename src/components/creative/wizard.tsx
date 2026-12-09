@@ -2,25 +2,30 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, Loader2, Mic, MicOff, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Check, Loader2, Mic, MicOff, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MultiCombobox } from "@/components/ui/multi-combobox";
 import { Textarea } from "@/components/ui/textarea";
 import { useDictation } from "@/hooks/use-dictation";
 import { chooseVariation, makeVariation, startCreative } from "@/lib/creative/actions";
-import { STYLES, TEMPLATES, type Brief } from "@/lib/creative/layout";
+import type { IdeaRecording } from "@/lib/creative/data";
+import { TEMPLATES, type Brief } from "@/lib/creative/layout";
 import { CAMPAIGN_PACK, DEFAULT_SIZES, DIGITAL_SIZES, sizeById } from "@/lib/creative/sizes";
 import { CREATIVE_TYPES, type BrandKit, type Business } from "@/lib/creative/types";
+import { InspirationStep, type Upload } from "./inspiration-step";
 import { WhoStep, type Goal } from "./who-step";
 import { cn } from "@/lib/utils";
 
 type Slot = { state: "busy" | "done" | "error"; versionId?: string; error?: string };
-const STEPS = ["What", "Who", "Idea", "Pick one"] as const;
+const STEPS = ["What", "Who", "Inspiration", "Idea", "Pick one"] as const;
 const GROUPS = [...new Set(DIGITAL_SIZES.map((s) => s.group))];
 const renderUrl = (v: string, size: string, max = 720) => `/api/creative/render?v=${v}&size=${size}&max=${max}`;
 
-// New Design: what to make and its sizes, the idea (typed or spoken), then
-// three variations to pick from. Pictures take a little while each.
-export function DesignWizard({ businesses, kits }: { businesses: Business[]; kits: BrandKit[] }) {
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+// New Design: what to make and its sizes, who it's for, inspiration, the idea
+// (typed, spoken or from an Echo recording), then three variations to pick from.
+export function DesignWizard({ businesses, kits, recordings }: { businesses: Business[]; kits: BrandKit[]; recordings: IdeaRecording[] }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [type, setType] = useState("ad");
@@ -36,6 +41,8 @@ export function DesignWizard({ businesses, kits }: { businesses: Business[]; kit
   const [error, setError] = useState<string | null>(null);
   const [goal, setGoal] = useState<Goal>("own");
   const [businessKey, setBusinessKey] = useState<string | null>(null);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [recordingId, setRecordingId] = useState<string | null>(null);
 
   // Speaking adds after whatever is already typed.
   const before = useRef("");
@@ -61,13 +68,14 @@ export function DesignWizard({ businesses, kits }: { businesses: Business[]; kit
 
   const generate = async () => {
     setError(null);
-    setStep(3);
+    setStep(4);
     setWriting(true);
     setSlots([{ state: "busy" }, { state: "busy" }, { state: "busy" }]);
     setPreview(sizes[0]);
-    const r = await startCreative({ type, sizes, prompt, style, goal, businessKey: goal === "own" ? null : businessKey });
+    const inspiration = uploads.flatMap((u) => (u.state === "done" && u.path ? [u.path] : []));
+    const r = await startCreative({ type, sizes, prompt, style, goal, businessKey: goal === "own" ? null : businessKey, inspiration, recordingId });
     setWriting(false);
-    if (!r.ok) { setError(r.error); setStep(2); setSlots([]); return; }
+    if (!r.ok) { setError(r.error); setStep(3); setSlots([]); return; }
     setCreativeId(r.data.id);
     setBrief(r.data.brief);
     paint(r.data.id, [0, 1, 2]);
@@ -148,6 +156,10 @@ export function DesignWizard({ businesses, kits }: { businesses: Business[]; kit
       )}
 
       {step === 2 && (
+        <InspirationStep uploads={uploads} setUploads={setUploads} style={style} setStyle={setStyle} onBack={() => setStep(1)} onNext={() => setStep(3)} />
+      )}
+
+      {step === 3 && (
         <section className="space-y-5">
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -160,24 +172,23 @@ export function DesignWizard({ businesses, kits }: { businesses: Business[]; kit
             </div>
             <Textarea rows={6} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={8000}
               placeholder="Example: Taquería La Trokita, $18 TGIF combo (taco, chips and a drink), Fridays only, 1150 S Flower St. Fun, sunny, street-food feel." />
-            <p className="text-xs text-muted-foreground">Name the business, the offer, the price and where, if they matter. Only what you write here is used for prices, addresses and phone numbers.</p>
+            <p className="text-xs text-muted-foreground">Name the business, the offer, the price and where, if they matter. Only what you write here (or say in the recording) is used for prices, addresses and phone numbers.</p>
           </div>
           <div className="space-y-2">
-            <h2 className="font-semibold">Style <span className="font-normal text-muted-foreground">(optional)</span></h2>
-            <div className="flex flex-wrap gap-2">
-              {STYLES.map((s) => (
-                <Button key={s} size="sm" variant={style === s ? "default" : "outline"} onClick={() => setStyle(style === s ? null : s)}>{s}</Button>
-              ))}
-            </div>
+            <h2 className="font-semibold">Use an Echo recording <span className="font-normal text-muted-foreground">(optional)</span></h2>
+            <p className="text-sm text-muted-foreground">Recorded an idea on your phone? Pick it and the AI takes the offer, audience and tone from its summary.</p>
+            <MultiCombobox className="md:max-w-xl" label="Recording" placeholder="Search your recordings…" empty="No recordings with a summary."
+              options={recordings.map((r) => ({ value: r.id, label: r.title, hint: day(r.createdAt), icon: AudioLines }))}
+              value={recordingId ? [recordingId] : []} onChange={(v) => setRecordingId(v.at(-1) ?? null)} />
           </div>
           <div className="flex justify-between">
-            <Button variant="outline" onClick={() => setStep(1)}><ArrowLeft className="size-4" /> Back</Button>
-            <Button onClick={generate} disabled={prompt.trim().length < 5}><Sparkles className="size-4" /> Make 3 designs</Button>
+            <Button variant="outline" onClick={() => setStep(2)}><ArrowLeft className="size-4" /> Back</Button>
+            <Button onClick={generate} disabled={prompt.trim().length < 5 && !recordingId}><Sparkles className="size-4" /> Make 3 designs</Button>
           </div>
         </section>
       )}
 
-      {step === 3 && (
+      {step === 4 && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -222,7 +233,7 @@ export function DesignWizard({ businesses, kits }: { businesses: Business[]; kit
             })}
           </div>
           <div className="flex justify-between">
-            <Button variant="outline" disabled={busy} onClick={() => { setStep(2); setSlots([]); setCreativeId(null); setBrief(null); }}><ArrowLeft className="size-4" /> Change the idea</Button>
+            <Button variant="outline" disabled={busy} onClick={() => { setStep(3); setSlots([]); setCreativeId(null); setBrief(null); }}><ArrowLeft className="size-4" /> Change the idea</Button>
             <p className="self-center text-xs text-muted-foreground">Each picture takes about 20–60 seconds. The words are added by Redial, so they&apos;re always spelled right.</p>
           </div>
         </section>
