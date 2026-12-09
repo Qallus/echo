@@ -1,12 +1,9 @@
-import { MonitorSmartphone } from "lucide-react";
-import { ComingNext } from "@/components/creative/coming-next";
+import { Mockups } from "@/components/creative/mockups";
+import { listMockupData } from "@/lib/creative/data";
 
 export const metadata = { title: "Design · Mockups · Redial" };
 
-export default function Mockups() {
-  return <ComingNext icon={MonitorSmartphone} title="Mockups" points={[
-    "Show any design on phones, tablets, laptops and screens.",
-    "Studio backgrounds, or photo-real scenes.",
-    "Print in place: yard signs, banners, A-frames, business cards.",
-  ]} />;
+export default async function MockupsPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
+  const [{ d }, { designs, assets }] = await Promise.all([searchParams, listMockupData()]);
+  return <Mockups designs={designs} assets={assets} initial={d ?? null} />;
 }

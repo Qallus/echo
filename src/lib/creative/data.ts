@@ -110,3 +110,29 @@ export async function getCreative(id: string): Promise<CreativeDetail | null> {
   const { brief, ...rest } = c;
   return { ...rest, logo: (brief as { logo?: string | null } | null)?.logo ?? null, versions: (versions ?? []) as CreativeVersion[] };
 }
+
+export type MockupDesign = { id: string; title: string; currentVersionId: string | null; firstSize: string | null };
+export type MockupAsset = { id: string; creativeId: string; path: string; url: string | null; role: "mockup" | "scene"; meta: Record<string, unknown>; createdAt: string };
+
+/** What the Mockups tab needs: designs with a picture, saved mockups and painted scenes. */
+export async function listMockupData(): Promise<{ designs: MockupDesign[]; assets: MockupAsset[] }> {
+  const db = await createClient();
+  const [{ data: designs }, { data: assets }] = await Promise.all([
+    db.from("creatives").select("id, title, current_version_id, sizes, status").is("workspace_id", null).neq("status", "archived")
+      .not("current_version_id", "is", null).order("updated_at", { ascending: false }).limit(300),
+    db.from("creative_assets").select("id, creative_id, path, meta, created_at").eq("kind", "mockup").order("created_at", { ascending: false }).limit(200),
+  ]);
+  const rows = assets ?? [];
+  const urls = new Map<string, string>();
+  if (rows.length) {
+    const { data: signed } = await db.storage.from("creatives").createSignedUrls(rows.map((r) => r.path), 60 * 60);
+    for (const s of signed ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
+  }
+  return {
+    designs: (designs ?? []).map((d) => ({ id: d.id, title: d.title, currentVersionId: d.current_version_id, firstSize: d.sizes?.[0] ?? null })),
+    assets: rows.map((r) => {
+      const meta = (r.meta ?? {}) as Record<string, unknown>;
+      return { id: r.id, creativeId: r.creative_id, path: r.path, url: urls.get(r.path) ?? null, role: meta.role === "scene" ? "scene" : "mockup", meta, createdAt: r.created_at };
+    }),
+  };
+}

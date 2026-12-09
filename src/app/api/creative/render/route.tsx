@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { creativeFonts } from "@/lib/creative/fonts";
 import { CreativeImage } from "@/lib/creative/render";
 import { sizeById, type SizePreset } from "@/lib/creative/sizes";
 import { forSize, layoutSchema, type Layout } from "@/lib/creative/layout";
@@ -13,11 +12,6 @@ import { forSize, layoutSchema, type Layout } from "@/lib/creative/layout";
 //      Draws an unsaved edit (the editor's live preview).
 // The signed-in user's client reads the version and the files, so RLS decides
 // who can see them. `max` shrinks it (the layout scales with the size).
-
-const dir = join(process.cwd(), "public", "fonts", "creative");
-const fonts = Promise.all([
-  readFile(join(dir, "Geist-Regular.ttf")), readFile(join(dir, "Geist-Bold.ttf")), readFile(join(dir, "Geist-Black.ttf")),
-]);
 
 const ID = /^[0-9a-f-]{36}$/;
 const PATH = /^redial\/[\w./-]+$/;
@@ -36,15 +30,8 @@ async function draw(db: SupabaseClient, opts: { layout: Layout; artPath: string 
   const long = Math.max(size.w, size.h);
   const scale = max && (long > max || opts.grow) ? max / long : 1;
   const w = Math.round(size.w * scale), h = Math.round(size.h * scale);
-  const [regular, bold, black] = await fonts;
   return new ImageResponse(<CreativeImage layout={layout} art={art} logo={logo} w={w} h={h} />, {
-    width: w, height: h,
-    fonts: [
-      { name: "Geist", data: regular, weight: 400, style: "normal" },
-      { name: "Geist", data: bold, weight: 700, style: "normal" },
-      { name: "Geist", data: black, weight: 900, style: "normal" },
-    ],
-    headers: opts.headers,
+    width: w, height: h, fonts: await creativeFonts(), headers: opts.headers,
   });
 }
 

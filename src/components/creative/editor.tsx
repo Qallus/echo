@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Download, History, Loader2, RotateCcw, Save } from "lucide-react";
+import { ArrowLeft, Check, Download, History, Loader2, MonitorSmartphone, RotateCcw, Save } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,6 +149,7 @@ export function CreativeEditor({ creative }: { creative: CreativeDetail }) {
           maxLength={120} aria-label="Design name" className="h-9 max-w-md flex-1 font-semibold" />
         <Badge variant={approved ? "default" : "secondary"}>{statusLabel(creative.status as CreativeStatus)}</Badge>
         <div className="ml-auto flex flex-wrap gap-2">
+          <Button variant="outline" render={<Link href={`/design/mockups?d=${creative.id}`} />} nativeButton={false}><MonitorSmartphone className="size-4" /> Mockups</Button>
           <Button variant="outline" onClick={() => setVersionsOpen(true)}><History className="size-4" /> Versions ({creative.versions.length})</Button>
           {approved
             ? <Button variant="outline" onClick={() => approve(false)}><RotateCcw className="size-4" /> Back to draft</Button>
