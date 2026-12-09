@@ -8,6 +8,7 @@ import { StudioLibrary } from "@/components/studio/studio-library";
 import { QuickGreeting, type GreetingPrefill } from "@/components/studio/quick-greeting";
 import type { StudioAudio } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
+import { PageTitle } from "@/components/shell/page-title";
 
 export type StudioTab = "library" | "studio" | "sound";
 const TAB_LABEL: Record<StudioTab, string> = { library: "Library", studio: "Create", sound: "Sound System" };
@@ -20,8 +21,19 @@ export function StudioView({ items, initialTab, prefill }: { items: StudioAudio[
   const [soundOpened, setSoundOpened] = useState(initialTab === "sound");
   const open = (t: StudioTab) => { setTab(t); if (t === "sound") setSoundOpened(true); };
   const refresh = () => router.refresh();
+  // The sidebar's Greetings opens the library, Recording Studio opens Create:
+  // the title follows the tab.
   return (
     <div className="space-y-6">
+      {tab === "library" ? (
+        <PageTitle title="Greetings">
+          <p>Your greetings, extension prompts, phone menus and hold messages. Play or download them, see which call tree uses each one, and archive the ones you don&apos;t need.</p>
+        </PageTitle>
+      ) : (
+        <PageTitle title="Recording Studio">
+          <p>Greetings, phone menus, extension and hold messages for your phone line. Make one with an AI voice in four steps, record your own, or make beats and blend in music and sound effects in Sound System.</p>
+        </PageTitle>
+      )}
       <div className="flex w-full gap-1 rounded-lg border bg-muted/40 p-1 sm:w-fit" role="tablist" aria-label="Studio">
         {(["library", "studio", "sound"] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => open(t)}
