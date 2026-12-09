@@ -35,22 +35,28 @@ export const textSchema = z.object({
 export type LayoutText = z.infer<typeof textSchema>;
 
 /** `logo`: the brand kit's logo (a storage path), drawn in place of the brand name.
- *  `scale`: headline size (1 = automatic). `bySize`: a different template for one size. */
+ *  `scale`: headline size (1 = automatic). `bySize`: a different template for one size.
+ *  `font`: the brand kit's font files (storage paths). `style`: button shape, capitals. */
 export type Layout = {
   template: TemplateId; colors: Colors; text: LayoutText; logo?: string | null;
   scale?: number; bySize?: Record<string, { template?: TemplateId }>;
+  font?: { heading?: string | null; body?: string | null };
+  style?: { button?: "pill" | "rounded" | "square"; uppercase?: boolean };
 };
 
 const templateId = z.enum(["photo", "sticker", "split"]);
+const storagePath = z.string().regex(/^redial\/[\w./-]+$/).max(400);
 
 /** What the editor may save or preview (checked on the server). */
 export const layoutSchema = z.object({
   template: templateId,
   colors: colorsSchema,
   text: textSchema,
-  logo: z.string().regex(/^redial\/[\w./-]+$/).max(400).nullable().optional(),
+  logo: storagePath.nullable().optional(),
   scale: z.number().min(0.6).max(1.5).optional(),
   bySize: z.record(z.string().max(20), z.object({ template: templateId.optional() })).optional(),
+  font: z.object({ heading: storagePath.nullable().optional(), body: storagePath.nullable().optional() }).optional(),
+  style: z.object({ button: z.enum(["pill", "rounded", "square"]).optional(), uppercase: z.boolean().optional() }).optional(),
 });
 
 /** The layout for one size: its own template if it has one. */

@@ -10,10 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { chooseVariation } from "@/lib/creative/actions";
 import type { CreativeDetail, CreativeVersion } from "@/lib/creative/data";
-import { chatEdit, paintArt, renameCreative, saveVersion, setApproved, type Art } from "@/lib/creative/editor-actions";
+import { chatEdit, paintArt, renameCreative, saveVersion, setApproved, setCreativeKit, type Art } from "@/lib/creative/editor-actions";
+import { applyKit } from "@/lib/creative/kit-look";
 import { TEMPLATES, type Layout, type TemplateId } from "@/lib/creative/layout";
 import { sizeById } from "@/lib/creative/sizes";
-import { statusLabel, type CreativeStatus } from "@/lib/creative/types";
+import { statusLabel, type BrandKit, type CreativeStatus } from "@/lib/creative/types";
 import { EditorPanel, type ChatLine } from "./editor-panel";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +26,7 @@ const savedUrl = (v: string, size: string, max?: number) => `/api/creative/rende
 
 // One design: live preview at every size, edits by hand or by asking, a new
 // picture when needed, saved versions to go back to, and Approve.
-export function CreativeEditor({ creative }: { creative: CreativeDetail }) {
+export function CreativeEditor({ creative, kits }: { creative: CreativeDetail; kits: BrandKit[] }) {
   const router = useRouter();
   const start = creative.versions.find((v) => v.id === creative.current_version_id) ?? creative.versions[0];
   const [base, setBase] = useState<Draft>(() => fromVersion(start));
@@ -40,6 +41,8 @@ export function CreativeEditor({ creative }: { creative: CreativeDetail }) {
   const [saving, setSaving] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [kitId, setKitId] = useState(creative.brand_kit_id);
+  const logo = kits.find((k) => k.id === kitId)?.logo_path ?? creative.logo;
   const dirty = !same(draft, base);
   const approved = creative.status === "approved";
 
@@ -72,6 +75,17 @@ export function CreativeEditor({ creative }: { creative: CreativeDetail }) {
   }, [dirty]);
 
   const setLayout = (f: (l: Layout) => Layout) => setDraft((d) => ({ ...d, layout: f(d.layout) }));
+
+  // Another kit: its look goes on the layout now (saved with Save); new
+  // pictures follow its imagery rules.
+  const changeKit = async (id: string | null) => {
+    setError(null);
+    const r = await setCreativeKit(creative.id, id);
+    if (!r.ok) { setError(r.error); return; }
+    setKitId(id);
+    const kit = kits.find((k) => k.id === id);
+    if (kit) setLayout((l) => applyKit(l, kit));
+  };
 
   const paint = async (prompt: string) => {
     setPainting(true);
@@ -197,8 +211,9 @@ export function CreativeEditor({ creative }: { creative: CreativeDetail }) {
 
         <EditorPanel layout={draft.layout} setLayout={setLayout}
           artPrompt={draft.art.prompt} setArtPrompt={(prompt) => setDraft((d) => ({ ...d, art: { ...d.art, prompt } }))}
-          hasLogo={!!creative.logo} logoOn={!!draft.layout.logo} setLogoOn={(on) => setLayout((l) => ({ ...l, logo: on ? creative.logo : null }))}
-          chat={chat} onAsk={ask} asking={asking} onPaint={() => paint(draft.art.prompt)} painting={painting} />
+          hasLogo={!!logo} logoOn={!!draft.layout.logo} setLogoOn={(on) => setLayout((l) => ({ ...l, logo: on ? logo : null }))}
+          chat={chat} onAsk={ask} asking={asking} onPaint={() => paint(draft.art.prompt)} painting={painting}
+          kits={kits} kitId={kitId} onKit={changeKit} />
       </div>
 
       <Sheet open={versionsOpen} onOpenChange={setVersionsOpen}>

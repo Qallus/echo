@@ -1,7 +1,7 @@
 import "server-only";
 import { ImageResponse } from "next/og";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { creativeFonts } from "./fonts";
+import { creativeFonts, kitFonts } from "./fonts";
 import { forSize, type Layout } from "./layout";
 import { MockupImage, type Screen } from "./mockup";
 import { backgroundById, canvasById, frameById, type MockupSpec } from "./mockup-options";
@@ -47,6 +47,8 @@ export async function drawMockup(db: SupabaseClient, spec: MockupSpec, max = 0):
     return { layout, art, logo };
   }));
 
+  const kit = await kitFonts(db, screens.flatMap((s) => [s.layout.font?.heading, s.layout.font?.body]));
+  for (const s of screens) s.fonts = { heading: kit.family.get(s.layout.font?.heading ?? "") ?? null, body: kit.family.get(s.layout.font?.body ?? "") ?? null };
   const accent = screens[0].layout.colors.accent;
   const scene = spec.bg === "scene" && spec.scene && SCENE_PATH.test(spec.scene) ? await dataUrl(spec.scene) : null;
   const background = spec.bg === "brand" ? `radial-gradient(circle at 50% 35%, ${accent} 0%, ${darker(accent)} 60%, ${darker(accent, 0.25)} 100%)`
@@ -57,7 +59,7 @@ export async function drawMockup(db: SupabaseClient, spec: MockupSpec, max = 0):
   const w = Math.round(canvas.w * scale), h = Math.round(canvas.h * scale);
   return new ImageResponse(
     <MockupImage frame={frame.id} w={w} h={h} screens={screens} background={background} scene={scene} ui={spec.ui !== false} />,
-    { width: w, height: h, fonts: await creativeFonts() },
+    { width: w, height: h, fonts: [...(await creativeFonts()), ...kit.entries] },
   );
 }
 

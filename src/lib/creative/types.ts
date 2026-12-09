@@ -1,3 +1,4 @@
+import type { KitTokens } from "./tokens";
 // Design (Marketing -> Design): ads and marketing creative. Called "creatives"
 // in code so it doesn't clash with summary designs (src/lib/designs).
 
@@ -70,7 +71,23 @@ export type BrandKit = {
   notes: string | null;
   is_default: boolean;
   updated_at: string;
+  version: number;
+  /** Imported design tokens (see tokens.ts). */
+  tokens: Partial<KitTokens>;
+  /** Uploaded font files for designs: storage path and family name. */
+  fonts: KitFonts;
+  /** Button shape and headline case. */
+  components: KitComponents;
+  imagery: KitImagery;
+  copy: KitCopy;
 };
+
+export type KitFont = { family: string; path: string };
+export type KitFonts = { heading?: KitFont | null; body?: KitFont | null; licensed?: boolean };
+export type ButtonShape = "pill" | "rounded" | "square";
+export type KitComponents = { button?: ButtonShape; uppercase?: boolean };
+export type KitImagery = { style?: "photo" | "illustration" | "3d" | ""; mood?: string; use?: string[]; avoid?: string[] };
+export type KitCopy = { taglines?: string[]; avoid?: string[] };
 
 /** A business to design for: a CRM contact, a prospect or a Lead Gen find. */
 export type Business = {

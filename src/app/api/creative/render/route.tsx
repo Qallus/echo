@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { creativeFonts } from "@/lib/creative/fonts";
+import { creativeFonts, kitFonts } from "@/lib/creative/fonts";
 import { CreativeImage } from "@/lib/creative/render";
 import { sizeById, type SizePreset } from "@/lib/creative/sizes";
 import { forSize, layoutSchema, type Layout } from "@/lib/creative/layout";
@@ -24,14 +24,15 @@ async function draw(db: SupabaseClient, opts: { layout: Layout; artPath: string 
     return file ? `data:${file.type || "image/png"};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}` : null;
   };
   const layout = forSize(opts.layout, opts.size.id);
-  const [art, logo] = await Promise.all([dataUrl(opts.artPath), dataUrl(layout.logo)]);
+  const [art, logo, kit] = await Promise.all([dataUrl(opts.artPath), dataUrl(layout.logo), kitFonts(db, [layout.font?.heading, layout.font?.body])]);
+  const fonts = { heading: kit.family.get(layout.font?.heading ?? "") ?? null, body: kit.family.get(layout.font?.body ?? "") ?? null };
   const { size, max } = opts;
   // `grow` (previews): small sizes like 300×250 are drawn larger so they stay sharp on screen.
   const long = Math.max(size.w, size.h);
   const scale = max && (long > max || opts.grow) ? max / long : 1;
   const w = Math.round(size.w * scale), h = Math.round(size.h * scale);
-  return new ImageResponse(<CreativeImage layout={layout} art={art} logo={logo} w={w} h={h} />, {
-    width: w, height: h, fonts: await creativeFonts(), headers: opts.headers,
+  return new ImageResponse(<CreativeImage layout={layout} art={art} logo={logo} fonts={fonts} w={w} h={h} />, {
+    width: w, height: h, fonts: [...(await creativeFonts()), ...kit.entries], headers: opts.headers,
   });
 }
 

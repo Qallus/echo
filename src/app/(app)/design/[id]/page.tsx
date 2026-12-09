@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CreativeEditor } from "@/components/creative/editor";
 import { Button } from "@/components/ui/button";
-import { getCreative } from "@/lib/creative/data";
+import { getCreative, listBrandKits } from "@/lib/creative/data";
 import { isUuid } from "@/lib/data";
 
 export const metadata = { title: "Design · Edit · Redial" };
@@ -10,7 +10,7 @@ export const metadata = { title: "Design · Edit · Redial" };
 export default async function EditDesign({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const creative = await getCreative(id);
+  const [creative, kits] = await Promise.all([getCreative(id), listBrandKits()]);
   if (!creative) notFound();
   if (!creative.versions.length) {
     return (
@@ -20,5 +20,5 @@ export default async function EditDesign({ params }: { params: Promise<{ id: str
       </div>
     );
   }
-  return <CreativeEditor key={creative.id} creative={creative} />;
+  return <CreativeEditor key={creative.id} creative={creative} kits={kits} />;
 }

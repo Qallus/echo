@@ -15,7 +15,7 @@ const PDF_MAX = 10 * 1024 * 1024;
 
 // Pictures are redrawn as a JPEG (longest side 1600px) in the browser: small to
 // send, and an SVG drawn this way can't carry scripts. PDFs go up as they are.
-async function prepare(file: File): Promise<{ blob: Blob; ext: "jpg" | "pdf"; type: string }> {
+export async function prepare(file: File): Promise<{ blob: Blob; ext: "jpg" | "pdf"; type: string }> {
   if (file.type === "application/pdf") {
     if (file.size > PDF_MAX) throw new Error("PDFs can be up to 10 MB.");
     return { blob: file, ext: "pdf", type: "application/pdf" };

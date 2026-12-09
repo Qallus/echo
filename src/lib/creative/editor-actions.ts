@@ -6,7 +6,10 @@ import { isUuid } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { editLayout, improveIdea, makeArt, type LayoutEdit } from "./generate";
 import { layoutSchema, type Layout } from "./layout";
+import { kitLook } from "./kit-look";
+import { kitById } from "./kits";
 import { artShape } from "./sizes";
+import type { KitImagery } from "./types";
 
 // The editor's writes (/design/[id]). Staff only while Design is built; RLS
 // checks again. A saved version never changes: each save adds a new one.
@@ -56,9 +59,9 @@ export async function paintArt(creativeId: string, prompt: string): Promise<Resu
     if (!isUuid(creativeId)) return { ok: false, error: "Not found." };
     if (text.length < 5) return { ok: false, error: "Describe the picture first." };
     const db = await createClient();
-    const { data: c } = await db.from("creatives").select("id, sizes").eq("id", creativeId).maybeSingle();
+    const { data: c } = await db.from("creatives").select("id, sizes, brief").eq("id", creativeId).maybeSingle();
     if (!c) return { ok: false, error: "Not found." };
-    const art = await makeArt(db, text, artShape(c.sizes));
+    const art = await makeArt(db, text, artShape(c.sizes), (c.brief as { imagery?: KitImagery | null } | null)?.imagery);
     const ext = art.mime.includes("jpeg") ? "jpg" : art.mime.includes("webp") ? "webp" : "png";
     const path = `redial/${creativeId}/art-edit-${Date.now()}.${ext}`;
     const up = await db.storage.from("creatives").upload(path, art.bytes, { contentType: art.mime, upsert: false });
@@ -127,6 +130,30 @@ export async function improvePrompt(idea: string): Promise<Result<string>> {
     if (text.length < 5) return { ok: false, error: "Write a few words first." };
     const db = await createClient();
     return { ok: true, data: await improveIdea(db, text) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Uses another brand kit for this design (e.g. an agency's house style for
+ *  a client). New pictures follow its imagery rules; the editor applies its
+ *  colors, logo and fonts to the layout, saved with the next Save. */
+export async function setCreativeKit(creativeId: string, kitId: string | null): Promise<Result<null>> {
+  await requireStaff("crm.manage");
+  try {
+    if (!isUuid(creativeId) || (kitId !== null && !isUuid(kitId))) return { ok: false, error: "Not found." };
+    const db = await createClient();
+    const { data: c } = await db.from("creatives").select("id, brief").eq("id", creativeId).maybeSingle();
+    if (!c) return { ok: false, error: "Not found." };
+    const kit = kitId ? await kitById(db, kitId) : null;
+    if (kitId && !kit) return { ok: false, error: "That brand kit wasn't found." };
+    const look = kit ? kitLook(kit) : null;
+    const old = (c.brief ?? {}) as Record<string, unknown>;
+    const brief = { ...old, logo: look?.logo ?? old.logo ?? null, font: look?.font ?? null, look: look?.style ?? null, imagery: kit?.imagery ?? null };
+    const { error } = await db.from("creatives").update({ brand_kit_id: kit?.id ?? null, brief }).eq("id", creativeId);
+    if (error) throw new Error(error.message);
+    refresh(creativeId);
+    return { ok: true, data: null };
   } catch (e) {
     return fail(e);
   }

@@ -6,10 +6,11 @@ import { isUuid } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { makeArt, writeBrief, type BriefInput } from "./generate";
-import { kitFor } from "./kits";
+import { kitLook } from "./kit-look";
+import { defaultKit, kitById, kitFor, type KitRow } from "./kits";
 import { STYLES, type Brief, type Layout } from "./layout";
 import { artShape, sizeById } from "./sizes";
-import { CREATIVE_TYPES } from "./types";
+import { CREATIVE_TYPES, type KitImagery } from "./types";
 
 // Design's writes. Staff only while it's built (crm.manage); RLS checks again.
 
@@ -21,7 +22,12 @@ export type StartInput = {
   goal?: "own" | "their_business" | "pitch_redial"; businessKey?: string | null;
   /** Inspiration files already uploaded to redial/inspiration/ (see inspiration-step). */
   inspiration?: string[]; recordingId?: string | null;
+  /** A brand kit to use instead of the usual one (an agency's house style). */
+  kitId?: string | null;
 };
+
+/** What the brief keeps from the kit for painting and drawing each variation. */
+type BriefExtras = { logo?: string | null; font?: Layout["font"]; look?: Layout["style"] | null; imagery?: KitImagery | null };
 
 const INSPIRATION = /^redial\/inspiration\/[0-9a-f-]{36}\.(jpg|pdf)$/;
 const MAX_FILES = 6;
@@ -94,23 +100,26 @@ export async function startCreative(input: StartInput): Promise<Result<{ id: str
     const db = await createClient();
     const biz = goal !== "own" && input.businessKey ? await business(db, input.businessKey) : null;
     if (goal !== "own" && !biz) return { ok: false, error: "Pick the business first." };
-    // Their ad uses their brand kit (made from their website the first time).
-    const kit = biz && goal === "their_business" ? await kitFor(db, biz) : null;
+    // Their ad uses their brand kit (made from their website the first time);
+    // Redial's own ads and pitches use the default kit. A picked kit wins.
+    let kit: KitRow | null = input.kitId && isUuid(input.kitId) ? await kitById(db, input.kitId) : null;
+    if (!kit) kit = biz && goal === "their_business" ? await kitFor(db, biz) : goal !== "their_business" ? await defaultKit(db) : null;
+    const look = kit ? kitLook(kit) : null;
     const recording = recordingId ? await recordingNotes(db, recordingId) : null;
     if (recordingId && !recording) return { ok: false, error: "That recording has no summary yet." };
     const files = await inspirationFiles(db, paths);
     const brief = await writeBrief(db, { prompt, type, sizes, style, goal, business: biz, kit, files, recording });
-    const kitColors = kit?.colors as Brief["colors"] | undefined;
-    if (kitColors?.accent && kitColors.bg && kitColors.fg && kitColors.accentFg) {
-      brief.colors = kitColors;
+    if (look?.colors) {
+      brief.colors = look.colors;
       brief.variations = brief.variations.map((v) => ({ ...v, colors: null }));
     }
+    const extras: BriefExtras = { logo: look?.logo ?? null, font: look?.font, look: look?.style ?? null, imagery: kit?.imagery ?? null };
     const { data, error } = await db.from("creatives")
       .insert({
         title: brief.title || "Untitled design", type, sizes, prompt, goal,
         source: recordingId ? "recording" : files.length ? "upload" : "prompt", recording_id: recordingId,
         contact_id: biz?.contactId ?? null, brand_kit_id: kit?.id ?? null,
-        brief: { ...brief, style, business: biz ? { name: biz.name, website: biz.website, key: input.businessKey } : null, logo: kit?.logo_path ?? null, inspiration: files.map((f) => f.path) },
+        brief: { ...brief, ...extras, style, business: biz ? { name: biz.name, website: biz.website, key: input.businessKey } : null, inspiration: files.map((f) => f.path) },
       })
       .select("id").single();
     if (error) throw new Error(error.message);
@@ -131,17 +140,21 @@ export async function makeVariation(creativeId: string, index: number): Promise<
     const db = await createClient();
     const { data: c } = await db.from("creatives").select("id, sizes, brief").eq("id", creativeId).maybeSingle();
     if (!c) return { ok: false, error: "Not found." };
-    const brief = c.brief as Brief & { logo?: string | null };
+    const brief = c.brief as Brief & BriefExtras;
     const v = brief.variations?.[index];
     if (!v) return { ok: false, error: "That variation isn't in the brief." };
 
-    const art = await makeArt(db, v.art, artShape(c.sizes));
+    const art = await makeArt(db, v.art, artShape(c.sizes), brief.imagery);
     const ext = art.mime.includes("jpeg") ? "jpg" : art.mime.includes("webp") ? "webp" : "png";
     const path = `redial/${creativeId}/art-${index + 1}-${Date.now()}.${ext}`;
     const up = await db.storage.from("creatives").upload(path, art.bytes, { contentType: art.mime, upsert: false });
     if (up.error) throw new Error(up.error.message);
 
-    const layout: Layout = { template: v.template, colors: v.colors ?? brief.colors, text: brief.text, logo: brief.logo ?? null };
+    const layout: Layout = {
+      template: v.template, colors: v.colors ?? brief.colors, text: brief.text, logo: brief.logo ?? null,
+      ...(brief.font?.heading || brief.font?.body ? { font: brief.font } : {}),
+      ...(brief.look && Object.keys(brief.look).length ? { style: brief.look } : {}),
+    };
     const { data: version, error } = await db.from("creative_versions")
       .insert({ creative_id: creativeId, label: `Variation ${index + 1}`, layout, art: { path, prompt: v.art, provider: art.provider, model: art.model } })
       .select("id").single();

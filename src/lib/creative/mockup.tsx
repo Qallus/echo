@@ -6,7 +6,7 @@ import type { FrameId } from "./mockup-options";
 // screen (crisp text, no AI), framed by simple vector devices on a backdrop.
 // Satori: flexbox only, every multi-child box is display:flex.
 
-export type Screen = { layout: Layout; art: string | null; logo: string | null };
+export type Screen = { layout: Layout; art: string | null; logo: string | null; fonts?: { heading?: string | null; body?: string | null } };
 
 type Props = {
   frame: FrameId; w: number; h: number; screens: Screen[];
@@ -40,7 +40,7 @@ export function MockupImage(p: Props) {
 }
 
 function Shot({ s, w, h }: { s: Screen; w: number; h: number }) {
-  return <CreativeImage layout={s.layout} art={s.art} logo={s.logo} w={Math.round(w)} h={Math.round(h)} />;
+  return <CreativeImage layout={s.layout} art={s.art} logo={s.logo} fonts={s.fonts} w={Math.round(w)} h={Math.round(h)} />;
 }
 
 // A phone body (about 9:19.5) with the design filling the screen.

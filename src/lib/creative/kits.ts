@@ -2,12 +2,29 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cleanWebsite } from "@/lib/lead-gen/site";
 import { brandFromSite, fetchLogo, paletteFrom } from "./brand";
+import type { KitTokens } from "./tokens";
+import type { KitComponents, KitCopy, KitFonts, KitImagery } from "./types";
 
 // Brand kits: a business's logo, colors, voice and facts, reused every time
 // you design for them. Made from their website the first time.
 
-export type KitRow = { id: string; name: string; website: string | null; contact_id: string | null; logo_path: string | null; colors: Record<string, string>; voice: string | null; notes: string | null };
-const COLS = "id, name, website, contact_id, logo_path, colors, voice, notes";
+export type KitRow = {
+  id: string; name: string; website: string | null; contact_id: string | null; logo_path: string | null; colors: Record<string, string>; voice: string | null; notes: string | null;
+  tokens?: Partial<KitTokens> | null; fonts?: KitFonts | null; components?: KitComponents | null; imagery?: KitImagery | null; copy?: KitCopy | null;
+};
+const COLS = "id, name, website, contact_id, logo_path, colors, voice, notes, tokens, fonts, components, imagery, copy";
+
+/** Redial's house style: the kit marked default. */
+export async function defaultKit(db: SupabaseClient): Promise<KitRow | null> {
+  const { data } = await db.from("creative_brand_kits").select(COLS).is("workspace_id", null).is("archived_at", null).eq("is_default", true).limit(1).maybeSingle();
+  return (data as KitRow) ?? null;
+}
+
+export async function kitById(db: SupabaseClient, id: string): Promise<KitRow | null> {
+  const { data } = await db.from("creative_brand_kits").select(COLS).eq("id", id).is("archived_at", null).maybeSingle();
+  return (data as KitRow) ?? null;
+}
+
 
 const host = (w: string | null) => { try { return w ? new URL(w).hostname.replace(/^www\./, "") : null; } catch { return null; } };
 

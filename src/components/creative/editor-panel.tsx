@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { TEMPLATES, type Colors, type Layout, type LayoutText } from "@/lib/creative/layout";
+import type { BrandKit } from "@/lib/creative/types";
 import { cn } from "@/lib/utils";
+import { EditorBrand } from "./editor-brand";
 
 export type ChatLine = { who: "you" | "ai"; text: string };
 
@@ -36,12 +38,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 // The editor's right side: ask for a change, words, size, template, colors,
 // logo and the picture. Every change previews right away; Save keeps it.
-export function EditorPanel({ layout, setLayout, artPrompt, setArtPrompt, hasLogo, logoOn, setLogoOn, chat, onAsk, asking, onPaint, painting }: {
+export function EditorPanel({ layout, setLayout, artPrompt, setArtPrompt, hasLogo, logoOn, setLogoOn, chat, onAsk, asking, onPaint, painting, kits, kitId, onKit }: {
   layout: Layout; setLayout: (f: (l: Layout) => Layout) => void;
   artPrompt: string; setArtPrompt: (s: string) => void;
   hasLogo: boolean; logoOn: boolean; setLogoOn: (on: boolean) => void;
   chat: ChatLine[]; onAsk: (text: string) => void; asking: boolean;
   onPaint: () => void; painting: boolean;
+  kits: BrandKit[]; kitId: string | null; onKit: (id: string | null) => void;
 }) {
   const [ask, setAsk] = useState("");
   const send = () => { if (ask.trim().length > 1 && !asking) { onAsk(ask.trim()); setAsk(""); } };
@@ -66,6 +69,10 @@ export function EditorPanel({ layout, setLayout, artPrompt, setArtPrompt, hasLog
             {asking ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           </Button>
         </div>
+      </Section>
+
+      <Section title="Brand">
+        <EditorBrand kits={kits} kitId={kitId} onKit={onKit} layout={layout} setLayout={setLayout} />
       </Section>
 
       <Section title="Words">

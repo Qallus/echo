@@ -37,7 +37,7 @@ export async function listCreatives(): Promise<Creative[]> {
   });
 }
 
-const KIT_COLS = "id, name, website, contact_id, logo_path, colors, voice, notes, is_default, updated_at";
+const KIT_COLS = "id, name, website, contact_id, logo_path, colors, voice, notes, is_default, updated_at, version, tokens, fonts, components, imagery, copy";
 
 export async function listBrandKits(): Promise<BrandKit[]> {
   const db = await createClient();
@@ -97,13 +97,14 @@ export type CreativeVersion = { id: string; label: string | null; created_at: st
 export type CreativeDetail = {
   id: string; title: string; type: string; status: string; sizes: string[]; prompt: string | null;
   current_version_id: string | null; logo: string | null; versions: CreativeVersion[];
+  brand_kit_id: string | null;
 };
 
 /** One design with every saved version, newest first (for the editor). */
 export async function getCreative(id: string): Promise<CreativeDetail | null> {
   const db = await createClient();
   const [{ data: c }, { data: versions }] = await Promise.all([
-    db.from("creatives").select("id, title, type, status, sizes, prompt, current_version_id, brief").eq("id", id).maybeSingle(),
+    db.from("creatives").select("id, title, type, status, sizes, prompt, current_version_id, brand_kit_id, brief").eq("id", id).maybeSingle(),
     db.from("creative_versions").select("id, label, created_at, layout, art").eq("creative_id", id).order("created_at", { ascending: false }).limit(200),
   ]);
   if (!c) return null;
@@ -135,4 +136,13 @@ export async function listMockupData(): Promise<{ designs: MockupDesign[]; asset
       return { id: r.id, creativeId: r.creative_id, path: r.path, url: urls.get(r.path) ?? null, role: meta.role === "scene" ? "scene" : "mockup", meta, createdAt: r.created_at };
     }),
   };
+}
+
+export type KitVersion = { id: string; version: number; note: string | null; created_at: string };
+
+/** A kit's saved versions, newest first. */
+export async function listKitVersions(kitId: string): Promise<KitVersion[]> {
+  const db = await createClient();
+  const { data } = await db.from("creative_brand_kit_versions").select("id, version, note, created_at").eq("kit_id", kitId).order("version", { ascending: false }).limit(50);
+  return (data ?? []) as KitVersion[];
 }
