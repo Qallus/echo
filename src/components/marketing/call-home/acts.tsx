@@ -8,6 +8,7 @@ import { CARRIERS } from "@/lib/redial/carriers";
 import { FEATURES } from "@/lib/redial/features";
 import { cn } from "@/lib/utils";
 import { Plate, type Art } from "./art";
+import { PhoneScene, type StageBox } from "./phone-3d";
 import { Pinned, seg } from "./pinned";
 
 // Acts 1-3 and 5-9 of the one-call homepage. Act 4 (the code word) is in
@@ -17,38 +18,27 @@ export const START = { href: "/signup", label: "Start free" };
 const startClass = "ch-bg-ink ch-dark hover:bg-white";
 
 // ---------------------------------------------------------------- 1 Ring --
-// The kitchen and the phone on its counter share one 16:9 stage. The camera
-// eases in, then dives toward the phone and centres it. At the right size a
-// phone drawn in markup appears exactly on top of the photographed one (same
-// tilt, turn and perspective), the photo's phone fades out underneath, and the
-// drawn phone lifts and turns upright to face the visitor. Ara's next step
-// plays on its screen; then the camera flies through the screen, which is the
-// canvas colour of act 2.
+// The kitchen photo, the phone on its counter and the headline. As the visitor
+// scrolls, a 3D shot takes over on an identical frame (phone-3d.tsx): the
+// camera rises up, over and around the phone and comes down onto its screen,
+// in portrait. There the drawn screen takes over, plays Ara's next step,
+// swipes to the result, and the camera flies through it into act 2.
 const CALLER = { number: "(480) 555-0126", place: "Scottsdale, AZ" };
 const REASON = "Confirming your cleaning on Thursday at 9:00 AM.";
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-// The photographed phone's pose, fitted to its four glass corners in
-// phone.webp. Lengths are in stage heights, measured from the zoom anchor
-// (65% across, 80% down the stage); angles in degrees.
-const POSE = { rotX: 81.27, rotZ: 28.95, scale: 0.2757, x: 0.0122, y: -0.0176, persp: 2.414, span: 0.248 };
-
-type Box = { aimX: number; aimY: number; w: number; h: number; stageH: number };
 
 export function RingAct({ art }: { art: Art }) {
   return (
-    <Pinned span={3} label="Your phone rings" status={(p) => (p < 0.16 ? "Incoming" : "Ara answering")}>
+    <Pinned span={3} label="Your phone rings" status={(p) => (p < 0.05 ? "Incoming" : "Ara answering")}>
       {(p, still) => <RingStage art={art} p={p} still={still} />}
     </Pinned>
   );
 }
 
 function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
-  // Where the phone sits relative to the centre of the screen, and how big
-  // things are, so the dive and the handoff line up on any screen size.
   const stageRef = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<Box | null>(null);
+  const [box, setBox] = useState<StageBox | null>(null);
+  const [gl, setGl] = useState<boolean | null>(null); // 3D ready, failed, or loading
   useEffect(() => {
     const el = stageRef.current;
     const parent = el?.parentElement;
@@ -56,57 +46,46 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
     const ro = new ResizeObserver(() => {
       const s = el.getBoundingClientRect();
       const b = parent.getBoundingClientRect();
-      setBox({
-        aimX: b.width / 2 - (s.left - b.left + 0.65 * s.width),
-        aimY: b.height / 2 - (s.top - b.top + 0.8 * s.height),
-        w: b.width, h: b.height, stageH: s.height,
-      });
+      setBox({ w: b.width, h: b.height, stageW: s.width, stageH: s.height, stageLeft: s.left - b.left });
     });
     ro.observe(parent);
     return () => ro.disconnect();
   }, []);
 
-  // With reduced motion: the answered hero, no dive.
-  const push = still ? 0.4 : seg(p, 0.04, 0.2);
-  const dive = still ? 0 : ease(seg(p, 0.2, 0.44));
-  const handoff = still ? 0 : seg(p, 0.44, 0.48); // drawn phone fades in on the photo's phone
-  const turn = still ? 0 : seg(p, 0.48, 0.62); // and turns upright
-  const through = still ? 0 : seg(p, 0.87, 1) ** 2;
-  const answered = still || p >= 0.16;
-  const ringing = !still && !answered;
-  const copy = still ? 1 : 1 - seg(p, 0.16, 0.26);
-
-  // Zoom until the phone spans most of the screen width.
   const mobile = (box?.w ?? 1024) < 768;
-  const base = 1.02 + 0.3 * push;
-  const end = box ? Math.max(1.6, ((mobile ? 0.92 : 0.6) * box.w) / (POSE.span * box.stageH)) : 4;
-  const scale = lerp(base, end, dive);
-  const L = end * (box?.stageH ?? 800); // one stage height, zoomed, in px
-  // Centre the phone, unless that would lift the photo's bottom edge into view
-  // (phones): then it stops a little lower.
-  const lift = box ? Math.max(0, box.h / 2 - 0.2 * box.stageH * end + 2) : 0;
+  const answered = still || p >= 0.05;
+  const ringing = !still && !answered;
+  const copy = still ? 1 : 1 - seg(p, 0.08, 0.16);
+  const flight = still ? 0 : seg(p, 0.13, 0.55); // the camera move
+  const in3d = !still && gl === true && p >= 0.12;
+  const handoff = still ? 0 : seg(p, 0.55, 0.575); // drawn screen takes over
+  const through = still ? 0 : seg(p, 0.87, 1) ** 2;
+  // Without 3D the photo just dims and the drawn phone fades in.
+  const fallback = !still && gl !== true;
 
   return (
     <>
       {/* Back to front: room with its phone, dust, copy, caller card, near objects. */}
       <div ref={stageRef} className="absolute top-0 left-1/2 aspect-video h-full min-w-full ch-stage-x">
-        <div className="absolute inset-0 ch-o-phone will-change-transform"
-          style={{ transform: `translate(${(box?.aimX ?? 0) * dive}px, ${((box?.aimY ?? 0) + lift) * dive}px) scale(${scale})`, filter: turn ? `blur(${6 * turn}px)` : undefined }}>
-          <Plate art={art} name="kitchen" priority />
-          <div className={cn("absolute inset-0", p < 0.04 && ringing && "ch-buzz")} style={{ opacity: 1 - seg(p, 0.48, 0.5) }}>
-            <Plate art={art} name="phone" priority />
-          </div>
-          <span className={cn("ch-glow bg-sky-100/40 blur-xl", ringing ? "animate-pulse" : "opacity-40")} style={{ opacity: ringing ? undefined : 0.4 * (1 - dive) }} />
-          <div className="ch-card-spot" style={{ opacity: 1 - seg(p, 0.2, 0.28) }}>
-            <CallerCard answered={answered} />
-          </div>
+        <Plate art={art} name="kitchen" priority />
+        <div className={cn("absolute inset-0", p < 0.04 && ringing && "ch-buzz")}>
+          <Plate art={art} name="phone" priority />
+        </div>
+        <span className={cn("ch-glow bg-sky-100/40 blur-xl", ringing ? "animate-pulse" : "opacity-40")} />
+        <div className="ch-card-spot" style={{ opacity: 1 - seg(p, 0.1, 0.14) }}>
+          <CallerCard answered={answered} />
         </div>
         <div className="absolute inset-0 opacity-70 will-change-transform" style={{ transform: `translate3d(${-2 * p}%, ${-3 * p}%, 0)` }}>
           <Plate art={art} name="dust" />
         </div>
       </div>
-      {/* The room dims behind the phone, then is gone by the time we're through it. */}
-      <div className="pointer-events-none absolute inset-0 ch-canvas" style={{ opacity: 0.55 * turn + 0.45 * seg(p, 0.87, 0.94) }} />
+      {!still && box && (
+        <PhoneScene box={box} t={flight} wake={seg(p, 0.38, 0.52)} visible={in3d ? 1 : 0} mobile={mobile}
+          endHeight={mobile ? 0.68 : 0.78} endShift={mobile ? 0.14 : 0} onReady={setGl} />
+      )}
+      {/* Dims behind the drawn phone, and is all that's left once we're through it. */}
+      <div className="pointer-events-none absolute inset-0 ch-canvas"
+        style={{ opacity: (fallback ? 0.6 * seg(p, 0.4, 0.55) : 0.2 * handoff) + 0.45 * seg(p, 0.87, 0.94) }} />
       <div className="absolute inset-y-0 left-0 hidden ch-w62 ch-scrim-hero md:block" style={{ opacity: copy }} />
       <div className="absolute inset-x-0 top-0 ch-h58 ch-topfade md:hidden" style={{ opacity: copy }} />
 
@@ -121,24 +100,13 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
         </div>
       </div>
 
-      {!still && box && handoff > 0 && (() => {
-        // From the photo's pose to upright: the tilt comes up first, the turn follows.
-        const oh = box.h * (mobile ? 0.68 : 0.78);
-        const tx = ease(seg(turn, 0, 0.85));
-        const tz = ease(seg(turn, 0.15, 1));
-        const ts = ease(turn);
-        const pose = [
-          `translate(-50%, -50%)`,
-          `translate(${lerp(POSE.x * L, 0, ts)}px, ${lerp(POSE.y * L + lift, mobile ? 0.07 * box.h : 0, ts)}px)`,
-          `perspective(${lerp(POSE.persp * L, 1600, ts)}px)`,
-          `rotateX(${lerp(POSE.rotX, 0, tx)}deg)`,
-          `rotateZ(${lerp(POSE.rotZ, 0, tz)}deg)`,
-          `scale(${lerp((POSE.scale * L) / oh, 1, ts) * (1 + 9 * through)})`,
-        ].join(" ");
-        return <PhoneScreen p={p} pose={pose} shown={handoff} glass={1 - seg(turn, 0.15, 0.55)} />;
-      })()}
+      {!still && box && handoff > 0 && (
+        <PhoneScreen p={p} shown={handoff}
+          pose={`translate(-50%, -50%) translateY(${mobile ? 0.07 * box.h : 0}px) scale(${1 + 9 * through})`} />
+      )}
 
-      <div className="pointer-events-none absolute inset-0 z-30 will-change-transform" style={{ transform: `translate3d(${-4 * push}%, ${12 * push}%, 0) scale(${1 + 0.1 * push})`, opacity: 1 - push }}>
+      <div className="pointer-events-none absolute inset-0 z-30 will-change-transform"
+        style={{ transform: `translate3d(${-4 * seg(p, 0.02, 0.12)}%, ${12 * seg(p, 0.02, 0.12)}%, 0)`, opacity: still ? 1 : 1 - seg(p, 0.02, 0.12) }}>
         <Plate art={art} name="front" />
       </div>
     </>
@@ -168,9 +136,9 @@ function CallerCard({ answered }: { answered: boolean }) {
   );
 }
 
-// The drawn phone. RingStage poses it; here its screen wakes, shows Ara's
-// next step, swipes to the result, and dissolves as the camera goes through.
-function PhoneScreen({ p, pose, shown, glass }: { p: number; pose: string; shown: number; glass: number }) {
+// The drawn phone, face on. It shows Ara's next step, swipes to the result,
+// and dissolves as the camera goes through it.
+function PhoneScreen({ p, pose, shown }: { p: number; pose: string; shown: number }) {
   const heard = seg(p, 0.6, 0.64);
   const who = seg(p, 0.64, 0.68);
   const reason = REASON.slice(0, Math.round(REASON.length * seg(p, 0.67, 0.74)));
@@ -195,12 +163,10 @@ function PhoneScreen({ p, pose, shown, glass }: { p: number; pose: string; shown
         </div>
       </div>
 
-      {/* Starts exactly on the photo's phone, then turns up to face you. */}
+      {/* Lands exactly on the 3D phone's screen once the camera is straight above it. */}
       <div className="pointer-events-none absolute z-20 ch-phone will-change-transform" style={{ opacity: shown, transform: pose }}>
         <div className="relative h-full ch-phone-screen ch-canvas text-white">
           <span className="absolute top-3 left-1/2 z-10 h-5 w-20 -translate-x-1/2 rounded-full bg-black" />
-          {/* The glass as it looks in the photo (screen off), until the screen wakes. */}
-          <div className="absolute inset-0 z-20 ch-glass" style={{ opacity: glass }} />
 
           {/* Slide 1: Ara on the call. */}
           <div className="absolute inset-0 flex flex-col px-4 pt-11 pb-5" style={{ transform: `translateX(${-100 * swipe}%)`, opacity: 1 - swipe }}>
