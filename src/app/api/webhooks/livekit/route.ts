@@ -12,11 +12,13 @@ import { nameMeetingSpeakers } from "@/lib/video/recording";
 //   egress_ended      a recording's file is saved: create the Echo recording
 //                     (source video_call), log it on the CRM timelines of the
 //                     meeting's contacts and deal, transcribe it, name the speakers
+//   participant_joined  a phone caller (dial-in, over SIP) is listed as a guest
 //   participant_left  mark when that person left
 // (An empty room isn't treated as the end of the meeting: LiveKit closes it
 // seconds after the last person leaves, e.g. while the host reloads.)
 
 const ns = (v: bigint | number | undefined) => Number(v ?? 0);
+const SIP_KIND = 3; // ParticipantInfo_Kind.SIP (not exported by livekit-server-sdk)
 
 export async function POST(req: Request) {
   const cfg = await liveKitConfig();
@@ -59,6 +61,21 @@ export async function POST(req: Request) {
       afterTranscript: () => nameMeetingSpeakers(db, eg.recording_id, m.id, startedAt),
       afterSummary: () => addSummaryToCrm(db, eg.recording_id),
     }));
+    return Response.json({ ok: true });
+  }
+
+  // Dial-in callers join the room straight from the SIP service, so Redial
+  // has no row for them yet: list them with the last digits of their number.
+  if (event.event === "participant_joined" && event.room?.name && event.participant && Number(event.participant.kind) === SIP_KIND) {
+    const { data: m } = await db.from("video_meetings").select("id").eq("room_name", event.room.name).maybeSingle();
+    if (m) {
+      const number = event.participant.attributes?.["sip.phoneNumber"] ?? "";
+      const name = number.length >= 4 ? `Phone caller ···${number.slice(-4)}` : "Phone caller";
+      await db.from("video_participants").upsert(
+        { meeting_id: m.id, identity: event.participant.identity, name, role: "guest", admitted: true, joined_at: new Date().toISOString(), left_at: null },
+        { onConflict: "meeting_id,identity" },
+      );
+    }
     return Response.json({ ok: true });
   }
 

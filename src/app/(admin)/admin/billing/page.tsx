@@ -13,6 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 import { BillingSettingsForm } from "./billing-settings-form";
 import { DesignLimitsForm } from "./design-limits";
 import { VideoLimitsForm } from "./video-limits";
+import { VideoDialIn } from "./video-dial-in";
+import { dialInNumber, formatNumber } from "@/lib/video/dial-in";
 import { loadVideoLimits } from "@/lib/video/access";
 import { loadDesignLimits } from "@/lib/creative/limits";
 import { CatalogEditor } from "./catalog-editor";
@@ -81,7 +83,7 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
   const manage = can(staff, "billing.manage");
   const supabase = await createClient();
   await loadCatalog();
-  const [costs, catalog, orders, subs, settings, codes, smsBilling, smsMonth, designLimits, designUsage, videoLimits] = await Promise.all([
+  const [costs, catalog, orders, subs, settings, codes, smsBilling, smsMonth, designLimits, designUsage, videoLimits, dialNumber] = await Promise.all([
     loadCallCosts(supabase, days, call),
     loadFullCatalog(supabase),
     supabase.rpc("admin_orders", { max_rows: 300 }),
@@ -92,7 +94,7 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
     supabase.rpc("admin_sms_month").then((r) => (r.error ? null : (r.data as SmsMonth))),
     loadDesignLimits(supabase),
     supabase.rpc("design_usage").then((r) => Number((r.data as { month_spend_cents?: number } | null)?.month_spend_cents ?? 0)),
-    loadVideoLimits(supabase),
+    loadVideoLimits(supabase), dialInNumber(),
   ]);
   const o = (orders.data ?? []) as OrderRow[];
   const s = (subs.data ?? []) as SubRow[];
@@ -179,6 +181,7 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
 
         <TabsContent value="video" className="pt-6">
           <VideoLimitsForm initial={videoLimits} hasBoltOn={catalog.some((p) => p.id === "video")} readOnly={!manage} />
+          <div className="mt-8"><VideoDialIn number={dialNumber ? formatNumber(dialNumber) : null} canManage={can(staff, "settings.manage")} /></div>
         </TabsContent>
 
         <TabsContent value="settings" className="pt-6">

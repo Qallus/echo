@@ -8,6 +8,7 @@ import { getMyProfile, isUuid, requireUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { GuestContacts } from "./guest-contacts";
 import { MeetingRoom } from "./meeting-room";
+import { dialInNumber, formatNumber, formatPin } from "@/lib/video/dial-in";
 
 export const metadata = { title: "Video call · Redial" };
 
@@ -18,7 +19,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   const user = await requireUser();
   const supabase = await createClient();
   if (!(await canUseVideo(supabase))) notFound();
-  const { data: m } = await supabase.from("video_meetings").select("id, title, status, host_id, workspace_id, started_at, ended_at, join_code, scheduled_start, record").eq("id", id).maybeSingle();
+  const { data: m } = await supabase.from("video_meetings").select("id, title, status, host_id, workspace_id, started_at, ended_at, join_code, scheduled_start, record, dial_pin").eq("id", id).maybeSingle();
   if (!m) notFound();
 
   if (m.status === "ended" || m.status === "canceled") {
@@ -42,10 +43,11 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const [{ data: member }, profile] = await Promise.all([
+  const [{ data: member }, profile, dialNumber] = await Promise.all([
     supabase.from("workspace_members").select("role").eq("workspace_id", m.workspace_id).eq("user_id", user.id).maybeSingle(),
     getMyProfile(),
+    dialInNumber(),
   ]);
   const canEnd = m.host_id === user.id || member?.role === "owner" || member?.role === "admin";
-  return <MeetingRoom meetingId={m.id} title={m.title} name={profile.fullName || user.email.split("@")[0]} canEnd={canEnd} joinCode={m.join_code} scheduledStart={m.status === "scheduled" ? m.scheduled_start : null} record={m.record as "off" | "ask" | "auto"} />;
+  return <MeetingRoom meetingId={m.id} title={m.title} name={profile.fullName || user.email.split("@")[0]} canEnd={canEnd} joinCode={m.join_code} scheduledStart={m.status === "scheduled" ? m.scheduled_start : null} record={m.record as "off" | "ask" | "auto"} dialIn={dialNumber && m.dial_pin ? { number: formatNumber(dialNumber), pin: formatPin(m.dial_pin) } : null} />;
 }

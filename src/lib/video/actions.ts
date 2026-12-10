@@ -1,5 +1,6 @@
 "use server";
 
+import { dialInNumber, formatNumber, formatPin } from "./dial-in";
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { saveContact } from "@/lib/admin/actions/crm";
@@ -141,9 +142,11 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
       workspace_id: ws.id, host_id: g.user.id, title, lobby: Boolean(input.lobby), contact_id: contactId, deal_id: deal?.id ?? null,
       ...(now ? { status: "live", started_at: "now" } : { status: "scheduled", scheduled_start: start.toISOString(), scheduled_end: end.toISOString() }),
     })
-    .select("id, join_code").single();
+    .select("id, join_code, dial_pin").single();
   if (error || !m) return { ok: false, error: "Couldn't schedule the meeting." };
   const link = siteUrl(`/m/${m.join_code}`);
+  const dialNumber = await dialInNumber();
+  const dialIn = dialNumber && m.dial_pin ? { number: formatNumber(dialNumber), pin: m.dial_pin } : undefined;
 
   // Each guest's own link: their participant id plus a key only they get.
   const keys = new Map(guests.map((e) => [e, randomBytes(24).toString("hex")]));
@@ -156,7 +159,7 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
   if (input.addToCalendar && !now) {
     const { data: ev } = await g.supabase.from("calendar_events").insert({
       workspace_id: ws.id, kind: "appointment", title, starts_at: start.toISOString(), ends_at: end.toISOString(), all_day: false,
-      location: siteUrl(`/video/${m.id}`), notes: `Redial video meeting.\nGuest link: ${link}`, attendees: guests.slice(0, 30),
+      location: siteUrl(`/video/${m.id}`), notes: `Redial video meeting.\nGuest link: ${link}${dialIn ? `\nJoin by phone: ${dialIn.number}, PIN ${formatPin(dialIn.pin)}#` : ""}`, attendees: guests.slice(0, 30),
     }).select("id").single();
     if (ev) {
       await g.supabase.from("video_meetings").update({ calendar_event_id: ev.id }).eq("id", m.id);
@@ -166,7 +169,7 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
   }
 
   const profile = await getMyProfile();
-  const meeting: InviteMeeting = { id: m.id, title, start, end, timeZone: input.timeZone, host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null, now };
+  const meeting: InviteMeeting = { id: m.id, title, start, end, timeZone: input.timeZone, host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null, now, dialIn };
   const failed: string[] = [];
   await Promise.all((rows ?? []).map(async (r) => {
     if (!r.email) return;

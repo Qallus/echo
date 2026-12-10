@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarX, Link2, PhoneOff } from "lucide-react";
+import { ArrowLeft, CalendarX, Link2, Phone, PhoneOff } from "lucide-react";
 import { LocalDate } from "@/components/local-date";
 import { Button } from "@/components/ui/button";
 import { MirrorButton } from "@/components/video/mirror-panel";
@@ -15,7 +15,7 @@ import { WaitingRoom } from "./waiting-room";
 // the room. Whoever runs it (host, owner or admin) also lets guests in from
 // the waiting room and can end it for everyone.
 
-export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, scheduledStart, record }: { meetingId: string; title: string; name: string; canEnd: boolean; joinCode: string; scheduledStart: string | null; record: "off" | "ask" | "auto" }) {
+export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, scheduledStart, record, dialIn }: { meetingId: string; title: string; name: string; canEnd: boolean; joinCode: string; scheduledStart: string | null; record: "off" | "ask" | "auto"; dialIn: { number: string; pin: string } | null }) {
   const router = useRouter();
   const [choices, setChoices] = useState<Choices | null>(null);
   const [conn, setConn] = useState<Conn | null>(null);
@@ -40,6 +40,7 @@ export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, schedule
         </h1>
         {canEnd && <WaitingRoom meetingId={meetingId} />}
         <CopyLink code={joinCode} />
+        {dialIn && <CopyDialIn {...dialIn} />}
         {canEnd && scheduledStart && !conn && <CancelButton meetingId={meetingId} onDone={() => router.push(`/video/${meetingId}`)} />}
         {canEnd && conn && <EndButton meetingId={meetingId} onEnded={() => router.push(`/video/${meetingId}`)} />}
       </header>
@@ -60,6 +61,17 @@ function CopyLink({ code }: { code: string }) {
     <Button size="sm" variant="ghost" className="text-white hover:bg-white/10 hover:text-white"
       onClick={() => { void navigator.clipboard.writeText(`${location.origin}/m/${code}`); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
       <Link2 /> {copied ? "Link copied" : "Copy guest link"}
+    </Button>
+  );
+}
+
+// Join by phone: the number and this meeting's PIN; clicking copies both.
+function CopyDialIn({ number, pin }: { number: string; pin: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button size="sm" variant="ghost" className="text-white hover:bg-white/10 hover:text-white" title="Copy the dial-in number and PIN"
+      onClick={() => { void navigator.clipboard.writeText(`Join by phone: call ${number} and enter PIN ${pin} then #`); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+      <Phone /> {copied ? "Dial-in copied" : <><span className="tabular-nums max-md:hidden">{number} · PIN {pin}</span><span className="md:hidden">Dial-in</span></>}
     </Button>
   );
 }

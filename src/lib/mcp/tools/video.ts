@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { canUseVideo } from "@/lib/video/access";
 import { siteUrl } from "@/lib/notify/senders";
+import { dialInNumber, formatNumber, formatPin } from "@/lib/video/dial-in";
 import type { McpContext } from "../auth";
 import { ToolError, defineTool } from "../audit";
 import { check, id, limitArg } from "./shared";
@@ -13,11 +14,13 @@ import { check, id, limitArg } from "./shared";
 // to share, and the host's own page to start it from.
 
 const STATUS = ["scheduled", "live", "ended", "canceled"] as const;
-const COLS = "id, title, status, scheduled_start, scheduled_end, started_at, ended_at, record, lobby, join_code, contact_id, deal_id, booking_id, workspace_id, created_at";
-type Row = { id: string; join_code: string } & Record<string, unknown>;
-const withLinks = (m: Row) => {
-  const { join_code, ...rest } = m;
-  return { ...rest, guest_link: siteUrl(`/m/${join_code}`), host_link: siteUrl(`/video/${m.id}`) };
+const COLS = "id, title, status, scheduled_start, scheduled_end, started_at, ended_at, record, lobby, join_code, contact_id, deal_id, booking_id, workspace_id, created_at, dial_pin";
+type Row = { id: string; join_code: string; dial_pin: string | null } & Record<string, unknown>;
+// dial_in: how phone-only guests join (when dial-in is set up and the meeting is open).
+const withLinks = (m: Row, dialNumber: string | null) => {
+  const { join_code, dial_pin, ...rest } = m;
+  const dial_in = dialNumber && dial_pin ? { number: formatNumber(dialNumber), pin: formatPin(dial_pin) } : null;
+  return { ...rest, guest_link: siteUrl(`/m/${join_code}`), host_link: siteUrl(`/video/${m.id}`), dial_in };
 };
 
 export function registerVideoTools(server: McpServer, ctx: McpContext) {
@@ -54,12 +57,12 @@ export function registerVideoTools(server: McpServer, ctx: McpContext) {
       contact_id: contact?.id ?? deal?.contact_id ?? null, deal_id: deal?.id ?? null,
     }).select(COLS).single();
     check(error);
-    return { targetId: data!.id as string, data: { meeting: withLinks(data as Row) } };
+    return { targetId: data!.id as string, data: { meeting: withLinks(data as Row, await dialInNumber()) } };
   });
 
   defineTool(server, ctx, "video_meeting_list", {
     ...base, risk: "read", title: "List video meetings",
-    description: "Your Redial video meetings, soonest upcoming first, or filtered by status (scheduled, live, ended, canceled), contact or deal. Each has guest_link and host_link.",
+    description: "Your Redial video meetings, soonest upcoming first, or filtered by status (scheduled, live, ended, canceled), contact or deal. Each has guest_link, host_link and dial_in (phone number and PIN for guests without a computer, when dial-in is set up).",
     inputSchema: z.object({ status: z.enum(STATUS).optional(), contact_id: id("CRM contact").optional(), deal_id: id("CRM deal").optional(), limit: limitArg }),
   }, async ({ status, contact_id, deal_id, limit }) => {
     await gate();
@@ -68,9 +71,9 @@ export function registerVideoTools(server: McpServer, ctx: McpContext) {
     if (contact_id) q = q.eq("contact_id", contact_id);
     if (deal_id) q = q.eq("deal_id", deal_id);
     const upcoming = status === "scheduled" || status === "live";
-    const { data, error } = await q.order(upcoming ? "scheduled_start" : "created_at", { ascending: upcoming, nullsFirst: false }).limit(limit);
+    const [{ data, error }, dialNumber] = await Promise.all([q.order(upcoming ? "scheduled_start" : "created_at", { ascending: upcoming, nullsFirst: false }).limit(limit), dialInNumber()]);
     check(error);
-    return { data: { meetings: (data ?? []).map((m) => withLinks(m as Row)) } };
+    return { data: { meetings: (data ?? []).map((m) => withLinks(m as Row, dialNumber)) } };
   });
 
   defineTool(server, ctx, "video_meeting_get", {
@@ -97,7 +100,7 @@ export function registerVideoTools(server: McpServer, ctx: McpContext) {
     return {
       targetId: meeting_id,
       data: {
-        meeting: withLinks(m as Row), people: people ?? [], chat: chat ?? [],
+        meeting: withLinks(m as Row, await dialInNumber()), people: people ?? [], chat: chat ?? [],
         recordings: ids.map((rid) => ({
           recording_id: rid, link: siteUrl(`/recordings/${rid}`),
           overview: (summaries ?? []).find((s) => s.recording_id === rid)?.overview ?? null,

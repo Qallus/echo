@@ -93,6 +93,11 @@ export const SERVICES: Service[] = [
       { key: "VIDEO_S3_ACCESS_KEY_ID", label: "Storage access key ID (recording; Supabase S3 key)" },
       { key: "VIDEO_S3_SECRET_ACCESS_KEY", label: "Storage secret access key (recording)", secret: true },
       { key: "VIDEO_S3_REGION", label: "Storage region (recording)", placeholder: "us-east-1" },
+      // Phone dial-in: callers ring this Twilio number, enter the meeting PIN and are put
+      // through to the room by the LiveKit SIP service (Admin -> Billing -> Video -> Connect).
+      { key: "VIDEO_DIALIN_NUMBER", label: "Dial-in phone number (Twilio, e.g. +16025550100)" },
+      { key: "VIDEO_SIP_HOST", label: "LiveKit SIP address (dial-in)", placeholder: "sip.redial.si" },
+      { key: "VIDEO_SIP_PASSWORD", label: "SIP password (dial-in; any long random text)", secret: true },
     ],
   },
   {
