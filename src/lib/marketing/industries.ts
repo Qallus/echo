@@ -1,7 +1,7 @@
 import type { Landing, LandingIcon, Point } from "./landing";
 
 // Industry pages (/for/*) beyond the first few in landing.ts: home services,
-// automotive, real estate and medical. "{agent}" becomes the assistant's name.
+// automotive, real estate, venues and bookings, and medical. "{agent}" becomes the assistant's name.
 
 export const SETUP_STEPS = [
   { title: "Keep your number", desc: "Forward the calls you miss, or every call, from your current phone. Or get a new number, or port yours over." },
@@ -172,6 +172,81 @@ export const INDUSTRIES: Landing[] = [
     faq: [{ q: "Does this stop all wire fraud?", a: "No service can. Redial screens likely scams and keeps a record. Keep checking wire instructions by calling a number you already trust." }],
     cta: { title: "Keep closings calm.", sub: KEEP },
     related: ["/features/scam-protection", "/features/ai-receptionist", "/features/call-recording", "/for/loan-officers"],
+  }),
+
+  // ---------------------------------------------------- venues and bookings
+  // A date said on a recorded call lands on the Redial calendar
+  // (summaries/call-calendar.ts), which syncs with Google and Outlook.
+  page({
+    slug: "event-venues", name: "Event venues", group: "Venues and bookings", scenes: "venues",
+    metaTitle: "AI receptionist for event venues · Redial",
+    metaDescription: "Answer every \"Is Saturday open?\" call, even after hours. Redial gets the date, guest count and budget, and puts the date on your calendar to confirm.",
+    eyebrow: "For wedding, banquet and private dining venues", title: "Every \"Is Saturday open?\" call gets an answer.",
+    lead: "{agent} answers day and night, gets the date, the guest count and the kind of event, and puts the date on your calendar so you can confirm it in the morning.",
+    pains: [p("clock", "Couples call at night", "Planning happens after work, long after the office closes."), p("phone-missed", "They call the next venue", "A date question with no answer goes down the list."), p("users", "You're running an event", "Saturday's wedding comes first, and the phone rings anyway.")],
+    helpsTitle: "A booking desk that never closes",
+    helps: [p("search", "The whole request", "Date, guest count, the kind of event, budget and how they heard of you."), p("calendar", "On your calendar", "With call recording on, the date from the call lands on your calendar, synced to Google Calendar, for you to confirm."), p("bot", "Answers the basics", "Capacity, packages, parking and the dates you've told it are taken."), p("phone-forward", "Hot leads ring through", "Choose which callers ring you, with a heads-up first."), p("message", "Texts from your line", "Send a brochure link or a tour time from your business number."), p("shield", "Vendors screened", "Sales calls take a message.")],
+    faq: [
+      { q: "Can it book the date for us?", a: "It takes the request, and with call recording on the date shows up on your calendar, synced to Google Calendar or Outlook, for you to confirm. It doesn't read your booking software or take deposits." },
+      { q: "Does it know which dates are open?", a: "It knows what you tell it, like dates already taken. It never promises a date. Your team confirms." },
+    ],
+    cta: { title: "Answer the date question first.", sub: KEEP },
+    related: ["/features/ai-receptionist", "/features/business-texting", "/features/call-recording", "/for/group-dining"],
+  }),
+  page({
+    slug: "group-dining", name: "Restaurants with group bookings", group: "Venues and bookings", scenes: "venues",
+    metaTitle: "AI receptionist for restaurant group bookings · Redial",
+    metaDescription: "Take every party and private room call during the dinner rush. Redial gets the date, headcount and occasion and puts it on your calendar to confirm.",
+    eyebrow: "For restaurants with group bookings", title: "Party of 20? Someone answers, even in the rush.",
+    lead: "{agent} answers while the kitchen is slammed, gets the date, the headcount and the occasion, and puts the request on your calendar for the manager to confirm.",
+    pains: [p("bell", "The rush and the phone", "Seven o'clock is when the big parties call, and when nobody can pick up."), p("dollar", "Big checks walk away", "A missed rehearsal dinner call is a lost night of sales."), p("clock", "Planners call before you open", "Morning calls reach a closed restaurant.")],
+    helpsTitle: "A host stand for the phone",
+    helps: [p("search", "Party details", "Date, time, headcount, occasion and any room they want."), p("calendar", "On your calendar", "With call recording on, the request lands on your calendar, synced to Google Calendar, for you to confirm."), p("bot", "Everyday questions", "Hours, parking, the private room and group menus you describe."), p("workflow", "Tables or events", "Regular reservations and group events can go different ways in your call tree."), p("message", "Texts from your line", "Send the group menu or a confirmation from the restaurant's number."), p("shield", "Sales calls screened", "Vendors and robocalls don't tie up the line.")],
+    faq: [
+      { q: "Does it work with our reservation system?", a: "No. It doesn't read or write your reservation software. It takes the request, and the date shows up on your Redial calendar, which syncs with Google Calendar." },
+      { q: "Can it take small reservations too?", a: "It can take the details and a callback number, or tell callers how you take reservations. You decide in a few lines." },
+    ],
+    cta: { title: "Never miss the big party.", sub: KEEP },
+    related: ["/features/ai-receptionist", "/features/call-tree", "/features/business-texting", "/for/event-venues"],
+  }),
+  page({
+    slug: "salons-spas", name: "Salons and spas", group: "Venues and bookings", scenes: "venues",
+    metaTitle: "AI receptionist for salons and spas · Redial",
+    metaDescription: "Keep your hands on your client. Redial answers, gets the service and the day they want, and puts the request on your calendar to confirm.",
+    eyebrow: "For salons and spas", title: "Hands in color? The phone is covered.",
+    lead: "{agent} answers while you work, finds out the service and the day they want, and puts the request on your calendar to confirm between clients.",
+    pains: [p("hammer", "You can't stop mid-service", "Foils, a facial or a massage: nobody picks up."), p("phone-missed", "New clients won't leave a voicemail", "They book with whoever answers."), p("clock", "Calls after closing", "Tomorrow's openings are asked about tonight.")],
+    helpsTitle: "A front desk between appointments",
+    helps: [p("search", "Service and timing", "What they want, who they usually see and the days that work."), p("calendar", "On your calendar", "With call recording on, the day they ask for lands on your calendar, synced to Google Calendar, for you to confirm."), p("bot", "Prices and policies", "Services, rough prices and your cancellation policy, as you write them."), p("message", "Texts from your line", "Confirm a time or send your booking link from the salon's number."), p("users", "Share with the team", "Each stylist can see the calls for them."), p("shield", "Spam screened out", "Sales calls don't interrupt a client.")],
+    faq: [{ q: "Does it work with our booking app?", a: "No. It doesn't read your booking app. It takes the request, puts the date on your Redial calendar (synced with Google Calendar) and you confirm, or text your booking link." }],
+    cta: { title: "Keep the chair full.", sub: KEEP },
+    related: ["/features/ai-receptionist", "/features/business-texting", "/features/call-screening", "/for/fitness-studios"],
+  }),
+  page({
+    slug: "fitness-studios", name: "Fitness studios", group: "Venues and bookings", scenes: "venues",
+    metaTitle: "AI receptionist for fitness studios · Redial",
+    metaDescription: "Answer every class and trial question while you teach. Redial gets the class and day they want and puts a trial visit on your calendar to confirm.",
+    eyebrow: "For yoga, pilates, boxing and boutique gyms", title: "Teaching a class? New members still get an answer.",
+    lead: "{agent} answers while you're on the floor, shares your schedule basics and puts a first visit on your calendar for you to confirm.",
+    pains: [p("users", "You're teaching", "The phone rings in the middle of class."), p("phone-missed", "New members are ready now", "A first-time caller who hears voicemail tries the next studio."), p("calendar", "Private sessions and rentals", "Room rentals and private sessions need a date, not a message.")],
+    helpsTitle: "A front desk while you teach",
+    helps: [p("search", "What they want", "Class type, experience, the days that work and a trial visit."), p("calendar", "On your calendar", "With call recording on, the trial or private session lands on your calendar, synced to Google Calendar, for you to confirm."), p("bot", "Everyday questions", "Class types, what to bring, parking and intro offers you describe."), p("message", "Texts from your line", "Send the schedule link or a welcome note from the studio's number."), p("phone-forward", "Members ring through", "Choose who goes straight to the front desk."), p("shield", "Sales calls screened", "Fewer interruptions while you teach.")],
+    faq: [{ q: "Does it sign people up for classes?", a: "No. It doesn't read your class software. It takes the request, puts the date on your Redial calendar and you confirm, or text your schedule link." }],
+    cta: { title: "Turn calls into first classes.", sub: KEEP },
+    related: ["/features/ai-receptionist", "/features/business-texting", "/for/salons-spas"],
+  }),
+  page({
+    slug: "tours-activities", name: "Tours and activities", group: "Venues and bookings", scenes: "venues",
+    metaTitle: "AI receptionist for tours and activities · Redial",
+    metaDescription: "Answer every group and date question while you're out with guests. Redial gets the day, group size and tour, and puts it on your calendar to confirm.",
+    eyebrow: "For tours, rentals and activities", title: "Out on a tour? The next group still gets an answer.",
+    lead: "{agent} answers while you're with guests, gets the day, the group size and the tour they want, and puts it on your calendar to confirm.",
+    pains: [p("phone-missed", "You're out with guests", "On a boat, a trail or a bus, the phone goes unanswered."), p("users", "Groups shop fast", "A school trip or company outing books the first one that answers."), p("clock", "Travelers call from other time zones", "Your evening is their morning.")],
+    helpsTitle: "A booking desk that travels with you",
+    helps: [p("search", "Group and date", "The day, group size, ages and which tour or rental."), p("calendar", "On your calendar", "With call recording on, the date lands on your calendar, synced to Google Calendar, for you to confirm."), p("bot", "Everyday questions", "Meeting spot, what to bring, weather rules and prices you describe."), p("message", "Texts from your line", "Send directions or a booking link from your business number."), p("phone-forward", "Guests on the day ring through", "Someone lost at the meeting spot reaches a person."), p("shield", "Spam screened out", "Lead sellers and robocalls take a message.")],
+    faq: [{ q: "Does it check our booking system for open spots?", a: "No. It knows what you tell it, like sold-out days. It takes the request, puts the date on your Redial calendar and your team confirms." }],
+    cta: { title: "Answer while you're out there.", sub: KEEP },
+    related: ["/features/ai-receptionist", "/features/business-texting", "/features/call-tree", "/for/event-venues"],
   }),
 
   // ---------------------------------------------------------------- medical

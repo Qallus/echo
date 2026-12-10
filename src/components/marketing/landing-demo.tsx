@@ -25,6 +25,7 @@ const DEMOS: Record<Landing["kind"] | NonNullable<Landing["scenes"]>, React.Comp
   trades: dynamic(() => import("./hero-demo/trades-scenes").then((m) => function TradesDemo({ slug, name }: Props) { return <Phone scenes={m.TRADES_DEMOS[slug]} name={name} />; })),
   auto: dynamic(() => import("./hero-demo/auto-scenes").then((m) => function AutoDemo({ slug, name }: Props) { return <Phone scenes={m.AUTO_DEMOS[slug]} name={name} />; })),
   property: dynamic(() => import("./hero-demo/property-scenes").then((m) => function PropertyDemo({ slug, name }: Props) { return <Phone scenes={m.PROPERTY_DEMOS[slug]} name={name} />; })),
+  venues: dynamic(() => import("./hero-demo/venue-scenes").then((m) => function VenueDemo({ slug, name }: Props) { return <Phone scenes={m.VENUE_DEMOS[slug]} name={name} />; })),
   medical: dynamic(() => import("./hero-demo/medical-scenes").then((m) => function MedicalDemo({ slug, name }: Props) { return <Phone scenes={m.MEDICAL_DEMOS[slug]} name={name} />; })),
 };
 

@@ -1,6 +1,6 @@
 import { AgentIcon } from "./agent-icon";
 import {
-  AudioLines, AudioWaveform, Briefcase, Building2, Car, CircleHelp, Code, FileAudio, Hammer, House, PhoneCall, Mic, Phone, Search, ShieldAlert, ShieldCheck, Tag, UserRoundPlus, Waypoints, type LucideIcon,
+  AudioLines, AudioWaveform, Briefcase, Building2, CalendarCheck, Car, CircleHelp, Code, FileAudio, Hammer, House, PhoneCall, Mic, Phone, Search, ShieldAlert, ShieldCheck, Tag, UserRoundPlus, Waypoints, type LucideIcon,
 } from "lucide-react";
 
 // The public site's product navigation, shared by the desktop mega menu and
@@ -73,6 +73,13 @@ export const NAV_INDUSTRIES: { name: string; icon: Icon; links: { href: string; 
   },
   { name: "Automotive", icon: Car, links: [{ href: "/for/car-dealerships", title: "Car dealerships" }, { href: "/for/auto-service", title: "Service and parts" }] },
   { name: "Professional", icon: Briefcase, links: [{ href: "/for/insurance", title: "Insurance agencies" }, { href: "/for/law-firms", title: "Law firms" }] },
+  {
+    name: "Venues", icon: CalendarCheck,
+    links: [
+      { href: "/for/event-venues", title: "Event venues" }, { href: "/for/group-dining", title: "Group dining" }, { href: "/for/salons-spas", title: "Salons and spas" },
+      { href: "/for/fitness-studios", title: "Fitness studios" }, { href: "/for/tours-activities", title: "Tours and activities" },
+    ],
+  },
 ];
 
 export const NAV_MORE = [

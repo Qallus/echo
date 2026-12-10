@@ -52,7 +52,7 @@ export function SiteNav() {
         <NavigationMenuItem>
           <NavigationMenuTrigger className="bg-transparent font-normal text-muted-foreground hover:text-foreground data-popup-open:text-foreground">Industries</NavigationMenuTrigger>
           <NavigationMenuContent>
-            <div className="grid w-[min(860px,calc(100vw-2rem))] grid-cols-4 gap-2 p-2">
+            <div className="grid w-[min(1040px,calc(100vw-2rem))] grid-cols-5 gap-2 p-2">
               {NAV_INDUSTRIES.map(({ name, icon: Icon, links }) => (
                 <div key={name} className="min-w-0 p-1">
                   <p className="flex items-center gap-2.5 px-2 pt-1 pb-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-foreground text-background"><Icon className="size-4" /></span>{name}</p>

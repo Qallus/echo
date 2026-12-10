@@ -13,7 +13,7 @@ export type LandingIcon =
 export type Point = { icon: LandingIcon; title: string; desc: string };
 export type Faq = { q: string; a: string };
 
-export const INDUSTRY_GROUPS = ["Home services", "Automotive", "Real estate", "Professional services", "Medical"] as const;
+export const INDUSTRY_GROUPS = ["Home services", "Automotive", "Real estate", "Professional services", "Venues and bookings", "Medical"] as const;
 export type IndustryGroup = (typeof INDUSTRY_GROUPS)[number];
 
 export type Landing = {
@@ -34,7 +34,7 @@ export type Landing = {
   /** Industry pages: the heading they're listed under. */
   group?: IndustryGroup;
   /** The file with the hero's story, when it isn't the kind's own (landing-demo.tsx). */
-  scenes?: "trades" | "auto" | "property" | "medical";
+  scenes?: "trades" | "auto" | "property" | "venues" | "medical";
   /** Drafts show only in `npm run dev`: not built, linked or in the sitemap. */
   draft?: boolean;
   /** Comparison pages: checked facts side by side. */
