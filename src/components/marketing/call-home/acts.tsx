@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarCheck, Ear, MessageSquareText, PhoneForwarded, PhoneIncoming, UserRound } from "lucide-react";
+import { CalendarCheck, Check, Ear, MessageSquareText, PhoneForwarded, PhoneIncoming, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARRIERS } from "@/lib/redial/carriers";
 import { FEATURES } from "@/lib/redial/features";
@@ -153,48 +153,89 @@ function Wave({ className }: { className?: string }) {
 }
 
 // --------------------------------------------------------------- 2 Noise --
-const CALLERS = [
-  { name: "Unknown", number: "(602) 555-0118", place: "Phoenix, AZ", was: "Spam" },
-  { name: "Unknown", number: "(480) 555-0193", place: "Chandler, AZ", was: "A new client" },
-  { name: "Spam likely", number: "(888) 555-0147", place: "Toll free", was: "Spam" },
-  { name: "Unknown", number: "(520) 555-0161", place: "Tucson, AZ", was: "Your kid's school" },
-  { name: "Unknown", number: "(623) 555-0177", place: "Glendale, AZ", was: "The pharmacy" },
+// The calls arrive in a pile, then spread into rows as you scroll. Each one
+// is a guess: pick up or ignore. Choosing shows who it really was and what
+// Ara would have done. By the end every card shows its answer.
+type Caller = { name: string; number: string; place: string; was: string; wanted: boolean; ara: string };
+const CALLERS: Caller[] = [
+  { name: "Unknown", number: "(602) 555-0118", place: "Phoenix, AZ", was: "Spam", wanted: false, ara: "Ara ends it. Your phone never rings." },
+  { name: "Unknown", number: "(480) 555-0193", place: "Chandler, AZ", was: "A new client", wanted: true, ara: "Ara asks why, then puts them through." },
+  { name: "Spam likely", number: "(888) 555-0147", place: "Toll free", was: "A sales pitch", wanted: false, ara: "Ara says no thanks and ends it." },
+  { name: "Unknown", number: "(520) 555-0161", place: "Tucson, AZ", was: "Your kid's school", wanted: true, ara: "Ara puts the school straight through." },
+  { name: "Unknown", number: "(623) 555-0177", place: "Glendale, AZ", was: "The pharmacy", wanted: false, ara: "Ara takes the message: refill ready." },
 ];
+type Choice = "pick" | "ignore";
 
 export function NoiseAct() {
+  const [picks, setPicks] = useState<Record<number, Choice>>({});
   return (
-    <Pinned span={1} label="Every call rings the same" status="Incoming" className="ch-canvas">
-      {(p) => {
-        const reveal = seg(p, 0.78, 0.92);
-        return (
-          <div className="mx-auto grid h-full max-w-6xl items-center gap-8 px-5 sm:px-6 ch-cols-2">
-            <div className="pt-14 md:pt-0">
-              <h2 className="ch-display text-4xl leading-tight font-medium sm:text-5xl">Every call rings the same.</h2>
-              <p className="mt-4 max-w-md text-lg ch-soft">Spam? A new client? Your kid&apos;s school? You can&apos;t tell until you pick up.</p>
-            </div>
-            <ol className="relative mx-auto ch-h19 w-full max-w-sm">
-              {CALLERS.map((c, i) => {
-                const t = seg(p, 0.05 + i * 0.13, 0.15 + i * 0.13);
-                const depth = CALLERS.length - 1 - i;
-                return (
-                  <li key={c.number} className="absolute inset-x-0 top-0 rounded-2xl border border-white/10 ch-surface p-4 ch-sh"
-                    style={{ opacity: t, transform: `translateY(${(1 - t) * -40 + i * 52}px) scale(${1 - depth * 0.015})`, zIndex: i }}>
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-9 items-center justify-center rounded-full bg-white/5"><UserRound className="size-4 ch-soft" /></span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold">{c.name}</p>
-                        <p className="truncate text-xs ch-soft">{c.number} · {c.place}</p>
-                      </div>
-                      <span className="ml-auto shrink-0 rounded-full ch-bg-ink px-2 py-0.5 ch-t11 font-medium whitespace-nowrap ch-dark" style={{ opacity: reveal }}>{c.was}</span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        );
-      }}
+    <Pinned span={2} label="Every call rings the same" status="Incoming" className="ch-canvas">
+      {(p, still) => <NoiseStage p={still ? 1 : p} still={still} picks={picks} pick={(i, c) => setPicks((x) => ({ ...x, [i]: c }))} />}
     </Pinned>
+  );
+}
+
+function NoiseStage({ p, still, picks, pick }: { p: number; still: boolean; picks: Record<number, Choice>; pick: (i: number, c: Choice) => void }) {
+  const spread = still ? 1 : seg(p, 0.3, 0.48);
+  const open = spread > 0.95;
+  const reveal = still ? 0 : seg(p, 0.86, 0.94); // shows the answers they skipped
+  const chosen = Object.keys(picks).length;
+  const wrong = CALLERS.filter((c, i) => picks[i] && (picks[i] === "pick") !== c.wanted).length;
+  const done = chosen === CALLERS.length || reveal > 0.5;
+  return (
+    <div className="mx-auto grid h-full max-w-6xl content-center gap-5 px-5 sm:px-6 ch-cols-2 md:items-center md:gap-8">
+      <div className="pt-12 md:pt-0">
+        <h2 className="ch-display text-3xl leading-tight font-medium sm:text-5xl">Every call rings the same.</h2>
+        <p className="mt-3 max-w-md ch-soft sm:text-lg">
+          Spam? A new client? Your kid&apos;s school? You can&apos;t tell until you pick up.
+          <span className="ch-ink" style={{ opacity: spread }}> Try it: pick up or ignore each one.</span>
+        </p>
+        <p className="mt-4 hidden max-w-md text-lg font-medium md:block" style={{ opacity: done ? 1 : 0 }} aria-live="polite">
+          {done && (chosen === 0 ? "Ara knew every one of them before your phone rang."
+            : wrong === 0 && chosen === CALLERS.length ? "All five right. Ara gets them right too, and your phone stays quiet while she does."
+            : "Guessing means missed clients and answered spam. Ara asks first, so you don't have to guess.")}
+        </p>
+      </div>
+      <ol className="dark relative mx-auto w-full max-w-md text-foreground" style={{ height: `calc(${CALLERS.length} * var(--ch-row) + ${CALLERS.length - 1} * 0.5rem)` }}>
+        {CALLERS.map((c, i) => {
+          const t = still ? 1 : seg(p, 0.03 + i * 0.05, 0.1 + i * 0.05);
+          const choice = picks[i];
+          const shown = choice ? 1 : reveal;
+          const right = choice ? (choice === "pick") === c.wanted : null;
+          const depth = CALLERS.length - 1 - i;
+          // Piled: each card peeks 10px below the last. Spread: one row each.
+          const y = `calc(${(1 - t) * -40}px + ${i} * ((1 - ${spread}) * 10px + ${spread} * (var(--ch-row) + 0.5rem)))`;
+          return (
+            <li key={c.number} className="absolute inset-x-0 top-0 flex flex-col justify-center rounded-2xl border border-white/10 ch-surface px-3 ch-sh sm:px-4"
+              style={{ height: "var(--ch-row)", opacity: t, transform: `translateY(${y}) scale(${1 - depth * 0.02 * (1 - spread)})`, zIndex: i }}>
+              <div className="flex items-center gap-3">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/5"><UserRound className="size-4 ch-soft" /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">{shown > 0.5 ? c.was : c.name}</p>
+                  <p className="truncate text-xs ch-soft">{c.number} · {c.place}</p>
+                </div>
+                {choice ? (
+                  <span className={cn("flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 ch-t11 font-medium",
+                    right ? "bg-emerald-500/15 text-emerald-200" : "bg-red-500/15 text-red-200")}>
+                    {right ? <Check className="size-3" /> : <X className="size-3" />}
+                    {choice === "pick" ? "Picked up" : "Ignored"}
+                  </span>
+                ) : (
+                  <div className="flex shrink-0 gap-1.5" style={{ opacity: open && reveal < 0.5 ? 1 : 0, pointerEvents: open && reveal < 0.5 ? "auto" : "none" }}>
+                    <Button size="xs" variant="outline" tabIndex={open ? 0 : -1} onClick={() => pick(i, "ignore")}>Ignore</Button>
+                    <Button size="xs" tabIndex={open ? 0 : -1} onClick={() => pick(i, "pick")}><PhoneIncoming /> Pick up</Button>
+                  </div>
+                )}
+              </div>
+              <p className="mt-1 truncate pl-11 text-xs ch-ink2" style={{ opacity: shown * spread }}>{c.ara}</p>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-sm font-medium md:hidden" style={{ opacity: done ? 1 : 0 }}>
+        {done && "Ara asks first, so you never have to guess."}
+      </p>
+    </div>
   );
 }
 

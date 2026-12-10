@@ -26,6 +26,7 @@ function loadArt(): Art {
 // they can't go missing from a stale Tailwind build.
 const STYLES = `
 .ch-display { font-family: var(--font-fraunces), Georgia, serif; letter-spacing: -0.015em; }
+:root { --ch-row: 4.25rem; } @media (min-width: 48rem) { :root { --ch-row: 4.75rem; } }
 .ch-canvas { background: #0e0c0a; } .ch-canvas2 { background: #14110e; } .ch-surface { background: #1a1612; }
 .ch-bg-ink { background: #f4ece1; } .ch-bg-blue { background: #6f8cff; } .ch-bg-card { background: rgb(17 19 26 / 0.9); }
 .ch-bg-pill { background: rgb(14 12 10 / 0.8); }
