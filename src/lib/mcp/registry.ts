@@ -372,6 +372,24 @@ export const RESOURCES: Resource[] = [
     filters: { card_id: z.uuid(), status: z.enum(["new", "contacted", "qualified", "archived"]) },
     label: (r) => `${r.name ?? r.id} (${r.email ?? r.phone ?? ""})`,
   },
+
+  // -------------------------------------------------------------------------
+  // Site announcement bar
+  // -------------------------------------------------------------------------
+  {
+    name: "site_banner", domain: "site", title: "Site announcement bars", audit: "banner",
+    description: "The announcement bar above the public site's navigation (Admin -> Communications -> Notifications). The newest live banner for a page is shown. Live = active and inside starts_at/ends_at (blank = no limit). pages: path prefixes like /pricing or /for ('/' alone is the homepage); empty = every public page. Turn one off with active false. Pricing is on hold: check any pricing or launch wording with Jeremy before turning a banner on.",
+    table: "site_banners", access: { read: "content.manage", write: "content.manage" },
+    select: "id, message, link_text, link_url, bg_color, text_color, pages, starts_at, ends_at, active, dismissible, created_at, updated_at",
+    fields: z.object({
+      message: s(200).min(1), link_text: s(40).optional(), link_url: z.string().trim().max(500).regex(/^(\/|https:\/\/)/, "Start with / or https://").optional(),
+      bg_color: hex.optional(), text_color: hex.optional(), pages: z.array(z.string().regex(/^\/\S*$/, "Paths start with /")).max(30).optional(),
+      starts_at: datetime.optional(), ends_at: datetime.optional(), active: z.boolean().optional(), dismissible: z.boolean().optional(),
+    }),
+    search: ["message"],
+    filters: { active: z.boolean() },
+    label: (r) => `"${String(r.message ?? r.id).slice(0, 60)}" (${r.active ? "on" : "off"})`,
+  },
   {
     name: "waitlist_entry", domain: "waitlist", title: "App waitlist", audit: "waitlist",
     description: "People waiting for the Redial app. status: waiting, notified, invited, joined, unsubscribed. sms_frequency and update_topics are the person's own choices: change them only when they asked. waitlist_export gives counts and a CSV.",

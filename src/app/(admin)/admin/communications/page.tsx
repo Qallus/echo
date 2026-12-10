@@ -4,6 +4,9 @@ import { PhoneCenter } from "@/components/redial/phone-center";
 import { phoneCenterData, staffCallCosts } from "@/lib/redial/data";
 import { InboxPanel } from "@/components/admin/comms/inbox-panel";
 import { NotificationsPanel } from "@/components/admin/comms/notifications-panel";
+import { BannersPanel } from "@/components/admin/comms/banners-panel";
+import { createClient } from "@/lib/supabase/server";
+import { BANNER_COLUMNS, type SiteBanner } from "@/lib/banners";
 import { TextsPanel } from "@/components/admin/comms/texts-panel";
 import { CommsTabs, type CommsTab } from "@/components/admin/comms/comms-tabs";
 import { can, requireStaff } from "@/lib/admin/guard";
@@ -23,13 +26,18 @@ const TABS: CommsTab[] = ["keypad", "recents", "texts", "inbox", "email", "notif
 // screen to the phone on small devices (the heading is for screen readers).
 export default async function CommunicationsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const staff = await requireStaff("comms.view");
-  const showNotifications = can(staff, "notifications.view");
+  const canDeliveries = can(staff, "notifications.view");
+  const canBanners = can(staff, "content.manage");
+  const showNotifications = canDeliveries || canBanners;
   const [{ tab }, inbox, templates, sends, unsubscribes, contacts, deliveries, texts, calls, optOuts, automations, campaigns, audiences, scheduled] = await Promise.all([
     searchParams, listInbox(), listTemplates(), listSends(), listUnsubscribes(),
     can(staff, "crm.view") ? listContacts() : Promise.resolve([]),
-    showNotifications ? listDeliveries() : Promise.resolve([]),
+    canDeliveries ? listDeliveries() : Promise.resolve([]),
     listTexts(), listCalls(), listOptOuts(), listAutomations(), listCampaigns(), listAudiences(), listScheduled(),
   ]);
+  const banners: SiteBanner[] = canBanners
+    ? ((await (await createClient()).from("site_banners").select(BANNER_COLUMNS).order("updated_at", { ascending: false }).limit(50)).data ?? []) as SiteBanner[]
+    : [];
   const knownTags = [...new Set(contacts.flatMap((c) => c.tags ?? []))].sort();
   const [canText, canCall, number, cronSecret, phone, costs] = await Promise.all([textsReady(), callsReady(), phoneNumber(), secret("CRON_SECRET"), phoneCenterData(), staffCallCosts(can(staff, "billing.view"))]);
   const phonePeople = contacts.map((c) => ({ id: c.id, name: contactName(c), phone: c.phone }));
@@ -62,7 +70,12 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
               knownTags={knownTags} canCustomers={can(staff, "users.view")}
               people={contacts.map((c) => ({ id: c.id, name: contactName(c), email: c.email }))} />
           ),
-          notifications: showNotifications ? <NotificationsPanel deliveries={deliveries} /> : undefined,
+          notifications: showNotifications ? (
+            <div className="space-y-10">
+              {canBanners && <BannersPanel banners={banners} />}
+              {canDeliveries && <NotificationsPanel deliveries={deliveries} />}
+            </div>
+          ) : undefined,
         }} />
     </div>
   );

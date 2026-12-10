@@ -17,6 +17,10 @@ import { CatalogSync } from "@/components/store/catalog-sync";
 import { loadCatalog } from "@/lib/billing/catalog-server";
 import { ThemeToggle } from "@/components/theme";
 import { getUser } from "@/lib/data";
+import { createClient } from "@/lib/supabase/server";
+import { AnnouncementBar } from "@/components/marketing/announcement-bar";
+import { cookies } from "next/headers";
+import { BANNER_COLUMNS, BANNER_COOKIE, readClosed, type SiteBanner } from "@/lib/banners";
 
 // Footer columns: four of five links each, so the rows line up.
 const FOOTER: { title: string; links: [string, string][] }[] = [
@@ -26,12 +30,21 @@ const FOOTER: { title: string; links: [string, string][] }[] = [
   { title: "Company", links: [["Contact", "/contact"], ["Partners and careers", "/partners"], ["Book a demo", "/book"], ["Developers", "/developers"], ["Integrations", "/integrations"], ["Trust", "/trust"], ["Create account", "/signup"]] },
 ];
 
+// The announcement bars that are on (newest first). The bar picks the one
+// that is live now and meant for this page.
+async function loadBanners(): Promise<SiteBanner[]> {
+  const db = await createClient();
+  const { data } = await db.from("site_banners").select(BANNER_COLUMNS).eq("active", true).order("updated_at", { ascending: false }).limit(10);
+  return (data ?? []) as SiteBanner[];
+}
+
 // Public site: header and footer around the landing and pricing pages.
 export default async function MarketingLayout({ children }: { children: React.ReactNode }) {
-  const [user, catalog] = await Promise.all([getUser(), loadCatalog()]);
+  const [user, catalog, banners, jar] = await Promise.all([getUser(), loadCatalog(), loadBanners(), cookies()]);
   return (
     <div className="flex min-h-svh flex-col bg-background">
       <CatalogSync products={catalog} />
+      <AnnouncementBar banners={banners} closed={readClosed(jar.get(BANNER_COOKIE)?.value)} />
       <header className="sticky top-0 z-30 border-b bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
           <Link href="/" className="flex items-center gap-2">
