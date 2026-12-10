@@ -408,11 +408,65 @@ export function OrderAct() {
 // --------------------------------------------------------------- 9 Close --
 export function CloseAct({ art }: { art: Art }) {
   return (
-    <section aria-label="Start free" data-call-status="Quiet" className="relative flex ch-minscreen items-center overflow-hidden">
-      <Plate art={art} name="kitchen-night" focus="70% 50%" />
+    <Pinned span={1.6} label="Start free" status="Quiet">
+      {(p, still) => <CloseStage art={art} p={still ? 1 : p} />}
+    </Pinned>
+  );
+}
+
+// The same kitchen through a whole day: cool morning light, bright midday,
+// golden evening, then night. The headline names the time of day, and ends
+// on "day and night" once the lights are low.
+const TIMES = [
+  { at: 0, word: "morning" },
+  { at: 0.3, word: "afternoon" },
+  { at: 0.67, word: "night" },
+];
+// Light on the daytime photo: brightness, saturation, hue shift (deg).
+const LIGHT = [
+  { at: 0, b: 1.22, s: 0.6, h: -20 },
+  { at: 0.32, b: 1.2, s: 0.88, h: -8 },
+  { at: 0.56, b: 1, s: 1.05, h: 0 },
+];
+
+function light(p: number) {
+  let k = LIGHT.length - 1;
+  while (k > 0 && p < LIGHT[k].at) k--;
+  const a = LIGHT[k], b = LIGHT[Math.min(k + 1, LIGHT.length - 1)];
+  const t = b === a ? 0 : seg(p, a.at, b.at);
+  const mix = (x: number, y: number) => x + (y - x) * t;
+  return `brightness(${mix(a.b, b.b)}) saturate(${mix(a.s, b.s)}) hue-rotate(${mix(a.h, b.h)}deg)`;
+}
+
+function CloseStage({ art, p }: { art: Art; p: number }) {
+  const night = seg(p, 0.56, 0.78);
+  const done = p >= 0.84;
+  const word = [...TIMES].reverse().find((x) => p >= x.at)!.word;
+  // The sun: rises behind the window through the morning, sets by evening.
+  const sunUp = Math.sin(Math.PI * seg(p, 0, 0.62));
+  return (
+    <div className="absolute inset-0 flex items-center">
+      <div className="absolute inset-0" style={{ filter: light(p) }}>
+        <Plate art={art} name="kitchen" focus="70% 50%" />
+        <Plate art={art} name="phone" focus="70% 50%" />
+      </div>
+      <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-screen"
+        style={{
+          opacity: 0.55 * sunUp * (1 - night),
+          background: `radial-gradient(ellipse 38% 34% at 80% ${48 - 34 * sunUp}%, rgb(255 236 200 / 0.75), rgb(255 214 160 / 0.25) 45%, transparent 75%)`,
+        }} />
+      <div className="absolute inset-0" style={{ opacity: night }}>
+        <Plate art={art} name="kitchen-night" focus="70% 50%" />
+      </div>
       <div className="absolute inset-0 ch-scrim-close" />
       <div className="relative mx-auto w-full max-w-6xl px-5 py-24 sm:px-6">
-        <h2 className="ch-display max-w-2xl text-5xl ch-lh105 font-medium sm:text-7xl">Let Ara take the next call.</h2>
+        <h2 className="ch-display max-w-2xl text-5xl ch-lh105 font-medium sm:text-7xl">
+          {done ? (
+            <>Let Ara take your next call, <span className="ch-fade-in">day and night.</span></>
+          ) : (
+            <>Let Ara take your next <span key={word} className="inline-block ch-fade-in">{word}</span> call.</>
+          )}
+        </h2>
         <Button size="lg" nativeButton={false} render={<Link href={START.href} />} className={cn("mt-8", startClass)}>{START.label}</Button>
         <p className="mt-4 text-sm ch-soft">Set up takes a few minutes, and you keep your number.</p>
         <p className="mt-6 flex gap-5 text-sm">
@@ -421,6 +475,6 @@ export function CloseAct({ art }: { art: Art }) {
           <Link href="/protect" className="underline underline-offset-4 hover:text-white">Scam protection</Link>
         </p>
       </div>
-    </section>
+    </div>
   );
 }

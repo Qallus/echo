@@ -42,6 +42,9 @@ const STYLES = `
 .ch-input::placeholder { color: rgb(168 154 138 / 0.6); } .ch-input:focus { border-color: #2f5bff; }
 .ch-topfade { background: linear-gradient(to bottom, #0e0c0a 50%, transparent); }
 .ch-scrim-hero { background: linear-gradient(90deg, rgb(14 12 10 / 0.88), rgb(14 12 10 / 0.6) 50%, transparent); }
+@keyframes ch-fade-in { from { opacity: 0; transform: translateY(0.25em); } to { opacity: 1; transform: none; } }
+.ch-fade-in { animation: ch-fade-in 0.5s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .ch-fade-in { animation: none; } }
 .ch-scrim-close { background: linear-gradient(90deg, rgb(14 12 10 / 0.85), rgb(14 12 10 / 0.35) 70%); }
 .ch-scrim-panel { background: linear-gradient(0deg, rgb(14 12 10 / 0.85), transparent 55%); }
 .ch-scrim-silence { background: linear-gradient(0deg, rgb(14 12 10 / 0.7), transparent 60%); }
