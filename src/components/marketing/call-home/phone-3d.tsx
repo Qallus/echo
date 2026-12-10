@@ -100,28 +100,66 @@ function plate(three: typeof THREE, w: number, h: number, r: number) {
   return g;
 }
 
-// What the screen shows as it wakes: the top of the first on-screen slide.
+// What the screen shows as it wakes: the Redial app's live call screen as
+// app-screen.tsx draws it (dark theme), without the transcript yet. Laid out
+// in that screen's CSS pixels (about 294 x 640).
 function screenTexture(three: typeof THREE, font: string) {
+  const W = 294, H = 640, k = 3;
   const c = document.createElement("canvas");
-  c.width = 900;
-  c.height = 1900;
+  c.width = W * k;
+  c.height = H * k;
   const g = c.getContext("2d")!;
-  const k = c.height / 640; // the drawn phone's screen is ~640 css px tall
-  g.fillStyle = "#0e0c0a";
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = "#000";
-  g.beginPath();
-  g.roundRect(c.width / 2 - 40 * k, 12 * k, 80 * k, 20 * k, 10 * k);
-  g.fill();
-  g.fillStyle = "#6f8cff";
-  g.beginPath();
-  g.arc(20 * k, 51 * k, 4 * k, 0, Math.PI * 2);
-  g.fill();
-  g.font = `500 ${11 * k}px ${font}`;
-  g.fillStyle = "#a9b8ff";
-  g.fillText("Ara is on the call · 0:24", 32 * k, 55 * k);
-  g.fillStyle = "rgba(255,255,255,0.5)";
-  g.fillText("(480) 555-0126 · Scottsdale, AZ", 16 * k, 74 * k);
+  g.scale(k, k);
+  const fg = "#fafafa", muted = "#a1a1a1", line = "rgba(255,255,255,0.1)";
+  const rr = (x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  g.fillStyle = "#0a0a0a";
+  g.fillRect(0, 0, W, H);
+  // Positions measured from app-screen.tsx at desktop size.
+  // Status bar: Redial with its icon; the island; Wi-Fi, signal, battery.
+  g.fillStyle = fg; rr(20, 16.5, 16, 16, 3); g.fill();
+  g.fillStyle = "#0a0a0a";
+  [[23.5, 4], [26.5, 8], [29.5, 6], [32.5, 3]].forEach(([x, h]) => g.fillRect(x - 0.7, 24.5 - h / 2, 1.4, h));
+  g.fillStyle = fg; g.font = `600 11px ${font}`; g.fillText("Redial", 42, 28.5);
+  g.fillStyle = "#000"; rr(W / 2 - 40, 10, 80, 24, 12); g.fill();
+  g.strokeStyle = fg; g.lineWidth = 1.3;
+  [3, 6].forEach((r) => { g.beginPath(); g.arc(229, 29, r, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); }); // wifi
+  g.beginPath(); g.arc(229, 29, 0.9, 0, Math.PI * 2); g.fillStyle = fg; g.fill();
+  [[0, 3], [3.5, 5], [7, 7], [10.5, 9]].forEach(([x, h]) => g.fillRect(241 + x, 29 - h, 2, h)); // signal
+  rr(258, 20, 14, 8, 2); g.stroke(); g.fillRect(259.5, 21.5, 11, 5); g.fillRect(273, 22.5, 1.4, 3); // battery
+  // App header.
+  g.strokeStyle = fg; g.lineWidth = 1.2; rr(17, 58, 12, 12, 3); g.stroke();
+  g.fillStyle = fg; g.font = `600 12px ${font}`; g.fillText("Calls", 36, 68);
+  g.fillStyle = "#e5e5e5"; rr(238, 54, 40, 20, 10); g.fill();
+  g.fillStyle = "#171717"; g.font = `500 12px ${font}`;
+  g.fillText("Live", 258 - g.measureText("Live").width / 2, 68);
+  g.fillStyle = line; g.fillRect(0, 84, W, 1);
+  // Live call card (before the transcript starts).
+  g.fillStyle = "rgba(229,229,229,0.05)"; rr(12, 97, 270, 98, 12); g.fill();
+  g.strokeStyle = "rgba(229,229,229,0.4)"; g.lineWidth = 1; g.stroke();
+  g.fillStyle = "#e5e5e5"; g.beginPath(); g.arc(30, 119, 5, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = fg; g.lineWidth = 1.2; rr(44, 111, 13, 13, 3); g.stroke();
+  g.fillStyle = fg; g.font = `600 14px ${font}`; g.fillText("Live: (480) 555-0126", 63, 124);
+  g.fillStyle = muted; g.font = `400 12px ${font}`; g.fillText("0:18 · Ara is talking with the caller", 43, 143);
+  ["Listen live", "Take over", "Transfer"].forEach((label, i) => {
+    const x = 24 + i * 84, bw = 78;
+    if (i === 1) { g.fillStyle = "#e5e5e5"; rr(x, 159, bw, 24, 8); g.fill(); g.fillStyle = "#171717"; }
+    else { g.strokeStyle = line; rr(x, 159, bw, 24, 8); g.stroke(); g.fillStyle = fg; }
+    g.font = `500 12px ${font}`;
+    const w = g.measureText(label).width + 16;
+    g.fillText(label, x + (bw - w) / 2 + 16, 175);
+    g.strokeStyle = i === 1 ? "#171717" : fg; g.lineWidth = 1;
+    rr(x + (bw - w) / 2, 165, 11, 11, 2); g.stroke();
+  });
+  // Tab bar.
+  g.fillStyle = line; g.fillRect(0, 571, W, 1);
+  g.font = `400 10px ${font}`;
+  ["Calls", "Echo", "Ask", "Settings"].forEach((label, i) => {
+    const cx = 8 + 69.5 * (i + 0.5);
+    g.fillStyle = i === 0 ? fg : muted;
+    g.fillText(label, cx - g.measureText(label).width / 2, 607);
+    g.strokeStyle = g.fillStyle; g.lineWidth = 1.3; rr(cx - 7, 580, 14, 14, 3); g.stroke();
+  });
+  g.fillStyle = "rgba(250,250,250,0.8)"; rr(W / 2 - 48, 628, 96, 4, 2); g.fill();
   const t = new three.CanvasTexture(c);
   t.colorSpace = three.SRGBColorSpace;
   t.anisotropy = 8;

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CARRIERS } from "@/lib/redial/carriers";
 import { FEATURES } from "@/lib/redial/features";
 import { cn } from "@/lib/utils";
+import { AppScreen, CALLER } from "./app-screen";
 import { Plate, type Art } from "./art";
 import { PhoneScene, type StageBox } from "./phone-3d";
 import { Pinned, seg } from "./pinned";
@@ -23,9 +24,6 @@ const startClass = "ch-bg-ink ch-dark hover:bg-white";
 // camera rises up, over and around the phone and comes down onto its screen,
 // in portrait. There the drawn screen takes over, plays Ara's next step,
 // swipes to the result, and the camera flies through it into act 2.
-const CALLER = { number: "(480) 555-0126", place: "Scottsdale, AZ" };
-const REASON = "Confirming your cleaning on Thursday at 9:00 AM.";
-const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 export function RingAct({ art }: { art: Art }) {
   return (
@@ -101,7 +99,7 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
       </div>
 
       {!still && box && handoff > 0 && (
-        <PhoneScreen p={p} shown={handoff}
+        <AppScreen p={p} shown={handoff}
           pose={`translate(-50%, -50%) translateY(${mobile ? 0.07 * box.h : 0}px) scale(${1 + 9 * through})`} />
       )}
 
@@ -133,89 +131,6 @@ function CallerCard({ answered }: { answered: boolean }) {
         </>
       )}
     </div>
-  );
-}
-
-// The drawn phone, face on. It shows Ara's next step, swipes to the result,
-// and dissolves as the camera goes through it.
-function PhoneScreen({ p, pose, shown }: { p: number; pose: string; shown: number }) {
-  const heard = seg(p, 0.6, 0.64);
-  const who = seg(p, 0.64, 0.68);
-  const reason = REASON.slice(0, Math.round(REASON.length * seg(p, 0.67, 0.74)));
-  const controls = seg(p, 0.73, 0.76);
-  const pressed = seg(p, 0.77, 0.79) * (1 - seg(p, 0.8, 0.81));
-  const swipe = ease(seg(p, 0.8, 0.85)); // slide 1 out, slide 2 in
-  const fade = 1 - seg(p, 0.93, 0.97); // slide 2 dissolves as we pass through
-  const capA = seg(p, 0.64, 0.68) * (1 - seg(p, 0.77, 0.79));
-  const capB = seg(p, 0.83, 0.86) * (1 - seg(p, 0.89, 0.91));
-  return (
-    <>
-      <div className="pointer-events-none absolute inset-x-0 top-16 z-20 px-5 text-center ch-cap">
-        <div className="grid">
-          <div className="col-start-1 row-start-1" style={{ opacity: capA }} aria-hidden={capA < 0.5}>
-            <p className="ch-display text-2xl leading-tight font-medium sm:text-4xl">Ara tells you who it is, and why.</p>
-            <p className="mt-2 hidden text-base ch-soft md:block">Listen in, take over, or let her handle it.</p>
-          </div>
-          <div className="col-start-1 row-start-1" style={{ opacity: capB }} aria-hidden={capB < 0.5}>
-            <p className="ch-display text-2xl leading-tight font-medium sm:text-4xl">Or let her handle it.</p>
-            <p className="mt-2 hidden text-base ch-soft md:block">The message is saved and the date goes on your calendar.</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Lands exactly on the 3D phone's screen once the camera is straight above it. */}
-      <div className="pointer-events-none absolute z-20 ch-phone will-change-transform" style={{ opacity: shown, transform: pose }}>
-        <div className="relative h-full ch-phone-screen ch-canvas text-white">
-          <span className="absolute top-3 left-1/2 z-10 h-5 w-20 -translate-x-1/2 rounded-full bg-black" />
-
-          {/* Slide 1: Ara on the call. */}
-          <div className="absolute inset-0 flex flex-col px-4 pt-11 pb-5" style={{ transform: `translateX(${-100 * swipe}%)`, opacity: 1 - swipe }}>
-            <p className="flex items-center gap-2 ch-t11 font-medium ch-blue3"><span className="size-2 animate-pulse rounded-full ch-bg-blue" /> Ara is on the call · 0:24</p>
-            <p className="mt-1 ch-t11 text-white/50">{CALLER.number} · {CALLER.place}</p>
-
-            <div className="mt-4 space-y-1.5 text-xs leading-snug" style={{ opacity: heard }}>
-              <p><span className="ch-blue2">Ara:</span> <span className="text-white/80">Who&apos;s calling?</span></p>
-              <p><span className="text-white/50">Caller:</span> <span className="text-white/80">Hi, it&apos;s Dana from Desert Sky Dental.</span></p>
-            </div>
-
-            <div className="mt-4" style={{ opacity: who, transform: `translateY(${8 * (1 - who)}px)` }}>
-              <p className="ch-t11 text-white/50">Ara says it&apos;s</p>
-              <p className="text-2xl font-semibold">Dana</p>
-              <p className="text-sm text-white/70">Desert Sky Dental</p>
-            </div>
-
-            <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3" style={{ minHeight: "5.25rem" }}>
-              <p className="ch-t11 text-white/50">Why she&apos;s calling</p>
-              <p className="mt-1 text-sm leading-snug">{reason}</p>
-            </div>
-
-            <div className="mt-auto grid grid-cols-3 gap-2 pt-4 text-center ch-t11 text-white/80" style={{ opacity: controls }}>
-              {[FEATURES.insider.action, FEATURES.gavel.action, FEATURES.directory.action].map((a) => (
-                <span key={a} className="rounded-xl border border-white/10 bg-white/5 px-1 py-2.5">{a}</span>
-              ))}
-              <span className="col-span-3 rounded-xl ch-bg-blue py-2.5 text-sm font-semibold text-white" style={{ transform: `scale(${1 - 0.05 * pressed})`, filter: `brightness(${1 - 0.2 * pressed})` }}>
-                Let Ara handle it
-              </span>
-            </div>
-          </div>
-
-          {/* Slide 2: Ara handled it. The camera flies through this one. */}
-          <div className="absolute inset-0 flex flex-col px-4 pt-11 pb-5" style={{ transform: `translateX(${100 * (1 - swipe)}%)`, opacity: swipe * fade }}>
-            <p className="flex items-center gap-2 ch-t11 font-medium text-emerald-300"><CalendarCheck className="size-3.5" /> Ara handled it · 0:48</p>
-            <p className="mt-4 text-2xl font-semibold">Message saved</p>
-            <p className="text-sm text-white/70">Dana · Desert Sky Dental</p>
-            <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3">
-              <p className="ch-t11 text-white/50">Summary</p>
-              <p className="mt-1 text-sm leading-snug">Dana confirmed your cleaning for Thursday at 9:00 AM.</p>
-            </div>
-            <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-              <CalendarCheck className="size-4 shrink-0" /> Cleaning, Thursday 9:00 AM · added to calendar
-            </div>
-            <p className="mt-auto text-center ch-t11 text-white/50">Your phone stayed quiet.</p>
-          </div>
-        </div>
-      </div>
-    </>
   );
 }
 
