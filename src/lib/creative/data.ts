@@ -99,14 +99,14 @@ export type CreativeVersion = { id: string; label: string | null; created_at: st
 export type CreativeDetail = {
   id: string; title: string; type: string; status: string; sizes: string[]; prompt: string | null;
   current_version_id: string | null; logo: string | null; versions: CreativeVersion[];
-  brand_kit_id: string | null; contact_id: string | null;
+  brand_kit_id: string | null; contact_id: string | null; goal: string;
 };
 
 /** One design with every saved version, newest first (for the editor). */
 export async function getCreative(id: string): Promise<CreativeDetail | null> {
   const db = await createClient();
   const [{ data: c }, { data: versions }] = await Promise.all([
-    db.from("creatives").select("id, title, type, status, sizes, prompt, current_version_id, brand_kit_id, contact_id, brief").eq("id", id).maybeSingle(),
+    db.from("creatives").select("id, title, type, status, sizes, prompt, goal, current_version_id, brand_kit_id, contact_id, brief").eq("id", id).maybeSingle(),
     db.from("creative_versions").select("id, label, created_at, layout, art").eq("creative_id", id).order("created_at", { ascending: false }).limit(200),
   ]);
   if (!c) return null;

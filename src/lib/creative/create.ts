@@ -61,11 +61,11 @@ async function recordingNotes(db: SupabaseClient, id: string): Promise<string | 
   return text.slice(0, 6000);
 }
 
-type Biz = NonNullable<BriefInput["business"]> & { contactId: string | null };
+export type Biz = NonNullable<BriefInput["business"]> & { contactId: string | null };
 const place = (...p: (string | null | undefined)[]) => p.filter(Boolean).join(", ") || null;
 
 // The business behind a picker key, read with the user's client (RLS).
-async function business(db: SupabaseClient, key: string): Promise<Biz | null> {
+export async function business(db: SupabaseClient, key: string): Promise<Biz | null> {
   const [kind, id] = key.split(":");
   if (!id || !isUuid(id)) return null;
   if (kind === "c") {

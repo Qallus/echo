@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Clapperboard, Download, History, Loader2, MonitorSmartphone, RotateCcw, Save, Send } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Users, Download, History, Loader2, MonitorSmartphone, RotateCcw, Save, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,8 +15,9 @@ import { applyKit } from "@/lib/creative/kit-look";
 import { TEMPLATES, type Layout, type TemplateId } from "@/lib/creative/layout";
 import { ALL_SIZES, sizeById } from "@/lib/creative/sizes";
 import { Pick } from "@/components/ui/pick";
-import { statusLabel, type BrandKit, type CreativeStatus } from "@/lib/creative/types";
+import { statusLabel, type BrandKit, type Business, type CreativeStatus } from "@/lib/creative/types";
 import { AnimatePanel } from "./animate-panel";
+import { BulkPanel } from "./bulk-panel";
 import { EditorPanel, type ChatLine } from "./editor-panel";
 import { PrintGuides, PrintPanel } from "./print-panel";
 import { SendPanel } from "./send-panel";
@@ -30,7 +31,7 @@ const savedUrl = (v: string, size: string, max?: number) => `/api/creative/rende
 
 // One design: live preview at every size, edits by hand or by asking, a new
 // picture when needed, saved versions to go back to, and Approve.
-export function CreativeEditor({ creative, kits, send }: { creative: CreativeDetail; kits: BrandKit[]; send: SendData }) {
+export function CreativeEditor({ creative, kits, send, businesses }: { creative: CreativeDetail; kits: BrandKit[]; send: SendData; businesses: Business[] }) {
   const router = useRouter();
   const start = creative.versions.find((v) => v.id === creative.current_version_id) ?? creative.versions[0];
   const [base, setBase] = useState<Draft>(() => fromVersion(start));
@@ -46,6 +47,7 @@ export function CreativeEditor({ creative, kits, send }: { creative: CreativeDet
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
   const [animateOpen, setAnimateOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kitId, setKitId] = useState(creative.brand_kit_id);
   const logo = kits.find((k) => k.id === kitId)?.logo_path ?? creative.logo;
@@ -170,6 +172,7 @@ export function CreativeEditor({ creative, kits, send }: { creative: CreativeDet
         <Badge variant={approved ? "default" : "secondary"}>{statusLabel(creative.status as CreativeStatus)}</Badge>
         <div className="ml-auto flex flex-wrap gap-2">
           <Button variant="outline" render={<Link href={`/design/mockups?d=${creative.id}`} />} nativeButton={false}><MonitorSmartphone className="size-4" /> Mockups</Button>
+          {businesses.length > 0 && <Button variant="outline" onClick={() => setBulkOpen(true)}><Users className="size-4" /> Many businesses</Button>}
           <Button variant="outline" onClick={() => setVersionsOpen(true)}><History className="size-4" /> Versions ({creative.versions.length})</Button>
           {approved
             ? <Button variant="outline" onClick={() => approve(false)}><RotateCcw className="size-4" /> Back to draft</Button>
@@ -246,6 +249,7 @@ export function CreativeEditor({ creative, kits, send }: { creative: CreativeDet
         <AnimatePanel open={animateOpen} onOpenChange={setAnimateOpen} imageUrl={savedUrl(creative.current_version_id, size, 1080)}
           size={preset} accent={draft.layout.colors.accent} title={creative.title} />
       )}
+      {businesses.length > 0 && <BulkPanel open={bulkOpen} onOpenChange={setBulkOpen} creative={creative} businesses={businesses} dirty={dirty} />}
       <SendPanel open={sendOpen} onOpenChange={setSendOpen} creative={creative} size={size} dirty={dirty} send={send} />
 
       <Sheet open={versionsOpen} onOpenChange={setVersionsOpen}>
