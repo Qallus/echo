@@ -18,6 +18,7 @@ import { EMPTY_TOKENS, layoutColors, parseTokens, toDtcg, type KitTokens } from 
 import type { BrandKit, ButtonShape, KitComponents, KitImagery } from "@/lib/creative/types";
 import { createClient } from "@/lib/supabase/client";
 import { prepare } from "./inspiration-step";
+import { useDesignFolder } from "./scope-context";
 
 const COLOR_FIELDS = [
   { id: "accent", label: "Brand color" }, { id: "accentFg", label: "Text on brand color" },
@@ -335,6 +336,7 @@ function KitFonts({ kit, onError }: { kit: BrandKit; onError: (e: string | null)
 type Proposal = Awaited<ReturnType<typeof readKitGuide>> extends { ok: true; data: infer D } | { ok: false } ? D : never;
 
 function GuideReader({ kitId, onUse, onError }: { kitId: string; onUse: (p: Proposal) => void; onError: (e: string | null) => void }) {
+  const folder = useDesignFolder();
   const [files, setFiles] = useState<{ name: string; path: string }[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -346,7 +348,7 @@ function GuideReader({ kitId, onUse, onError }: { kitId: string; onUse: (p: Prop
       setWorking(`Uploading ${f.name}…`);
       try {
         const { blob, ext, type } = await prepare(f);
-        const path = `redial/kits/${kitId}/guide-${crypto.randomUUID()}.${ext}`;
+        const path = `${folder}/kits/${kitId}/guide-${crypto.randomUUID()}.${ext}`;
         const { error } = await createClient().storage.from("creatives").upload(path, blob, { contentType: type, upsert: false });
         if (error) throw new Error("That file couldn't be uploaded.");
         setFiles((x) => [...x, { name: f.name, path }]);

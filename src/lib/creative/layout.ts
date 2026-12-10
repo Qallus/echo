@@ -45,7 +45,7 @@ export type Layout = {
 };
 
 const templateId = z.enum(["photo", "sticker", "split"]);
-const storagePath = z.string().regex(/^redial\/[\w./-]+$/).max(400);
+const storagePath = z.string().regex(/^(?:redial|ws\/[0-9a-f-]{36})\/[\w./-]+$/).max(400);
 
 /** What the editor may save or preview (checked on the server). */
 export const layoutSchema = z.object({

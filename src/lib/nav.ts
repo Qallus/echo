@@ -24,6 +24,8 @@ export type NavItem = {
   liveAgent?: boolean;
   /** Only for Redial staff (features still being built). */
   staff?: boolean;
+  /** Design: staff, plus everyone once it's opened in Admin -> Billing -> Design. */
+  design?: boolean;
 };
 export type NavGroup = { id: string; label?: string; items: NavItem[]; files?: boolean };
 
@@ -68,7 +70,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "marketing", label: "Marketing", items: [
-      { key: "design", href: "/design", label: "Design", icon: Palette, staff: true },
+      { key: "design", href: "/design", label: "Design", icon: Palette, design: true },
       { key: "cards", href: "/cards", label: "Digital Business Cards", icon: IdCard, crm: true },
     ],
   },
@@ -104,11 +106,12 @@ export const ALL_NAV: NavItem[] = [...NAV_TOP, ...NAV_GROUPS.flatMap((g) => g.it
 export const navItem = (key: string) => ALL_NAV.find((i) => i.key === key);
 
 /** Who sees an item. */
-export function showItem(i: NavItem, who: { line: boolean; liveAgent: boolean; staff?: boolean }) {
+export function showItem(i: NavItem, who: { line: boolean; liveAgent: boolean; staff?: boolean; design?: boolean }) {
   if (i.needsLine && !who.line) return false;
   if (i.noLine && who.line) return false;
   if (i.liveAgent && !who.liveAgent) return false;
   if (i.staff && !who.staff) return false;
+  if (i.design && !who.staff && !who.design) return false;
   return true;
 }
 

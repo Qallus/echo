@@ -19,7 +19,7 @@ export async function creativeFonts() {
 }
 
 type FontEntry = Awaited<ReturnType<typeof creativeFonts>>[number] | { name: string; data: Buffer; weight: 400 | 700 | 900; style: "normal" };
-const FONT_FILE = /^redial\/kits\/[0-9a-f-]{36}\/font-[\w.-]+\.(ttf|otf|woff)$/;
+const FONT_FILE = /^(?:redial|ws\/[0-9a-f-]{36})\/kits\/[0-9a-f-]{36}\/font-[\w.-]+\.(ttf|otf|woff)$/;
 
 /** A brand kit's font files, ready for ImageResponse, and the family name of
  *  each path (so a layout can ask for its heading or body font). Files that

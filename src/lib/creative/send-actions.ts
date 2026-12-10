@@ -12,6 +12,7 @@ import { isUuid } from "@/lib/data";
 import { siteUrl } from "@/lib/notify/senders";
 import { savePost } from "@/lib/social/posts";
 import { createClient } from "@/lib/supabase/server";
+import { requireDesign } from "./scope";
 import { design, needApproved, publicCopy, type Design } from "./share";
 
 // Design step 7: sending a design out. Designs stay private; the first time a
@@ -24,9 +25,10 @@ type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : String(e || "Something went wrong.") });
 const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-/** A public link to the picture (Copy link). */
+/** A public link to the picture (Copy link). Anyone with Design can share
+ *  their own; the rest of the Send sheet is Redial's (staff). */
 export async function shareLink(creativeId: string, sizeId: string): Promise<Result<{ url: string }>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     const db = await createClient();
     return { ok: true, data: { url: await publicCopy(db, await design(db, creativeId), sizeId) } };

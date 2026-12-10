@@ -9,7 +9,7 @@ import { forSize, type Layout } from "./layout";
 // Draws a layout + art at one size as a PNG (the render route, share copies).
 // The caller's client reads the files, so RLS decides what it can see.
 
-const PATH = /^redial\/[\w./-]+$/;
+const PATH = /^(?:redial|ws\/[0-9a-f-]{36})\/[\w./-]+$/;
 
 export async function drawDesign(db: SupabaseClient, opts: { layout: Layout; artPath: string | null; size: SizePreset; max: number; grow?: boolean; headers?: Record<string, string> }) {
   const dataUrl = async (path: string | null | undefined) => {

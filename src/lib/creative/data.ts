@@ -1,16 +1,16 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { Layout } from "./layout";
+import { designScope, inScope } from "./scope";
 import type { BrandKit, Business, Creative } from "./types";
 
-// Redial's own designs (workspace_id null; staff only while Design is built).
-// RLS is the real check.
+// Staff see Redial's own designs (workspace_id null); everyone else sees their
+// own (scope.ts). RLS is the real check.
 export async function listCreatives(): Promise<Creative[]> {
   const db = await createClient();
-  const { data, error } = await db
+  const { data, error } = await inScope(db
     .from("creatives")
-    .select("id, title, type, status, goal, source, prompt, sizes, tags, brand_kit_id, contact_id, recording_id, current_version_id, scheduled_at, cover_path, created_at, updated_at, biz:brief->business, contact:crm_contacts(first_name, last_name, company_name), kit:creative_brand_kits(name)")
-    .is("workspace_id", null)
+    .select("id, title, type, status, goal, source, prompt, sizes, tags, brand_kit_id, contact_id, recording_id, current_version_id, scheduled_at, cover_path, created_at, updated_at, biz:brief->business, contact:crm_contacts(first_name, last_name, company_name), kit:creative_brand_kits(name)"), await designScope())
     .order("updated_at", { ascending: false })
     .limit(500);
   if (error) {
@@ -41,7 +41,7 @@ const KIT_COLS = "id, name, website, contact_id, logo_path, colors, voice, notes
 
 export async function listBrandKits(): Promise<BrandKit[]> {
   const db = await createClient();
-  const { data, error } = await db.from("creative_brand_kits").select(KIT_COLS).is("workspace_id", null).is("archived_at", null).order("updated_at", { ascending: false }).limit(1000);
+  const { data, error } = await inScope(db.from("creative_brand_kits").select(KIT_COLS), await designScope()).is("archived_at", null).order("updated_at", { ascending: false }).limit(1000);
   if (error) { console.error("[brand kits]", error.message); return []; }
   const paths = (data ?? []).map((k) => k.logo_path).filter((p): p is string => Boolean(p));
   const urls = new Map<string, string>();
@@ -55,8 +55,10 @@ export async function listBrandKits(): Promise<BrandKit[]> {
 const ROLE_GROUP: Record<string, Business["group"]> = { lead: "Leads", prospect: "Prospects", client: "Clients" };
 const place = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(", ") || null;
 
-/** Every business Redial's staff can design for, for the picker. */
+/** Every business Redial's staff can design for, for the picker (none for
+ *  everyone else: they design for their own business). */
 export async function listBusinesses(): Promise<Business[]> {
+  if (!(await designScope()).staff) return [];
   const db = await createClient();
   const [contacts, prospects, found] = await Promise.all([
     db.from("crm_contacts").select("id, first_name, last_name, company_name, role, website").is("workspace_id", null).neq("status", "archived").order("updated_at", { ascending: false }).limit(3000),
@@ -119,7 +121,7 @@ export type MockupAsset = { id: string; creativeId: string; path: string; url: s
 export async function listMockupData(): Promise<{ designs: MockupDesign[]; assets: MockupAsset[] }> {
   const db = await createClient();
   const [{ data: designs }, { data: assets }] = await Promise.all([
-    db.from("creatives").select("id, title, current_version_id, sizes, status").is("workspace_id", null).neq("status", "archived")
+    inScope(db.from("creatives").select("id, title, current_version_id, sizes, status"), await designScope()).neq("status", "archived")
       .not("current_version_id", "is", null).order("updated_at", { ascending: false }).limit(300),
     db.from("creative_assets").select("id, creative_id, path, meta, created_at").eq("kind", "mockup").order("created_at", { ascending: false }).limit(200),
   ]);
@@ -149,10 +151,12 @@ export async function listKitVersions(kitId: string): Promise<KitVersion[]> {
 
 export type SendContact = { id: string; name: string; company: string | null; email: string | null; phone: string | null; role: string };
 export type SendPage = { slug: string; headline: string; body: string | null; cta: string; published: boolean; views: number; leads: number };
-export type SendData = { contacts: SendContact[]; page: SendPage | null };
+export type SendData = { staff: boolean; contacts: SendContact[]; page: SendPage | null };
 
-/** What the editor's Send sheet needs: Redial's contacts and the design's landing page. */
+/** What the editor's Send sheet needs: Redial's contacts and the design's
+ *  landing page. Only staff send from Design for now; others copy a link. */
 export async function getSendData(creativeId: string): Promise<SendData> {
+  if (!(await designScope()).staff) return { staff: false, contacts: [], page: null };
   const db = await createClient();
   const [{ data: contacts, error }, { data: page }] = await Promise.all([
     db.from("crm_contacts").select("id, first_name, last_name, company_name, email, phone, role").is("workspace_id", null).neq("status", "archived")
@@ -166,6 +170,7 @@ export async function getSendData(creativeId: string): Promise<SendData> {
     leads = count ?? 0;
   }
   return {
+    staff: true,
     contacts: (contacts ?? []).map((c) => ({
       id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.company_name || c.email || "Unnamed",
       company: c.company_name, email: c.email, phone: c.phone, role: c.role,

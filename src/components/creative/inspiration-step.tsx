@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { STYLES } from "@/lib/creative/layout";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { useDesignFolder } from "./scope-context";
 
 export type Upload = { id: string; name: string; path: string | null; preview: string | null; state: "busy" | "done" | "error"; error?: string };
 
@@ -52,6 +53,7 @@ export function InspirationStep({ uploads, setUploads, style, setStyle, onBack, 
   uploads: Upload[]; setUploads: (f: (u: Upload[]) => Upload[]) => void;
   style: string | null; setStyle: (s: string | null) => void; onBack: () => void; onNext: () => void;
 }) {
+  const folder = useDesignFolder();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export function InspirationStep({ uploads, setUploads, style, setStyle, onBack, 
       setUploads((u) => [...u, { id, name: file.name || "Pasted picture", path: null, preview, state: "busy" }]);
       (async () => {
         const { blob, ext, type } = await prepare(file);
-        const path = `redial/inspiration/${id}.${ext}`;
+        const path = `${folder}/inspiration/${id}.${ext}`;
         const { error } = await createClient().storage.from("creatives").upload(path, blob, { contentType: type, upsert: false });
         if (error) throw new Error(error.message);
         return path;

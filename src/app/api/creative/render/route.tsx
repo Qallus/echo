@@ -11,7 +11,7 @@ import { layoutSchema, type Layout } from "@/lib/creative/layout";
 // who can see them. `max` shrinks it (the layout scales with the size).
 
 const ID = /^[0-9a-f-]{36}$/;
-const PATH = /^redial\/[\w./-]+$/;
+const PATH = /^(?:redial|ws\/[0-9a-f-]{36})\/[\w./-]+$/;
 const clampMax = (n: unknown) => Math.min(Math.max(Number(n) || 0, 0), 2400);
 
 export async function GET(req: Request) {

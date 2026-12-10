@@ -1,37 +1,37 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireStaff } from "@/lib/admin/guard";
 import { isUuid } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { editLayout, improveIdea, makeArt, type LayoutEdit } from "./generate";
 import { layoutSchema, type Layout } from "./layout";
 import { kitLook } from "./kit-look";
 import { kitById } from "./kits";
+import { requireDesign } from "./scope";
 import { imageSize, printChecks, type PrintIssue } from "./print";
 import { artShape, sizeById } from "./sizes";
 import type { KitImagery } from "./types";
 
-// The editor's writes (/design/[id]). Staff only while Design is built; RLS
-// checks again. A saved version never changes: each save adds a new one.
+// The editor's writes (/design/[id]). Staff edit Redial's designs, everyone
+// else their own (scope.ts); RLS checks again. A saved version never changes: each save adds a new one.
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : "Something went wrong." });
 
 export type Art = { path: string | null; prompt: string; provider?: string; model?: string };
 
-const artOk = (id: string, a: Art) => a.path === null || (a.path.startsWith(`redial/${id}/`) && /^[\w./-]+$/.test(a.path));
+const artOk = (prefix: string, id: string, a: Art) => a.path === null || (a.path.startsWith(`${prefix}/${id}/`) && /^[\w./-]+$/.test(a.path));
 const refresh = (id: string) => { revalidatePath("/design"); revalidatePath(`/design/${id}`); };
 
 /** Saves the editor's draft as a new version and makes it the current one.
  *  An approved design goes back to draft until it's approved again. */
 export async function saveVersion(creativeId: string, draft: { layout: Layout; art: Art; label?: string }): Promise<Result<{ versionId: string }>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     if (!isUuid(creativeId)) return { ok: false, error: "Not found." };
     const layout = layoutSchema.safeParse(draft.layout);
     if (!layout.success) return { ok: false, error: "Something in the layout isn't valid." };
-    if (!artOk(creativeId, draft.art)) return { ok: false, error: "That picture isn't part of this design." };
+    if (!artOk(scope.prefix, creativeId, draft.art)) return { ok: false, error: "That picture isn't part of this design." };
     const db = await createClient();
     const { data: c } = await db.from("creatives").select("id, status").eq("id", creativeId).maybeSingle();
     if (!c) return { ok: false, error: "Not found." };
@@ -54,7 +54,7 @@ export async function saveVersion(creativeId: string, draft: { layout: Layout; a
 /** Paints a new picture for the design (one image generation). Not saved
  *  into a version until the editor saves. */
 export async function paintArt(creativeId: string, prompt: string): Promise<Result<Art>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     const text = prompt.trim().slice(0, 900);
     if (!isUuid(creativeId)) return { ok: false, error: "Not found." };
@@ -64,7 +64,7 @@ export async function paintArt(creativeId: string, prompt: string): Promise<Resu
     if (!c) return { ok: false, error: "Not found." };
     const art = await makeArt(db, text, artShape(c.sizes), (c.brief as { imagery?: KitImagery | null } | null)?.imagery);
     const ext = art.mime.includes("jpeg") ? "jpg" : art.mime.includes("webp") ? "webp" : "png";
-    const path = `redial/${creativeId}/art-edit-${Date.now()}.${ext}`;
+    const path = `${scope.prefix}/${creativeId}/art-edit-${Date.now()}.${ext}`;
     const up = await db.storage.from("creatives").upload(path, art.bytes, { contentType: art.mime, upsert: false });
     if (up.error) throw new Error(up.error.message);
     await db.from("creative_assets").insert({ creative_id: creativeId, kind: "art", path, mime: art.mime, bytes: art.bytes.byteLength });
@@ -77,7 +77,7 @@ export async function paintArt(creativeId: string, prompt: string): Promise<Resu
 /** "Make the headline bigger", "Spanish version": the AI returns the changed
  *  layout (and a new picture description if the picture should change). */
 export async function chatEdit(creativeId: string, layout: Layout, artPrompt: string, request: string): Promise<Result<LayoutEdit>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     const ask = request.trim().slice(0, 1000);
     if (!isUuid(creativeId) || ask.length < 2) return { ok: false, error: "Say what to change." };
@@ -92,7 +92,7 @@ export async function chatEdit(creativeId: string, layout: Layout, artPrompt: st
 
 /** Approve locks in the current version for sending; un-approve goes back to draft. */
 export async function setApproved(creativeId: string, approved: boolean): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     if (!isUuid(creativeId)) return { ok: false, error: "Not found." };
     const db = await createClient();
@@ -109,7 +109,7 @@ export async function setApproved(creativeId: string, approved: boolean): Promis
 }
 
 export async function renameCreative(creativeId: string, title: string): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     const t = title.trim().slice(0, 120);
     if (!isUuid(creativeId) || !t) return { ok: false, error: "Give it a name." };
@@ -125,7 +125,7 @@ export async function renameCreative(creativeId: string, title: string): Promise
 
 /** New Design's "Improve my idea". */
 export async function improvePrompt(idea: string): Promise<Result<string>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     const text = idea.trim().slice(0, 8000);
     if (text.length < 5) return { ok: false, error: "Write a few words first." };
@@ -140,7 +140,7 @@ export async function improvePrompt(idea: string): Promise<Result<string>> {
  *  a client). New pictures follow its imagery rules; the editor applies its
  *  colors, logo and fonts to the layout, saved with the next Save. */
 export async function setCreativeKit(creativeId: string, kitId: string | null): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     if (!isUuid(creativeId) || (kitId !== null && !isUuid(kitId))) return { ok: false, error: "Not found." };
     const db = await createClient();
@@ -163,12 +163,12 @@ export async function setCreativeKit(creativeId: string, kitId: string | null): 
 /** Print checks for one print size of the editor's draft (picture sharpness,
  *  small type, sign contrast). */
 export async function checkPrint(creativeId: string, layout: Layout, artPath: string | null, sizeId: string): Promise<Result<PrintIssue[]>> {
-  await requireStaff("crm.view");
+  const scope = await requireDesign("crm.view");
   try {
     const size = sizeById(sizeId);
     const parsed = layoutSchema.safeParse(layout);
     if (!isUuid(creativeId) || !size?.print || !parsed.success) return { ok: false, error: "Not found." };
-    if (artPath && !artOk(creativeId, { path: artPath, prompt: "" })) return { ok: false, error: "That picture isn't part of this design." };
+    if (artPath && !artOk(scope.prefix, creativeId, { path: artPath, prompt: "" })) return { ok: false, error: "That picture isn't part of this design." };
     const db = await createClient();
     let artSize: { w: number; h: number } | null = null;
     if (artPath) {
@@ -183,7 +183,7 @@ export async function checkPrint(creativeId: string, layout: Layout, artPath: st
 
 /** Adds a size (digital or print) to a design. Drawing it costs nothing. */
 export async function addCreativeSize(creativeId: string, sizeId: string): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     if (!isUuid(creativeId) || !sizeById(sizeId)) return { ok: false, error: "Not found." };
     const db = await createClient();

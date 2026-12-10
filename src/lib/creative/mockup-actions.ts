@@ -1,21 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireStaff } from "@/lib/admin/guard";
 import { isUuid } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { makeArt } from "./generate";
 import { canvasById, type MockupSpec } from "./mockup-options";
 import { drawMockup, SCENE_PATH } from "./mockup-server";
+import { requireDesign } from "./scope";
 
-// Mockups' writes. Staff only while Design is built; RLS checks again.
+// Mockups' writes. Staff work on Redial's designs, everyone else on their own
+// (scope.ts); RLS checks again.
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : "Something went wrong." });
 
 /** Draws the mockup at full size and keeps it with the design. */
 export async function saveMockup(spec: MockupSpec): Promise<Result<{ path: string }>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     if (!isUuid(spec.creativeId)) return { ok: false, error: "Not found." };
     if (spec.scene && !SCENE_PATH.test(spec.scene)) return { ok: false, error: "That scene isn't available." };
@@ -23,7 +24,7 @@ export async function saveMockup(spec: MockupSpec): Promise<Result<{ path: strin
     const img = await drawMockup(db, spec);
     if (!img) return { ok: false, error: "Pick a design with a saved version." };
     const bytes = new Uint8Array(await img.arrayBuffer());
-    const path = `redial/${spec.creativeId}/mockup-${spec.frame}-${Date.now()}.png`;
+    const path = `${scope.prefix}/${spec.creativeId}/mockup-${spec.frame}-${Date.now()}.png`;
     const up = await db.storage.from("creatives").upload(path, bytes, { contentType: "image/png", upsert: false });
     if (up.error) throw new Error(up.error.message);
     const canvas = canvasById(spec.canvas)!;
@@ -44,7 +45,7 @@ export async function saveMockup(spec: MockupSpec): Promise<Result<{ path: strin
 
 /** Paints a backdrop scene (one AI image), kept for any design to reuse. */
 export async function paintScene(creativeId: string, prompt: string, canvas: string): Promise<Result<{ path: string }>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     const text = prompt.trim().slice(0, 600);
     if (!isUuid(creativeId)) return { ok: false, error: "Pick a design first." };
@@ -54,7 +55,7 @@ export async function paintScene(creativeId: string, prompt: string, canvas: str
     const db = await createClient();
     const art = await makeArt(db, `${text}. An empty backdrop for product photos: nothing in the middle of the frame, a clear surface or space in the center, soft natural light.`, shape);
     const ext = art.mime.includes("jpeg") ? "jpg" : art.mime.includes("webp") ? "webp" : "png";
-    const path = `redial/scenes/${crypto.randomUUID()}.${ext}`;
+    const path = `${scope.prefix}/scenes/${crypto.randomUUID()}.${ext}`;
     const up = await db.storage.from("creatives").upload(path, art.bytes, { contentType: art.mime, upsert: false });
     if (up.error) throw new Error(up.error.message);
     await db.from("creative_assets").insert({ creative_id: creativeId, kind: "mockup", path, mime: art.mime, bytes: art.bytes.byteLength, meta: { role: "scene", prompt: text } });

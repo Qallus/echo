@@ -80,9 +80,9 @@ function Group({ group, open, onToggle, children }: { group: NavGroup; open: boo
 }
 
 export type Me = { id: string; name: string | null; email: string; avatarUrl: string | null; unread: number };
-type Props = { me: Me; workspaces: Workspace[]; recordings: Recording[]; folders: FolderT[]; superAdmin: boolean; callsUnread?: number | null; phoneLine?: boolean; liveAgent?: boolean; crmReady?: boolean };
+type Props = { me: Me; workspaces: Workspace[]; recordings: Recording[]; folders: FolderT[]; superAdmin: boolean; callsUnread?: number | null; phoneLine?: boolean; liveAgent?: boolean; crmReady?: boolean; designOpen?: boolean };
 
-export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, callsUnread = null, liveAgent = false, crmReady = false }: Props) {
+export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, callsUnread = null, liveAgent = false, crmReady = false, designOpen = false }: Props) {
   const [pending, startTransition] = useTransition();
   const recorder = useRecorder();
   const pathname = usePathname();
@@ -90,7 +90,7 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
   const collapsed = state === "collapsed" && !isMobile;
   const [openState, setOpen] = useOpenState();
   const [features, setFeatures] = useState(false);
-  const who = { line: callsUnread !== null, liveAgent, staff: superAdmin };
+  const who = { line: callsUnread !== null, liveAgent, staff: superAdmin, design: designOpen };
   const badge: Record<string, number | undefined> = { dialpad: callsUnread || undefined, notifications: me.unread || undefined };
 
   // Drag recordings from a list onto a workspace or a folder.

@@ -24,9 +24,13 @@ const renderUrl = (v: string, size: string, max = 720) => `/api/creative/render?
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-// New Design: what to make and its sizes, who it's for, inspiration, the idea
-// (typed, spoken or from an Echo recording), then three variations to pick from.
-export function DesignWizard({ businesses, kits, recordings }: { businesses: Business[]; kits: BrandKit[]; recordings: IdeaRecording[] }) {
+// New Design: what to make and its sizes, who it's for (staff: Redial or a CRM
+// business; everyone else designs for themselves, so that step is skipped),
+// inspiration, the idea (typed, spoken or from an Echo recording), then up to
+// three variations to pick from (as many as their AI pictures allow).
+export function DesignWizard({ businesses, kits, recordings, staff, picturesLeft }: {
+  businesses: Business[]; kits: BrandKit[]; recordings: IdeaRecording[]; staff: boolean; picturesLeft: number | null;
+}) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [type, setType] = useState("ad");
@@ -76,11 +80,13 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
     }
   };
 
+  const pictures = picturesLeft === null ? 3 : Math.min(3, Math.max(picturesLeft, 0));
   const generate = async () => {
     setError(null);
+    if (!pictures) { setError("You have no AI pictures left."); return; }
     setStep(4);
     setWriting(true);
-    setSlots([{ state: "busy" }, { state: "busy" }, { state: "busy" }]);
+    setSlots([0, 1, 2].map((i): Slot => (i < pictures ? { state: "busy" } : { state: "error", error: "Not painted: no AI pictures left for this one." })));
     setPreview(sizes[0]);
     const inspiration = uploads.flatMap((u) => (u.state === "done" && u.path ? [u.path] : []));
     const r = await startCreative({ type, sizes, prompt, style, goal, businessKey: goal === "own" ? null : businessKey, inspiration, recordingId });
@@ -88,7 +94,7 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
     if (!r.ok) { setError(r.error); setStep(3); setSlots([]); return; }
     setCreativeId(r.data.id);
     setBrief(r.data.brief);
-    paint(r.data.id, [0, 1, 2]);
+    paint(r.data.id, [0, 1, 2].slice(0, pictures));
   };
 
   const keep = async (versionId: string) => {
@@ -105,9 +111,9 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
   return (
     <div className="space-y-6">
       <ol className="flex flex-wrap items-center gap-2 text-sm">
-        {STEPS.map((label, i) => (
+        {STEPS.map((label, i) => ({ label, i })).filter(({ i }) => staff || i !== 1).map(({ label, i }, n) => (
           <li key={label} className={cn("flex items-center gap-2 rounded-full border px-3 py-1", i === step ? "border-foreground font-medium" : "text-muted-foreground")}>
-            <span className={cn("grid size-5 place-items-center rounded-full text-xs", i < step ? "bg-foreground text-background" : "bg-muted")}>{i < step ? <Check className="size-3" /> : i + 1}</span>
+            <span className={cn("grid size-5 place-items-center rounded-full text-xs", i < step ? "bg-foreground text-background" : "bg-muted")}>{i < step ? <Check className="size-3" /> : n + 1}</span>
             {label}
           </li>
         ))}
@@ -159,7 +165,7 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
             <p className="text-xs text-muted-foreground">Print sizes are Ctrl+P products, made with bleed and a safe zone, ready to order.</p>
           </div>
           <div className="flex justify-end">
-            <Button onClick={() => setStep(1)} disabled={!sizes.length}>Next <ArrowRight className="size-4" /></Button>
+            <Button onClick={() => setStep(staff ? 1 : 2)} disabled={!sizes.length}>Next <ArrowRight className="size-4" /></Button>
           </div>
         </section>
       )}
@@ -170,7 +176,7 @@ export function DesignWizard({ businesses, kits, recordings }: { businesses: Bus
       )}
 
       {step === 2 && (
-        <InspirationStep uploads={uploads} setUploads={setUploads} style={style} setStyle={setStyle} onBack={() => setStep(1)} onNext={() => setStep(3)} />
+        <InspirationStep uploads={uploads} setUploads={setUploads} style={style} setStyle={setStyle} onBack={() => setStep(staff ? 1 : 0)} onNext={() => setStep(3)} />
       )}
 
       {step === 3 && (

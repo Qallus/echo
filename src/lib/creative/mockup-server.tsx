@@ -9,8 +9,8 @@ import { backgroundById, canvasById, frameById, type MockupSpec } from "./mockup
 // Draws a mockup of a design. Used by /api/creative/mockup (preview and
 // download) and by "Save to design". The user's client reads everything (RLS).
 
-const PATH = /^redial\/[\w./-]+$/;
-export const SCENE_PATH = /^redial\/scenes\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
+const PATH = /^(?:redial|ws\/[0-9a-f-]{36})\/[\w./-]+$/;
+export const SCENE_PATH = /^(?:redial|ws\/[0-9a-f-]{36})\/scenes\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 
 const darker = (hex: string, k = 0.55) => {
   const n = parseInt(hex.slice(1), 16);

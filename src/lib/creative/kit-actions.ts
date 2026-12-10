@@ -1,17 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireStaff } from "@/lib/admin/guard";
 import { isUuid } from "@/lib/data";
 import { cleanWebsite } from "@/lib/lead-gen/site";
 import { createClient } from "@/lib/supabase/server";
 import { z } from "zod";
 import { readBrandGuide, type GuideProposal } from "./generate";
 import { fillFromSite, kitFor, type KitRow } from "./kits";
+import { inScope, requireDesign } from "./scope";
 import type { KitTokens } from "./tokens";
 import type { KitComponents, KitCopy, KitImagery } from "./types";
 
-// Brand Kits' writes. Staff only while Design is built; RLS checks again.
+// Brand Kits' writes. Staff work on Redial's kits, everyone else on their
+// own (scope.ts); RLS checks again.
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : "Something went wrong." });
@@ -55,7 +56,7 @@ async function snapshot(db: Awaited<ReturnType<typeof createClient>>, id: string
 }
 
 export async function saveBrandKit(input: KitInput): Promise<Result<{ id: string }>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     const name = input.name.trim().slice(0, 120);
     if (!name) return { ok: false, error: "Give the kit a name." };
@@ -76,7 +77,7 @@ export async function saveBrandKit(input: KitInput): Promise<Result<{ id: string
     const db = await createClient();
     const q = input.id && isUuid(input.id)
       ? db.from("creative_brand_kits").update(row).eq("id", input.id).select("id").single()
-      : db.from("creative_brand_kits").insert(row).select("id").single();
+      : db.from("creative_brand_kits").insert({ ...row, workspace_id: scope.workspaceId }).select("id").single();
     const { data, error } = await q;
     if (error) throw new Error(error.message);
     await snapshot(db, data.id, input.note);
@@ -89,7 +90,7 @@ export async function saveBrandKit(input: KitInput): Promise<Result<{ id: string
 
 /** Reads the kit's website again for the logo, colors and facts it's missing. */
 export async function fillKitFromWebsite(id: string): Promise<Result<{ read: boolean }>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     if (!isUuid(id)) return { ok: false, error: "Not found." };
     const db = await createClient();
@@ -106,7 +107,7 @@ export async function fillKitFromWebsite(id: string): Promise<Result<{ read: boo
 
 /** Makes (or finds) the kit for a business in the New Design picker. */
 export async function kitForBusiness(b: { name: string; website: string | null; contactId: string | null }): Promise<Result<{ id: string }>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     const db = await createClient();
     const kit = await kitFor(db, { name: b.name, website: b.website, contactId: b.contactId && isUuid(b.contactId) ? b.contactId : null });
@@ -120,7 +121,7 @@ export async function kitForBusiness(b: { name: string; website: string | null; 
 const LOGO_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" };
 
 export async function uploadKitLogo(id: string, form: FormData): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     const file = form.get("file");
     if (!isUuid(id) || !(file instanceof File)) return { ok: false, error: "Pick a file." };
@@ -130,7 +131,7 @@ export async function uploadKitLogo(id: string, form: FormData): Promise<Result<
     const bytes = Buffer.from(await file.arrayBuffer());
     if (ext === "svg" && /<script|on\w+\s*=|javascript:/i.test(bytes.toString("utf8"))) return { ok: false, error: "That SVG has scripts in it." };
     const db = await createClient();
-    const path = `redial/kits/${id}/logo-${Date.now()}.${ext}`;
+    const path = `${scope.prefix}/kits/${id}/logo-${Date.now()}.${ext}`;
     const up = await db.storage.from("creatives").upload(path, bytes, { contentType: file.type });
     if (up.error) throw new Error(up.error.message);
     const { error } = await db.from("creative_brand_kits").update({ logo_path: path }).eq("id", id);
@@ -144,7 +145,7 @@ export async function uploadKitLogo(id: string, form: FormData): Promise<Result<
 }
 
 export async function archiveBrandKits(ids: string[]): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     const list = ids.filter(isUuid);
     if (!list.length) return { ok: true, data: null };
@@ -161,7 +162,7 @@ export async function archiveBrandKits(ids: string[]): Promise<Result<null>> {
 export type KitVersionRow = { id: string; version: number; note: string | null; created_at: string };
 
 export async function kitVersions(id: string): Promise<Result<KitVersionRow[]>> {
-  await requireStaff("crm.view");
+  await requireDesign("crm.view");
   try {
     if (!isUuid(id)) return { ok: false, error: "Not found." };
     const db = await createClient();
@@ -175,7 +176,7 @@ export async function kitVersions(id: string): Promise<Result<KitVersionRow[]>> 
 
 /** Puts a kit back the way it was at a saved version (kept as a new version). */
 export async function restoreKitVersion(id: string, versionId: string): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     if (!isUuid(id) || !isUuid(versionId)) return { ok: false, error: "Not found." };
     const db = await createClient();
@@ -193,14 +194,14 @@ export async function restoreKitVersion(id: string, versionId: string): Promise<
   }
 }
 
-/** One kit is the house style for Redial's own designs. */
+/** One kit is the house style (Redial's for staff, your own otherwise). */
 export async function setDefaultKit(id: string, on: boolean): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     if (!isUuid(id)) return { ok: false, error: "Not found." };
     const db = await createClient();
     if (on) {
-      const { error: off } = await db.from("creative_brand_kits").update({ is_default: false }).is("workspace_id", null).eq("is_default", true).neq("id", id);
+      const { error: off } = await inScope(db.from("creative_brand_kits").update({ is_default: false }), scope).eq("is_default", true).neq("id", id);
       if (off) throw new Error(off.message);
     }
     const { error } = await db.from("creative_brand_kits").update({ is_default: on }).eq("id", id);
@@ -217,7 +218,7 @@ const FONT_EXT: Record<string, string> = { ttf: "font/ttf", otf: "font/otf", wof
 /** A heading or body font file for designs. The person confirms they're
  *  licensed to use it. (WOFF2 can't be drawn, so it isn't accepted.) */
 export async function uploadKitFont(id: string, role: "heading" | "body", form: FormData): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     const file = form.get("file");
     if (!isUuid(id) || !(file instanceof File) || !["heading", "body"].includes(role)) return { ok: false, error: "Pick a file." };
@@ -230,7 +231,7 @@ export async function uploadKitFont(id: string, role: "heading" | "body", form: 
     const db = await createClient();
     const { data: kit } = await db.from("creative_brand_kits").select("fonts").eq("id", id).maybeSingle();
     if (!kit) return { ok: false, error: "Not found." };
-    const path = `redial/kits/${id}/font-${role}-${Date.now()}.${ext}`;
+    const path = `${scope.prefix}/kits/${id}/font-${role}-${Date.now()}.${ext}`;
     const up = await db.storage.from("creatives").upload(path, Buffer.from(await file.arrayBuffer()), { contentType: FONT_EXT[ext] });
     if (up.error) throw new Error(up.error.message);
     const fonts = { ...(kit.fonts as Record<string, unknown>), [role]: { family, path }, licensed: true };
@@ -245,7 +246,7 @@ export async function uploadKitFont(id: string, role: "heading" | "body", form: 
 }
 
 export async function removeKitFont(id: string, role: "heading" | "body"): Promise<Result<null>> {
-  await requireStaff("crm.manage");
+  await requireDesign("crm.manage");
   try {
     if (!isUuid(id) || !["heading", "body"].includes(role)) return { ok: false, error: "Not found." };
     const db = await createClient();
@@ -266,10 +267,10 @@ export async function removeKitFont(id: string, role: "heading" | "body"): Promi
  *  folder) and proposes tokens, imagery and words. Nothing is saved: the
  *  person checks it and saves. */
 export async function readKitGuide(id: string, paths: string[]): Promise<Result<GuideProposal>> {
-  await requireStaff("crm.manage");
+  const scope = await requireDesign("crm.manage");
   try {
     if (!isUuid(id)) return { ok: false, error: "Not found." };
-    const ok = new RegExp(`^redial/kits/${id}/guide-[0-9a-f-]{36}\\.(jpg|pdf)$`);
+    const ok = new RegExp(`^${scope.prefix}/kits/${id}/guide-[0-9a-f-]{36}\\.(jpg|pdf)$`);
     const list = [...new Set(paths)].filter((p) => ok.test(p)).slice(0, 6);
     if (!list.length) return { ok: false, error: "Add the brand guide first." };
     const db = await createClient();

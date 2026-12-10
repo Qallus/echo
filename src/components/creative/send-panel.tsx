@@ -102,7 +102,8 @@ export function SendPanel({ open, onOpenChange, creative, size: editorSize, dirt
   });
 
   return (
-    <ResponsivePanel id="design-send" open={open} onOpenChange={onOpenChange} title="Send" description="Share this design: social, email, a picture text, the CRM or its own page." bodyClassName="space-y-4">
+    <ResponsivePanel id="design-send" open={open} onOpenChange={onOpenChange} title="Send"
+      description={send.staff ? "Share this design: social, email, a picture text, the CRM or its own page." : "Copy a public link to this picture to post or send anywhere."} bodyClassName="space-y-4">
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-40 flex-1 space-y-1.5">
           <Label>Size to send</Label>
@@ -115,6 +116,7 @@ export function SendPanel({ open, onOpenChange, creative, size: editorSize, dirt
       <p className="text-xs text-muted-foreground">Designs are private. A public copy of the picture is made only when you share or send it.</p>
       <Message note={note} />
 
+      {send.staff && (
       <Tabs defaultValue="social">
         <TabsList className="w-full">
           <TabsTrigger value="social"><Share2 className="size-4" /> Social</TabsTrigger>
@@ -239,6 +241,7 @@ export function SendPanel({ open, onOpenChange, creative, size: editorSize, dirt
           {send.page && <p className="text-xs text-muted-foreground">{send.page.views.toLocaleString()} views · {send.page.leads.toLocaleString()} leads</p>}
         </TabsContent>
       </Tabs>
+      )}
     </ResponsivePanel>
   );
 }

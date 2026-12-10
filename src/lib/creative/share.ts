@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUuid } from "@/lib/data";
 import { drawDesign } from "./draw";
 import type { Layout } from "./layout";
+import { filesPrefix } from "./scope";
 import { sizeById } from "./sizes";
 
 // Public copies of a design's picture (the 'creative-share' bucket), made only
@@ -12,11 +13,11 @@ import { sizeById } from "./sizes";
 
 const BUCKET = "creative-share";
 
-export type Design = { id: string; title: string; status: string; sizes: string[]; current_version_id: string | null; contact_id: string | null };
+export type Design = { id: string; workspace_id: string | null; title: string; status: string; sizes: string[]; current_version_id: string | null; contact_id: string | null };
 
 export async function design(db: SupabaseClient, id: string): Promise<Design> {
   if (!isUuid(id)) throw new Error("Design not found.");
-  const { data } = await db.from("creatives").select("id, title, status, sizes, current_version_id, contact_id").eq("id", id).maybeSingle();
+  const { data } = await db.from("creatives").select("id, workspace_id, title, status, sizes, current_version_id, contact_id").eq("id", id).maybeSingle();
   if (!data) throw new Error("Design not found.");
   if (!data.current_version_id) throw new Error("Save the design first.");
   return data as Design;
@@ -39,7 +40,7 @@ export async function publicCopy(db: SupabaseClient, d: Design, sizeId: string):
   const img = await drawDesign(db, { layout: v.layout as Layout, artPath: (v.art as { path?: string } | null)?.path ?? null, size, max: Math.max(size.w, size.h) > 1600 ? 1600 : 0 });
   const bytes = new Uint8Array(await img.arrayBuffer());
   if (!bytes.length) throw new Error("The picture couldn't be drawn.");
-  const path = `redial/${d.id}/${randomUUID()}.png`;
+  const path = `${filesPrefix(d.workspace_id)}/${d.id}/${randomUUID()}.png`;
   const { error: up } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: "image/png" });
   if (up) throw new Error(up.message);
   const publicUrl = db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;

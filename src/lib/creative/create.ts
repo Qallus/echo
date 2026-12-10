@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/data";
 import { makeArt, writeBrief, type BriefInput } from "./generate";
 import { kitLook } from "./kit-look";
 import { checkDesign, designAccess } from "./limits";
+import { filesPrefix, inScope, scopeFor } from "./scope";
 import { defaultKit, kitById, kitFor, type KitRow } from "./kits";
 import { STYLES, type Brief, type Layout } from "./layout";
 import { artShape, sizeById } from "./sizes";
@@ -11,7 +12,8 @@ import { CREATIVE_TYPES, type KitImagery } from "./types";
 
 // Making a design: the brief, its pictures and picking one. Shared by the web
 // actions (actions.ts), the connector (mcp/tools/creatives.ts) and Ask Echo.
-// The caller checks the staff permission; RLS checks again through `db`.
+// The caller checks who may design (scope.ts); RLS checks again through `db`.
+// Staff make Redial's own designs; everyone else makes their own.
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: e instanceof Error ? e.message : "Something went wrong." });
@@ -19,7 +21,7 @@ const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: 
 export type StartInput = {
   type: string; sizes: string[]; prompt: string; style?: string | null;
   goal?: "own" | "their_business" | "pitch_redial"; businessKey?: string | null;
-  /** Inspiration files already uploaded to redial/inspiration/ (see inspiration-step). */
+  /** Inspiration files already uploaded to <prefix>/inspiration/ (see inspiration-step). */
   inspiration?: string[]; recordingId?: string | null;
   /** A brand kit to use instead of the usual one (an agency's house style). */
   kitId?: string | null;
@@ -28,7 +30,7 @@ export type StartInput = {
 /** What the brief keeps from the kit for painting and drawing each variation. */
 type BriefExtras = { logo?: string | null; font?: Layout["font"]; look?: Layout["style"] | null; imagery?: KitImagery | null };
 
-const INSPIRATION = /^redial\/inspiration\/[0-9a-f-]{36}\.(jpg|pdf)$/;
+const inspirationRule = (prefix: string) => new RegExp(`^${prefix}/inspiration/[0-9a-f-]{36}\\.(jpg|pdf)$`);
 const MAX_FILES = 6;
 
 // The uploads the model looks at. Only files in the inspiration folder.
@@ -86,6 +88,8 @@ async function business(db: SupabaseClient, key: string): Promise<Biz | null> {
 export async function createDesign(db: SupabaseClient, input: StartInput): Promise<Result<{ id: string; brief: Brief }>> {
   try {
     await checkDesign(db, { newDesign: true });
+    const scope = await scopeFor(db);
+    const INSPIRATION = inspirationRule(scope.prefix);
     const type = CREATIVE_TYPES.some((t) => t.id === input.type) ? input.type : "ad";
     const sizes = [...new Set(input.sizes)].filter((s) => sizeById(s)).slice(0, 20);
     const prompt = input.prompt.trim().slice(0, 8000);
@@ -95,13 +99,14 @@ export async function createDesign(db: SupabaseClient, input: StartInput): Promi
     if (!sizes.length) return { ok: false, error: "Pick at least one size." };
     if (prompt.length < 5 && !recordingId) return { ok: false, error: "Describe your idea first, or pick a recording." };
 
-    const goal = input.goal === "their_business" || input.goal === "pitch_redial" ? input.goal : "own";
+    // Designing for a CRM business is Redial's sales tool (staff); people make their own.
+    const goal = scope.staff && (input.goal === "their_business" || input.goal === "pitch_redial") ? input.goal : "own";
     const biz = goal !== "own" && input.businessKey ? await business(db, input.businessKey) : null;
     if (goal !== "own" && !biz) return { ok: false, error: "Pick the business first." };
     // Their ad uses their brand kit (made from their website the first time);
     // Redial's own ads and pitches use the default kit. A picked kit wins.
     let kit: KitRow | null = input.kitId && isUuid(input.kitId) ? await kitById(db, input.kitId) : null;
-    if (!kit) kit = biz && goal === "their_business" ? await kitFor(db, biz) : goal !== "their_business" ? await defaultKit(db) : null;
+    if (!kit) kit = biz && goal === "their_business" ? await kitFor(db, biz) : goal !== "their_business" ? await defaultKit(db, scope) : null;
     const look = kit ? kitLook(kit) : null;
     const recording = recordingId ? await recordingNotes(db, recordingId) : null;
     if (recordingId && !recording) return { ok: false, error: "That recording has no summary yet." };
@@ -114,7 +119,7 @@ export async function createDesign(db: SupabaseClient, input: StartInput): Promi
     const extras: BriefExtras = { logo: look?.logo ?? null, font: look?.font, look: look?.style ?? null, imagery: kit?.imagery ?? null };
     const { data, error } = await db.from("creatives")
       .insert({
-        title: brief.title || "Untitled design", type, sizes, prompt, goal,
+        workspace_id: scope.workspaceId, title: brief.title || "Untitled design", type, sizes, prompt, goal,
         source: recordingId ? "recording" : files.length ? "upload" : "prompt", recording_id: recordingId,
         contact_id: biz?.contactId ?? null, brand_kit_id: kit?.id ?? null,
         brief: { ...brief, ...extras, style, business: biz ? { name: biz.name, website: biz.website, key: input.businessKey } : null, inspiration: files.map((f) => f.path) },
@@ -134,7 +139,7 @@ export async function createDesign(db: SupabaseClient, input: StartInput): Promi
 export async function paintVariation(db: SupabaseClient, creativeId: string, index: number): Promise<Result<{ versionId: string; layout: Layout }>> {
   try {
     if (!isUuid(creativeId) || ![0, 1, 2].includes(index)) return { ok: false, error: "Not found." };
-    const { data: c } = await db.from("creatives").select("id, sizes, brief").eq("id", creativeId).maybeSingle();
+    const { data: c } = await db.from("creatives").select("id, workspace_id, sizes, brief").eq("id", creativeId).maybeSingle();
     if (!c) return { ok: false, error: "Not found." };
     const brief = c.brief as Brief & BriefExtras;
     const v = brief.variations?.[index];
@@ -142,7 +147,7 @@ export async function paintVariation(db: SupabaseClient, creativeId: string, ind
 
     const art = await makeArt(db, v.art, artShape(c.sizes), brief.imagery);
     const ext = art.mime.includes("jpeg") ? "jpg" : art.mime.includes("webp") ? "webp" : "png";
-    const path = `redial/${creativeId}/art-${index + 1}-${Date.now()}.${ext}`;
+    const path = `${filesPrefix(c.workspace_id)}/${creativeId}/art-${index + 1}-${Date.now()}.${ext}`;
     const up = await db.storage.from("creatives").upload(path, art.bytes, { contentType: art.mime, upsert: false });
     if (up.error) throw new Error(up.error.message);
 
@@ -176,10 +181,10 @@ export async function pickVersion(db: SupabaseClient, creativeId: string, versio
 
 export type DesignRow = { id: string; title: string; type: string; status: string; sizes: string[]; business: string | null; updated_at: string; url: string };
 
-/** Redial's designs, newest first, for the connector and Ask Echo. */
+/** The caller's designs (Redial's own for staff), newest first, for the connector and Ask Echo. */
 export async function listDesigns(db: SupabaseClient, opts: { query?: string; status?: string; limit?: number }, url: (id: string) => string): Promise<DesignRow[]> {
-  let q = db.from("creatives").select("id, title, type, status, sizes, updated_at, biz:brief->business")
-    .is("workspace_id", null).order("updated_at", { ascending: false }).limit(Math.min(Math.max(opts.limit ?? 25, 1), 100));
+  const scope = await scopeFor(db);
+  let q = inScope(db.from("creatives").select("id, title, type, status, sizes, updated_at, biz:brief->business"), scope).order("updated_at", { ascending: false }).limit(Math.min(Math.max(opts.limit ?? 25, 1), 100));
   if (opts.status) q = q.eq("status", opts.status);
   else q = q.neq("status", "archived");
   const term = opts.query?.trim().replace(/[%_,()]/g, " ").slice(0, 80);

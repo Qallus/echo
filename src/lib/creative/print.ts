@@ -14,7 +14,7 @@ import { printInset, type SizePreset } from "./sizes";
 // and pdfkit puts it on a page of the real size with TrimBox and BleedBox
 // set, plus crop marks if asked. No browser, no paid service.
 
-const PATH = /^redial\/[\w./-]+$/;
+const PATH = /^(?:redial|ws\/[0-9a-f-]{36})\/[\w./-]+$/;
 const PT = 72; // points per inch
 const SLUG = 0.375; // room around the bleed for crop marks (in)
 
