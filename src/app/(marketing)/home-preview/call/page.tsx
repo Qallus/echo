@@ -22,8 +22,43 @@ function loadArt(): Art {
   return Object.fromEntries(ART.map((n) => [n, fs.existsSync(path.join(dir, `${n}.webp`))]));
 }
 
+// The page's own styles. Plain CSS rather than arbitrary Tailwind values, so
+// they can't go missing from a stale Tailwind build.
 const STYLES = `
 .ch-display { font-family: var(--font-fraunces), Georgia, serif; letter-spacing: -0.015em; }
+.ch-canvas { background: #0e0c0a; } .ch-canvas2 { background: #14110e; } .ch-surface { background: #1a1612; }
+.ch-bg-ink { background: #f4ece1; } .ch-bg-blue { background: #6f8cff; } .ch-bg-card { background: rgb(17 19 26 / 0.9); }
+.ch-bg-pill { background: rgb(14 12 10 / 0.8); }
+.ch-ink { color: #f4ece1; } .ch-ink85 { color: rgb(244 236 225 / 0.85); } .ch-ink2 { color: #cfc4b6; } .ch-soft { color: #a89a8a; }
+.ch-blue { color: #6f8cff; } .ch-blue2 { color: #8fa3ff; } .ch-blue3 { color: #9db0ff; }
+.ch-dark { color: #15110f; } .ch-dark60 { color: rgb(21 17 15 / 0.6); }
+.ch-t11 { font-size: 11px; line-height: 1rem; } .ch-lh105 { line-height: 1.05; }
+.ch-w3 { width: 3px; } .ch-gap3 { gap: 3px; } .ch-w62 { width: 62%; } .ch-pb14 { padding-bottom: 14vh; }
+.ch-h78 { height: 78%; } .ch-h58 { height: 58%; } .ch-h19 { height: 19rem; } .ch-minh22 { min-height: 22rem; }
+.ch-screen { height: calc(100svh - 3.5rem); } .ch-minscreen { min-height: calc(100svh - 3.5rem); }
+.ch-sh { box-shadow: 0 18px 40px -16px rgb(0 0 0 / 0.8); }
+.ch-btn-on { border-color: #2f5bff; background: #2f5bff; color: #fff; }
+.ch-btn-off { background: rgb(255 255 255 / 0.03); color: #f4ece1; } .ch-btn-off:hover { background: rgb(255 255 255 / 0.07); }
+.ch-input::placeholder { color: rgb(168 154 138 / 0.6); } .ch-input:focus { border-color: #2f5bff; }
+.ch-topfade { background: linear-gradient(to bottom, #0e0c0a 50%, transparent); }
+.ch-scrim-hero { background: linear-gradient(90deg, rgb(14 12 10 / 0.88), rgb(14 12 10 / 0.6) 50%, transparent); }
+.ch-scrim-close { background: linear-gradient(90deg, rgb(14 12 10 / 0.85), rgb(14 12 10 / 0.35) 70%); }
+.ch-scrim-panel { background: linear-gradient(0deg, rgb(14 12 10 / 0.85), transparent 55%); }
+.ch-scrim-silence { background: linear-gradient(0deg, rgb(14 12 10 / 0.7), transparent 60%); }
+.ch-mask { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%); mask-image: linear-gradient(to bottom, transparent, #000 18%); }
+.ch-stage-x { translate: -62% 0; }
+.ch-o-phone { transform-origin: 65% 80%; }
+.ch-glow { position: absolute; top: 79%; left: 65%; width: 9%; height: 6%; translate: -50% -50%; border-radius: 50%; }
+.ch-card-spot { position: absolute; top: 73%; left: 57.5%; width: 14rem; translate: 0 -100%; }
+.ch-padtrack { padding-left: max(1.25rem, calc((100vw - 72rem) / 2 + 1.5rem)); }
+.ch-cols-a, .ch-cols-b, .ch-cols-2 { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 48rem) {
+  .ch-stage-x { translate: -50% 0; }
+  .ch-md-h78 { height: 78%; }
+  .ch-cols-a { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .ch-cols-b { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
+  .ch-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @keyframes ch-buzz { 0%,100% { translate: 0 0 } 25% { translate: -2px 0 } 75% { translate: 2px 0 } }
 .ch-buzz { animation: ch-buzz 0.12s linear infinite; }
 @keyframes ch-wave { 0%,100% { transform: scaleY(0.45) } 50% { transform: scaleY(1) } }
@@ -34,7 +69,7 @@ const STYLES = `
 export default function CallHomePreview() {
   const art = loadArt();
   return (
-    <div className={`${display.variable} bg-[#0e0c0a] text-[#f4ece1]`}>
+    <div className={`${display.variable} ch-canvas ch-ink`}>
       <style>{STYLES}</style>
       <StatusBar />
       <RingAct art={art} />

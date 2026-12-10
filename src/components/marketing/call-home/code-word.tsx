@@ -41,11 +41,11 @@ export function CodeWordAct({ art }: { art: Art }) {
     const g = [g1, g2].find((x) => text.includes(x));
     if (!g) return text;
     const [a, b] = text.split(g);
-    return (<>{a}<s className="decoration-red-400 decoration-2">{g}</s><span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[11px] text-[#f4ece1]">yours: {yours}</span>{b}</>);
+    return (<>{a}<s className="decoration-red-400 decoration-2">{g}</s><span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 ch-t11 ch-ink">yours: {yours}</span>{b}</>);
   };
 
   return (
-    <Pinned span={3.2} label="The family code word" className="bg-[#0e0c0a]"
+    <Pinned span={3.2} label="The family code word" className="ch-canvas"
       status={(p) => (p < 0.2 ? "Ara answering" : p < BLOCKED_AT ? "Verifying" : "Blocked")}>
       {(p, still) => {
         const ended = still || p >= BLOCKED_AT;
@@ -59,35 +59,35 @@ export function CodeWordAct({ art }: { art: Art }) {
         const coda = still ? 1 : seg(p, 0.9, 0.97);
 
         return (
-          <div className="mx-auto grid h-full max-w-6xl gap-6 px-5 pt-14 pb-5 sm:px-6 md:grid-cols-[0.9fr_1.1fr] md:items-center md:py-10">
+          <div className="mx-auto grid h-full max-w-6xl gap-6 px-5 pt-14 pb-5 sm:px-6 ch-cols-b md:items-center md:py-10">
             {/* Ruth's living room, where the phone is ringing. */}
-            <div className="relative hidden h-[78%] overflow-hidden rounded-3xl md:block">
-              <Plate art={art} name="living" focus="62% 50%" />
-              <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(14,12,10,0.85),transparent_55%)]" />
+            <div className="relative hidden ch-h78 overflow-hidden rounded-3xl md:block">
+              <Plate art={art} name="living" focus="62% 50%" sizes="(min-width: 48rem) 45vw, 100vw" />
+              <div className="absolute inset-0 ch-scrim-panel" />
               <div className="absolute inset-x-6 bottom-6">
                 <p className="ch-display text-3xl leading-tight font-medium">
                   {ended ? "Call ended. Number blocked." : "A call for Ruth."}
                 </p>
-                <p className="mt-2 text-sm text-[#a89a8a]">Unknown · (602) 555-0109 · Phoenix, AZ</p>
+                <p className="mt-2 text-sm ch-soft">Unknown · (602) 555-0109 · Phoenix, AZ</p>
               </div>
               {/* Karen's phone gets the alert. */}
-              <div className="absolute top-6 right-6 w-60 rounded-2xl bg-[#f4ece1] p-3 text-[#15110f] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.7)]"
+              <div className="absolute top-6 right-6 w-60 rounded-2xl ch-bg-ink p-3 ch-dark ch-sh"
                 style={{ opacity: still ? 1 : text, transform: `translateY(${(1 - (still ? 1 : text)) * -16}px)` }}>
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#15110f]/60"><MessageSquare className="size-3.5" /> Redial · to Karen</p>
+                <p className="flex items-center gap-1.5 ch-t11 font-semibold ch-dark60"><MessageSquare className="size-3.5" /> Redial · to Karen</p>
                 <p className="mt-1 text-sm leading-snug">Redial stopped a likely scam call to Mom. She&apos;s fine. The number is now blocked.</p>
               </div>
             </div>
 
-            <div className="flex h-full min-h-0 flex-col gap-4 md:h-[78%]">
-              <div className="rounded-2xl border border-white/10 bg-[#1a1612] p-4">
+            <div className="flex h-full min-h-0 flex-col gap-4 ch-md-h78">
+              <div className="rounded-2xl border border-white/10 ch-surface p-4">
                 <label htmlFor={id} className="text-sm font-medium">Set your family code word</label>
                 <input id={id} value={word} onChange={(e) => setWord(e.target.value.slice(0, 24))} placeholder={FALLBACK_WORD}
                   autoComplete="off" spellCheck={false}
-                  className="mt-2 h-11 w-full rounded-xl border border-white/15 bg-black/30 px-3 text-base text-[#f4ece1] outline-none placeholder:text-[#a89a8a]/60 focus:border-[#2f5bff]" />
-                <p className="mt-2 text-xs text-[#a89a8a]">Only for this demo: it stays on this page and isn&apos;t saved or sent anywhere. Then keep scrolling.</p>
+                  className="mt-2 h-11 w-full rounded-xl border border-white/15 bg-black/30 px-3 text-base ch-ink outline-none ch-input" />
+                <p className="mt-2 text-xs ch-soft">Only for this demo: it stays on this page and isn&apos;t saved or sent anywhere. Then keep scrolling.</p>
               </div>
 
-              <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden rounded-2xl border border-white/10 bg-[#1a1612] p-4 [mask-image:linear-gradient(to_bottom,transparent,black_18%)]">
+              <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden rounded-2xl border border-white/10 ch-surface p-4 ch-mask">
                 <Transcript lines={lines} p={still ? 1 : p} end={BLOCKED_AT} render={(_, t) => strike(t)} />
                 {ended && (
                   <p className="mt-4 flex items-center gap-2 rounded-xl bg-red-500/15 px-3 py-2 text-sm font-medium text-red-200">
@@ -98,7 +98,7 @@ export function CodeWordAct({ art }: { art: Art }) {
 
               <ul className="space-y-1.5 text-sm" aria-label="What Ara checked">
                 {checks.map((c) => (
-                  <li key={c.text} className="flex items-center gap-2 text-[#cfc4b6]">
+                  <li key={c.text} className="flex items-center gap-2 ch-ink2">
                     {c.ok ? <Check className="size-4 text-emerald-400" /> : <X className="size-4 text-red-400" />} {c.text}
                   </li>
                 ))}

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 // middle of the screen (its data-call-status) as the visitor scrolls.
 const TONE: Record<string, string> = {
   Incoming: "bg-amber-400",
-  "Ara answering": "bg-[#6f8cff]",
+  "Ara answering": "ch-bg-blue",
   Verifying: "bg-amber-400",
   Blocked: "bg-red-500",
   Quiet: "bg-emerald-400",
@@ -37,12 +37,12 @@ export function StatusBar() {
   return (
     <div className="pointer-events-none sticky top-14 z-40 -mb-11 flex h-11 items-center justify-center">
       <div role="status" aria-live="polite"
-        className="flex items-center gap-2 rounded-full border border-white/10 bg-[#0e0c0a]/80 px-3.5 py-1.5 text-xs font-medium tracking-wide text-[#f4ece1] shadow-[0_8px_24px_-10px_rgba(0,0,0,0.6)] backdrop-blur">
+        className="flex items-center gap-2 rounded-full border border-white/10 ch-bg-pill px-3.5 py-1.5 text-xs font-medium tracking-wide ch-ink ch-sh backdrop-blur">
         <span className="relative flex size-2">
           {status !== "Quiet" && <span className={cn("absolute inset-0 animate-ping rounded-full opacity-60 motion-reduce:hidden", TONE[status])} />}
           <span className={cn("relative size-2 rounded-full", TONE[status])} />
         </span>
-        <span className="text-[#a89a8a]">Call</span>
+        <span className="ch-soft">Call</span>
         <span>{status}</span>
       </div>
     </div>

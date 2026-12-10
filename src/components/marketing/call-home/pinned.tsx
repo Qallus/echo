@@ -64,7 +64,7 @@ export function Pinned({ span, status, label, className, stageClassName, childre
   return (
     <section ref={ref} aria-label={label} data-call-status={typeof status === "function" ? status(p) : status}
       className={cn("relative", className)} style={still ? undefined : { height: `calc(100svh + ${span * 100}svh)` }}>
-      <div className={cn(still ? "relative min-h-[calc(100svh-3.5rem)]" : "sticky top-14 h-[calc(100svh-3.5rem)] overflow-hidden", stageClassName)}>
+      <div className={cn(still ? "relative ch-minscreen" : "sticky top-14 ch-screen overflow-hidden", stageClassName)}>
         {children(p, still)}
       </div>
     </section>

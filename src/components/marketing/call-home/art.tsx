@@ -16,13 +16,13 @@ const FALLBACK: Partial<Record<ArtName, string>> = {
 };
 
 // One full-bleed plane, cover-fitted. `focus` is the object-position.
-export function Plate({ art, name, className, focus = "50% 50%", priority }: {
-  art: Art; name: ArtName; className?: string; focus?: string; priority?: boolean;
+export function Plate({ art, name, className, focus = "50% 50%", priority, sizes = "100vw" }: {
+  art: Art; name: ArtName; className?: string; focus?: string; priority?: boolean; sizes?: string;
 }) {
   if (art[name]) {
     return (
       <div className={cn("absolute inset-0", className)}>
-        <Image src={`/marketing/call-home/${name}.webp`} alt="" fill priority={priority} sizes="100vw" className="object-cover" style={{ objectPosition: focus }} />
+        <Image src={`/marketing/call-home/${name}.webp`} alt="" fill priority={priority} sizes={sizes} className="object-cover" style={{ objectPosition: focus }} />
       </div>
     );
   }
