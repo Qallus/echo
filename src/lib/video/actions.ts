@@ -1,9 +1,14 @@
 "use server";
 
+import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { isStaff } from "@/lib/billing/features";
-import { isUuid, listWorkspaces, requireUser } from "@/lib/data";
+import { getMyProfile, isUuid, listWorkspaces, requireUser } from "@/lib/data";
+import { linksForEvent, pushDeletes, pushEventChange } from "@/lib/google/calendar-sync";
+import { msPushDeletes, msPushEventChange } from "@/lib/microsoft/calendar-sync";
+import { siteUrl } from "@/lib/notify/senders";
 import { createClient } from "@/lib/supabase/server";
+import { sendCancellation, sendInvite, type InviteMeeting } from "./invites";
 import { liveKitConfig, roomService } from "./livekit";
 
 // Video step 2: members start, end and chat in meetings. Every write goes
@@ -77,4 +82,98 @@ export async function letGuestsIn(meetingId: string, participantIds: string[], a
   if (error) return { ok: false, error: "Couldn't update the waiting room." };
   if (!data?.length) return { ok: false, error: "Only the host or a workspace admin can let guests in." };
   return { ok: true, data: null };
+}
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+export type ScheduleInput = { title?: string; startsAt: string; minutes: number; guests: string[]; lobby: boolean; addToCalendar: boolean; timeZone: string };
+
+/**
+ * Schedules a meeting for later: invited guests each get their own link
+ * (already let in, so they skip the waiting room) by email with a calendar
+ * file, and the meeting can go on the host's Redial calendar, which syncs to
+ * their Google or Outlook calendar when connected.
+ */
+export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id: string; link: string; invited: number; failed: string[] }>> {
+  const g = await guard();
+  if (!g.ok) return { ok: false, error: g.error };
+  const start = new Date(input.startsAt);
+  if (Number.isNaN(start.getTime())) return { ok: false, error: "Pick a date and time." };
+  if (start.getTime() < Date.now() - 5 * 60_000) return { ok: false, error: "That time has already passed." };
+  const minutes = Math.round(Number(input.minutes));
+  if (!(minutes >= 5 && minutes <= 480)) return { ok: false, error: "Pick how long it runs." };
+  const end = new Date(start.getTime() + minutes * 60_000);
+  const guests = [...new Set((input.guests ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean))];
+  const bad = guests.find((e) => !EMAIL.test(e) || e.length > 320);
+  if (bad) return { ok: false, error: `"${bad}" doesn't look like an email address.` };
+  if (guests.length > 20) return { ok: false, error: "Invite up to 20 guests." };
+
+  const ws = (await listWorkspaces()).find((w) => w.isPersonal);
+  if (!ws) return { ok: false, error: "No workspace to hold the meeting in." };
+  const title = (input.title ?? "").trim().slice(0, 200) || "Video call";
+  const { data: m, error } = await g.supabase.from("video_meetings")
+    .insert({ workspace_id: ws.id, host_id: g.user.id, title, status: "scheduled", lobby: Boolean(input.lobby), scheduled_start: start.toISOString(), scheduled_end: end.toISOString() })
+    .select("id, join_code").single();
+  if (error || !m) return { ok: false, error: "Couldn't schedule the meeting." };
+  const link = siteUrl(`/m/${m.join_code}`);
+
+  // Each guest's own link: their participant id plus a key only they get.
+  const keys = new Map(guests.map((e) => [e, randomBytes(24).toString("hex")]));
+  const { data: rows } = guests.length ? await g.supabase.from("video_participants").insert(guests.map((e) => ({
+    meeting_id: m.id, role: "guest", name: e.split("@")[0].slice(0, 120), email: e, admitted: true, invited_at: "now",
+    guest_key_hash: createHash("sha256").update(keys.get(e)!).digest("hex"),
+  }))).select("id, email") : { data: [] as { id: string; email: string | null }[] };
+
+  if (input.addToCalendar) {
+    const { data: ev } = await g.supabase.from("calendar_events").insert({
+      workspace_id: ws.id, kind: "appointment", title, starts_at: start.toISOString(), ends_at: end.toISOString(), all_day: false,
+      location: siteUrl(`/video/${m.id}`), notes: `Redial video meeting.\nGuest link: ${link}`, attendees: guests.slice(0, 30),
+    }).select("id").single();
+    if (ev) {
+      await g.supabase.from("video_meetings").update({ calendar_event_id: ev.id }).eq("id", m.id);
+      await Promise.all([pushEventChange(g.supabase, g.user.id, ev.id), msPushEventChange(g.supabase, g.user.id, ev.id)]);
+      revalidatePath("/calendar");
+    }
+  }
+
+  const profile = await getMyProfile();
+  const meeting: InviteMeeting = { id: m.id, title, start, end, timeZone: input.timeZone, host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null };
+  const failed: string[] = [];
+  await Promise.all((rows ?? []).map(async (r) => {
+    if (!r.email) return;
+    const res = await sendInvite(r.email, meeting, siteUrl(`/m/${m.join_code}?p=${r.id}&k=${keys.get(r.email)}`));
+    if (!res.ok) { failed.push(r.email); console.error("[video] invite email failed:", res.error); }
+  }));
+  revalidatePath("/video");
+  return { ok: true, data: { id: m.id, link, invited: (rows?.length ?? 0) - failed.length, failed } };
+}
+
+/** Cancels a scheduled meeting: invited guests are told, and it comes off the calendar. */
+export async function cancelMeeting(meetingId: string, timeZone: string): Promise<Result<{ told: number }>> {
+  if (!isUuid(meetingId)) return { ok: false, error: "Which meeting?" };
+  const g = await guard();
+  if (!g.ok) return { ok: false, error: g.error };
+  const { data: m } = await g.supabase.from("video_meetings").update({ status: "canceled" })
+    .eq("id", meetingId).eq("status", "scheduled").select("id, title, scheduled_start, scheduled_end, calendar_event_id").maybeSingle();
+  if (!m) return { ok: false, error: "Only the host or a workspace admin can cancel a meeting that hasn't started." };
+
+  if (m.calendar_event_id) {
+    const links = await linksForEvent(g.supabase, m.calendar_event_id);
+    const { error } = await g.supabase.from("calendar_events").delete().eq("id", m.calendar_event_id);
+    if (!error && links.length) await Promise.all([pushDeletes(g.supabase, g.user.id, links), msPushDeletes(g.supabase, g.user.id, links)]);
+    revalidatePath("/calendar");
+  }
+
+  let told = 0;
+  if (m.scheduled_start) {
+    const { data: invited } = await g.supabase.from("video_participants").select("email").eq("meeting_id", m.id).not("invited_at", "is", null).not("email", "is", null);
+    const profile = await getMyProfile();
+    const start = new Date(m.scheduled_start);
+    const meeting: InviteMeeting = { id: m.id, title: m.title, start, end: m.scheduled_end ? new Date(m.scheduled_end) : start, timeZone, host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null };
+    const results = await Promise.all((invited ?? []).map((r) => sendCancellation(r.email!, meeting)));
+    told = results.filter((r) => r.ok).length;
+  }
+  revalidatePath("/video");
+  revalidatePath(`/video/${meetingId}`);
+  return { ok: true, data: { told } };
 }

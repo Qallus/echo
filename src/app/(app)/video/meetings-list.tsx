@@ -8,6 +8,7 @@ import { CollectionView } from "@/components/collection/collection-view";
 import { LocalDate } from "@/components/local-date";
 import { cn } from "@/lib/utils";
 import { startMeeting } from "@/lib/video/actions";
+import { ScheduleButton } from "./schedule-sheet";
 
 // Video meetings in the shared list layout: upcoming, live now and past.
 
@@ -31,7 +32,7 @@ export function MeetingsList({ rows }: { rows: MeetingRow[] }) {
   const router = useRouter();
   return (
     <CollectionView<MeetingRow>
-      toolbar={<StartButton />}
+      toolbar={<div className="flex items-center gap-2"><ScheduleButton /><StartButton /></div>}
       onOpen={(r) => router.push(`/video/${r.id}`)}
       items={rows} getId={(r) => r.id} title={(r) => r.title} noun={["meeting", "meetings"]} storageKey="video-meetings" defaultView="list"
       empty="No video meetings yet. Meetings you start or schedule show up here, with their recordings and summaries."

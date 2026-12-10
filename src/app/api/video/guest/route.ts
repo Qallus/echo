@@ -5,6 +5,7 @@ import { joinToken, liveKitConfig } from "@/lib/video/livekit";
 //   { action: "join", code, name, email? }          -> asks to join; returns { participantId, key, admitted }
 //   { action: "check", code, participantId, key }   -> { status }, plus { url, token } once let in
 //   { action: "line", code, participantId, key, body } keeps a chat line they sent
+//   { action: "name", code, participantId, key, name } sets how an invited guest's name shows
 // Guests never touch tables: each call goes through a security-definer
 // function that checks the join code and the guest's own key.
 
@@ -31,6 +32,11 @@ export async function POST(req: Request) {
   const participantId = str(b.participantId, 36);
   const key = str(b.key, 100);
   if (!/^[0-9a-f-]{36}$/i.test(participantId) || !key) return Response.json({ error: "Join the meeting first." }, { status: 400 });
+
+  if (b.action === "name") {
+    const { data } = await supabase.rpc("video_guest_set_name", { p_code: code, p_participant: participantId, p_key: key, p_name: str(b.name, 120) });
+    return Response.json({ ok: data === true });
+  }
 
   if (b.action === "line") {
     const { data } = await supabase.rpc("video_guest_message", { p_code: code, p_participant: participantId, p_key: key, p_body: str(b.body, 4000) });

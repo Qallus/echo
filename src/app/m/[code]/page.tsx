@@ -22,9 +22,12 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   return { title: m ? `${m.title} · Redial video` : "Meeting not found", robots: { index: false } };
 }
 
-export default async function GuestMeetingPage({ params }: { params: Promise<{ code: string }> }) {
+export default async function GuestMeetingPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ p?: string; k?: string }> }) {
   const code = (await params).code.toLowerCase();
+  const { p, k } = await searchParams;
+  // An invited guest's own link carries their pass (participant id + key).
+  const invite = typeof p === "string" && /^[0-9a-f-]{36}$/i.test(p) && typeof k === "string" && /^[0-9a-f]{20,100}$/i.test(k) ? { participantId: p, key: k } : null;
   const m = await load(code);
   if (!m) notFound();
-  return <GuestJoin code={code} title={m.title} host={m.host} ended={m.status === "ended" || m.status === "canceled"} record={m.record} />;
+  return <GuestJoin code={code} title={m.title} host={m.host} ended={m.status === "ended" || m.status === "canceled"} record={m.record} invite={invite} />;
 }

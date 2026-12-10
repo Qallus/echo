@@ -17,14 +17,14 @@ async function call(body: Record<string, unknown>) {
   return { ok: res.ok, body: (await res.json().catch(() => ({}))) as Record<string, unknown> };
 }
 
-export function GuestJoin({ code, title, host, ended, record }: { code: string; title: string; host: string; ended: boolean; record: "off" | "ask" | "auto" }) {
+export function GuestJoin({ code, title, host, ended, record, invite }: { code: string; title: string; host: string; ended: boolean; record: "off" | "ask" | "auto"; invite: Pass | null }) {
   const storeKey = `redial-video-guest:${code}`;
   const [stage, setStage] = useState<Stage>(ended ? "ended" : "setup");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [choices, setChoices] = useState<Choices | null>(null);
   const [conn, setConn] = useState<Conn | null>(null);
-  const pass = useRef<Pass | null>(null);
+  const pass = useRef<Pass | null>(invite);
 
   // One check: in, still waiting, turned away or over.
   const check = useCallback(async () => {
@@ -56,6 +56,8 @@ export function GuestJoin({ code, title, host, ended, record }: { code: string; 
       if (!ok || typeof body.participantId !== "string" || typeof body.key !== "string") { setError((body.error as string) ?? "Couldn't join the meeting."); return; }
       pass.current = { participantId: body.participantId, key: body.key };
       sessionStorage.setItem(storeKey, JSON.stringify(pass.current));
+    } else if (invite && c.username.trim()) {
+      await call({ action: "name", code, ...pass.current, name: c.username }); // invited: show the name they typed
     }
     setStage("waiting");
     await check();
@@ -73,10 +75,12 @@ export function GuestJoin({ code, title, host, ended, record }: { code: string; 
       </header>
 
       {stage === "setup" && (
-        <JoinScreen name="" label="Ask to join" onJoin={join} error={error} onDeviceError={() => setError("Your camera or microphone couldn't start. Check your browser's permissions.")}>
+        <JoinScreen name="" label={invite ? "Join meeting" : "Ask to join"} onJoin={join} error={error} onDeviceError={() => setError("Your camera or microphone couldn't start. Check your browser's permissions.")}>
           <div className="mx-auto mt-3 max-w-[28rem] space-y-2">
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email (optional)" autoComplete="email"
-              className="border-white/15 bg-white/5 text-white placeholder:text-white/40" />
+            {!invite && (
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Your email (optional)" autoComplete="email"
+                className="border-white/15 bg-white/5 text-white placeholder:text-white/40" />
+            )}
             {record !== "off" && (
               <p className="text-center text-xs text-white/60">
                 {record === "auto" ? "This meeting is recorded." : "The host may record this meeting."}

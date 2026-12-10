@@ -2,17 +2,18 @@
 
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Link2, PhoneOff } from "lucide-react";
+import { ArrowLeft, CalendarX, Link2, PhoneOff } from "lucide-react";
+import { LocalDate } from "@/components/local-date";
 import { Button } from "@/components/ui/button";
 import { JoinScreen, VideoRoom, type Choices, type Conn } from "@/components/video/room";
-import { endMeeting, saveChatMessage } from "@/lib/video/actions";
+import { cancelMeeting, endMeeting, saveChatMessage } from "@/lib/video/actions";
 import { WaitingRoom } from "./waiting-room";
 
 // The meeting for workspace members, full screen: a device check first, then
 // the room. Whoever runs it (host, owner or admin) also lets guests in from
 // the waiting room and can end it for everyone.
 
-export function MeetingRoom({ meetingId, title, name, canEnd, joinCode }: { meetingId: string; title: string; name: string; canEnd: boolean; joinCode: string }) {
+export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, scheduledStart }: { meetingId: string; title: string; name: string; canEnd: boolean; joinCode: string; scheduledStart: string | null }) {
   const router = useRouter();
   const [choices, setChoices] = useState<Choices | null>(null);
   const [conn, setConn] = useState<Conn | null>(null);
@@ -32,9 +33,12 @@ export function MeetingRoom({ meetingId, title, name, canEnd, joinCode }: { meet
     <div data-lk-theme="default" className="fixed inset-0 z-50 flex flex-col bg-[#111]">
       <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2 text-white">
         <Button variant="ghost" size="sm" className="text-white hover:bg-white/10 hover:text-white" onClick={() => router.push("/video")}><ArrowLeft /> Meetings</Button>
-        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}
+          {scheduledStart && !conn && <span className="ml-2 font-normal text-white/60">Starts <LocalDate iso={scheduledStart} short /></span>}
+        </h1>
         {canEnd && <WaitingRoom meetingId={meetingId} />}
         <CopyLink code={joinCode} />
+        {canEnd && scheduledStart && !conn && <CancelButton meetingId={meetingId} onDone={() => router.push(`/video/${meetingId}`)} />}
         {canEnd && conn && <EndButton meetingId={meetingId} onEnded={() => router.push(`/video/${meetingId}`)} />}
       </header>
 
@@ -64,6 +68,23 @@ function EndButton({ meetingId, onEnded }: { meetingId: string; onEnded: () => v
       <Button size="sm" variant="destructive" disabled={pending}
         onClick={() => { if (!confirm("End this meeting for everyone?")) return; start(async () => { const r = await endMeeting(meetingId); if (r.ok) onEnded(); else setMsg(r.error); }); }}>
         <PhoneOff /> End for everyone
+      </Button>
+    </div>
+  );
+}
+
+function CancelButton({ meetingId, onDone }: { meetingId: string; onDone: () => void }) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <div className="flex items-center gap-2">
+      {msg && <span className="text-xs text-red-400">{msg}</span>}
+      <Button size="sm" variant="ghost" className="text-white hover:bg-white/10 hover:text-white" disabled={pending}
+        onClick={() => {
+          if (!confirm("Cancel this meeting? Invited guests get an email, and it comes off your calendar.")) return;
+          start(async () => { const r = await cancelMeeting(meetingId, Intl.DateTimeFormat().resolvedOptions().timeZone); if (r.ok) onDone(); else setMsg(r.error); });
+        }}>
+        <CalendarX /> Cancel meeting
       </Button>
     </div>
   );
