@@ -12,7 +12,7 @@
  *     scale, fps, psnr and the webp muxer, then fails with "No option name
  *     near ..." or "Unable to choose an output format", both of which read as
  *     a mistake in your command rather than a missing feature.
- *   - no KIE_AI_API_KEY, which only matters if you are generating assets.
+ *   - no GEMINI_API_KEY, which only matters if you are generating stills (Nano Banana).
  *   - playwright-core resolving from the wrong directory. It is required from
  *     the BUILD folder, not from the skill.
  */
@@ -123,13 +123,15 @@ const chrome = [
 add("verify", "Chrome", Boolean(chrome), chrome || "not found",
   "Install Chrome, or set SCROLLCRAFT_CHROME to an executable.");
 
-// ------------------------------------------------------------- kie key ----
+// ---------------------------------------------------------- gemini key ----
 function findKey() {
-  if (process.env.KIE_AI_API_KEY) return "env";
+  if (process.env.GEMINI_API_KEY) return "env";
   let dir = process.cwd();
   for (let i = 0; i < 8; i++) {
-    const p = path.join(dir, ".env");
-    if (fs.existsSync(p) && /^\s*KIE_AI_API_KEY\s*=\s*\S+/m.test(fs.readFileSync(p, "utf8"))) return p;
+    for (const name of [".env", ".env.local"]) {
+      const p = path.join(dir, name);
+      if (fs.existsSync(p) && /^\s*GEMINI_API_KEY\s*=\s*\S+/m.test(fs.readFileSync(p, "utf8"))) return p;
+    }
     const up = path.dirname(dir);
     if (up === dir) break;
     dir = up;
@@ -137,8 +139,8 @@ function findKey() {
   return null;
 }
 const keyWhere = findKey();
-add("optional", "KIE_AI_API_KEY", Boolean(keyWhere), keyWhere || "not set",
-  "Only needed to GENERATE imagery. Building from your own photos and footage needs no key and no spend. Copy .env.example to .env to set one.");
+add("optional", "GEMINI_API_KEY", Boolean(keyWhere), keyWhere || "not set",
+  "Only needed to GENERATE stills with Nano Banana. Building from your own photos and footage needs no key and no spend. Put GEMINI_API_KEY in .env.local (never commit it).");
 
 // ----------------------------------------------------------- workspace ----
 let ws = null;
@@ -174,6 +176,6 @@ console.log(softFails.length
 if (process.argv.includes("--probe") && keyWhere) {
   const { execFileSync: x } = await import("node:child_process");
   try {
-    console.log("credit: " + x(process.execPath, [path.join(HERE, "kie.mjs"), "probe"], { encoding: "utf8" }).trim().replace(/^credit:\s*/, ""));
-  } catch (e) { console.log("balance probe failed: " + e.message); }
+    console.log(x(process.execPath, [path.join(HERE, "nanobanana.mjs"), "probe"], { encoding: "utf8" }).trim());
+  } catch (e) { console.log("key probe failed: " + e.message); }
 }

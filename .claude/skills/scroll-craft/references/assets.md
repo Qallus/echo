@@ -1,41 +1,34 @@
 # Assets
 
-Generation through kie.ai, then encoding for scrubbing. All of it via
-`scripts/kie.mjs` and `scripts/encode.sh`.
+Stills through Google's Nano Banana (Gemini image models), then encoding for
+scrubbing. Stills via `scripts/nanobanana.mjs`; video comes from the video tool
+this project already uses **outside** scroll-craft (there is no video
+generation in this skill), then `scripts/encode.sh` prepares it for scrubbing.
 
 ```bash
-node <skill>/scripts/kie.mjs probe                     # credit check first
-node <skill>/scripts/kie.mjs still "<prompt>" out/01.png --ar 16:9 [--ref brand.png]
-node <skill>/scripts/kie.mjs shot  "<move>"   out/01.png out/01.mp4 --dur 5 [--tail end.png]
-bash  <skill>/scripts/encode.sh out/01.mp4 assets/01.mp4
-bash  <skill>/scripts/encode.sh out/01.mp4 assets/01-m.mp4 mobile
+node <skill>/scripts/nanobanana.mjs probe              # key and model check (free)
+node <skill>/scripts/nanobanana.mjs still "<prompt>" out/01.png --ar 16:9 [--size 2K] [--ref brand.png]
+node <skill>/scripts/nanobanana.mjs still "<prompt>" out/01-fg.png --ar 16:9 --transparent   # a hero plane with alpha
+bash  <skill>/scripts/encode.sh in/01.mp4 assets/01.mp4          # a clip from the outside video tool
+bash  <skill>/scripts/encode.sh in/01.mp4 assets/01-m.mp4 mobile
 ```
 
-Models: `seedream/5-pro-text-to-image` (and `-image-to-image` when you pass
-`--ref`) for stills, `kling/v2-1-pro` for camera moves. `aspect_ratio`,
-`quality` and `output_format` are all required by seedream; omitting any one
-returns a bare "This field is required" that does not name the field.
+Model: `gemini-nano-banana-3` by default (`--model` or `NANOBANANA_MODEL` to
+change). Key: `GEMINI_API_KEY` in the environment or a `.env` / `.env.local`.
+Sizes `1K`, `2K` (default), `4K`, and `8K` on Nano Banana 3. Aspect ratios
+include `1:1`, `3:4`, `4:3`, `9:16`, `16:9`, `5:4`, `4:5`, `21:9`; the returned
+pixels can differ slightly from the ratio, so **derive layout from the file, not
+from the string you asked for**, and send one throwaway call before planning a
+wave of prompts around an unusual ratio.
 
-**seedream rejects most aspect ratios, and does not say which it takes.** An
-unsupported value fails at `createTask` with `"This aspect_ratio is not within
-the range of allowed options"` and no list, which reads like a malformed request
-rather than a menu problem. Nothing is charged, so the cost is a wasted round
-trip and the time to work out that the string itself was fine.
-
-| `--ar` | Status | Returns |
-|---|---|---|
-| `16:9` | works | 2736x1520 |
-| `9:16` | works | 1520x2736 |
-| `3:4` | works | 1776x2352 |
-| `4:5` | **rejected** | n/a |
-
-The returned pixel dimensions are near the ratio rather than exactly it, so
-derive layout from the file, not from the string you asked for. Treat the table
-as the verified set rather than as the whole allowed list: **use a value from it,
-and if you need another, send one throwaway call before writing a wave of
-prompts around it.** `4:5` is the one that catches people, because it is the
-standard portrait social ratio and every other generator takes it. `3:4` is the
-portrait to reach for here.
+**Transparent planes are the reason this model is here.** `--transparent` asks
+for a PNG with a real alpha channel (Nano Banana 3 only). Generate the hero's
+subject, foreground and atmosphere as separate transparent planes over one
+opaque background plate, all from the same preamble and light direction, and
+the parallax recipe in [devices.md](devices.md) gets clean edges with no
+hand-cut masks. Passing an RGBA PNG as `--ref` keeps its alpha, so a plane can
+be edited without losing its cutout. Check every edge at 100% zoom: a halo
+around a plane shows the moment it moves against the plate.
 
 ---
 
@@ -43,8 +36,10 @@ portrait to reach for here.
 
 Fewer than you think. A six-act page needs roughly:
 
-- **2 clips.** One hero move, one texture or detail move. That is the cap from
-  SKILL.md, and it is a quality rule as much as a budget one.
+- **2 clips at most**, made in the outside video tool from stills generated
+  here: one hero move, one texture or detail move. That is the cap from
+  SKILL.md, and it is a quality rule as much as a budget one. Many pages need
+  none: layered transparent planes give depth without any video.
 - **4 to 6 stills.** Posters for the clips, plus whatever the flow and rail acts
   show.
 
@@ -83,34 +78,17 @@ FF=$(ls -d "$HOME"/AppData/Local/Microsoft/WinGet/Packages/Gyan.FFmpeg_*/ffmpeg-
    is not.
 
 **Pass the real brand object as `--ref`.** For anything with packaging, a logo,
-or a product, hand seedream the actual asset. A label that drifts between shots
+or a product, hand Nano Banana the actual asset. A label that drifts between shots
 is the first thing a client notices. It holds up remarkably well: the same can
 reads correctly across a dark kitchen, a hard-light flat-lay and a studio
 backdrop when the cutout is passed every time.
 
 ---
 
-**Published unit costs** (kie.ai, as of August 2026): `seedream/5-pro` still =
-**28 credits**, `kling/v2-1-pro` 5s clip = **160 credits**. A seven-still,
-two-clip page is therefore around 520 credits. `kie.mjs probe` reports a balance,
-not a delta, so plan the spend from these numbers and probe before and after to
-confirm. Do not trust a probe delta as this build's cost if anything else is
-running against the same key (see [verify.md](verify.md)).
-
-**Plan against those rates; expect the ledger to debit roughly 0.4x of them.**
-Two reconciliations against the account with no other consumer put actual debits
-at about 38% of the per-call sum: 1447 summed against 530 debited, and 2252
-summed against 856 debited. That puts a still nearer ~11 credits and a 5s kling
-clip nearer ~61, though those are back-derived from two samples rather than
-published, so do not quote them as rates.
-
-The practical consequence: **every budget cap in this skill is conservative, and
-a build that comes in at its per-call cap has real headroom.** Keep planning at
-28 and 160, because a ceiling that never under-claims is the right one to hold a
-build to, and because the ratio is an observation about billing rather than a
-published price that will hold. But do not refuse a justified reroll on a cap
-computed at the documented rates, and do not report a per-call sum as measured
-spend.
+**Cost.** Every image is billed by Google to the key's project at the current
+Gemini API image rates (higher sizes cost more). Before a generation wave, tell
+the user how many images at what size you are about to make, and wait for their
+go-ahead. Rerolling a bad frame is still cheaper than shipping it.
 
 ---
 
@@ -150,11 +128,12 @@ Three more things real footage needs that generated clips do not:
 
 ---
 
-## Camera moves
+## Camera moves (made in the outside video tool)
 
-`shot` takes a still and moves the camera through it.
-
-What makes a clip scrub well is not the same as what makes it watch well:
+Video is made outside scroll-craft. Hand the video tool a still generated here
+as its first frame, then bring the clip back through `encode.sh`. What makes a
+clip scrub well is not the same as what makes it watch well, so brief the tool
+this way:
 
 - **One continuous move, one direction.** A dolly-in, a drift down, a slow
   orbit. Any cut, snap or direction reversal becomes a jolt under the wheel,
@@ -165,47 +144,15 @@ What makes a clip scrub well is not the same as what makes it watch well:
 - **The subject stays in frame throughout.** The reader may park anywhere.
 - **Nothing enters or leaves.** A person walking in is a different shot at
   frame 1 and frame 120, and the poster will match neither.
+- **Negatives:** no judder, warping, morphing, flicker or scene changes; those
+  are the failure modes that specifically wreck a scrub.
 
-Prompt shape: what continues, how the camera moves, then the negatives.
-
-> The camera pushes slowly and steadily forward toward the can, a smooth
-> continuous dolly-in with a very slight downward tilt. The blurred window
-> slides past on the left as parallax. The can stays perfectly still and in
-> frame throughout. One single continuous take, no cuts, no camera shake, no
-> zoom snap. Slow, cinematic, controlled.
-
-The script already sends a negative prompt covering judder, warping, morphing,
-flicker and scene changes, which are the failure modes that specifically wreck a
-scrub.
-
-### Seam locking, if you actually need a chain
-
-`--tail` pins the last frame as well as the first. Leg N's tail is leg N+1's
-head, so the joint is frame-identical:
-
-```bash
-ffmpeg -y -sseof -0.05 -i leg1.mp4 -frames:v 1 -q:v 2 seam1.png
-node kie.mjs shot "<move>" seam1.png leg2.mp4 --dur 5
-```
-
-Extract the seam frame from the **encoded** clip, not the source: re-encoding
-shifts frames slightly, and a seam built from the wrong file is a one-frame pop.
-
-**Chaining on pre-generated anchors makes the legs parallel.** Extracting each
-leg's head from the previous leg's *encoded* file forces the whole flight to
-generate serially, which is roughly 45 minutes for ten legs. Generating every
-anchor still first, then giving leg N `--tail` of anchor N+1 and head of anchor
-N, means all ten clips run at once and every joint is still frame-locked to an
-image both sides were built from. `orrery` did this for a ten-leg flight and
-measured 28.5-39.8 dB across all nine joints, inside the band the serial
-`descent` chain shipped at. The cost is that you must author the anchors as a
-coherent descent, because the model resolves a head-and-tail conflict by pulling
-the camera back.
-
-Most pages should not do this at all. A chain exists only to hide cuts between
-scenes, and varying the device between acts removes the cut instead of hiding
-it, for free and with no failure mode. Chain only when the brief is literally
-"one continuous journey".
+Most pages should not chain clips at all. A chain exists only to hide cuts
+between scenes, and varying the device between acts removes the cut instead of
+hiding it. If a brief is literally "one continuous journey" and the video tool
+can pin a last frame, pin each leg's last frame to the next leg's first frame,
+taken from the **encoded** clip (`ffmpeg -y -sseof -0.05 -i leg1.mp4 -frames:v 1
+-q:v 2 seam1.png`), so the joints are frame-identical.
 
 ---
 

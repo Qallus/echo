@@ -4,6 +4,15 @@ Dated notes on what changed in the skill and which build's finding drove it.
 Builds live in `OtherWorlds/Ultimate Websites/builds/`; each carries a
 `BUILD-REPORT.md`.
 
+## 2026-12-10: Redial's copy: Nano Banana instead of kie.ai
+
+Local change in this project (not upstream). `scripts/kie.mjs` is removed: stills
+now come from Google's Nano Banana through `scripts/nanobanana.mjs`
+(`GEMINI_API_KEY`, default model `gemini-nano-banana-3`, `--transparent` for RGBA
+hero planes). There is no video generation in this skill; clips come from the
+project's own video tool and still go through `encode.sh`. Older entries below
+mention kie.ai and are kept as history.
+
 ## 2026-09-30: security and Windows fixes, release 0.3.1
 
 No change to how pages are planned, built, or animated.

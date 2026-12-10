@@ -5,7 +5,8 @@ description: >
   drink brands. Plan the visitor journey, page grammar, emotional peak, and
   bespoke signature move. Create dimensional heroes with independent visual
   planes, restrained motion, and separate mobile composition. Use supplied
-  photos and footage or generate photoreal assets through kie.ai, write semantic
+  photos and footage or generate photoreal stills and transparent hero planes
+  with Nano Banana (Gemini), write semantic
   HTML, and verify desktop, mobile, and reduced-motion scroll states visually.
   Use for "scrollcraft", "scroll craft", "layered hero", "premium hero",
   "cinematic hero", "scrollytelling", "scroll animation site", "a site where
@@ -195,11 +196,12 @@ project root pointing at it and nothing moves.
 
 ### The rest
 
-1. `KIE_AI_API_KEY`, **only if you are generating assets.** A build from the
+1. `GEMINI_API_KEY`, **only if you are generating stills.** A build from the
    user's own photos and footage needs no key and no spend, and that is a
-   first-class route, not a fallback. Confirm balance with
-   `node <skill>/scripts/kie.mjs probe`. A still costs cents and a 5s clip costs
-   more; a six-act page with two clips is a small spend, not a large one.
+   first-class route, not a fallback. Check it with
+   `node <skill>/scripts/nanobanana.mjs probe` (free). Images are billed by
+   Google per image: say how many you are about to make and wait for a yes.
+   Video is never generated here; this project makes it in its own video tool.
 2. A brand kit if one exists (colours, logo, type, existing product shots). If
    the brand has a folder in this repo, read it before generating anything, and
    obey its hard rules. A brand that forbids invented numbers means no stat
@@ -315,10 +317,11 @@ Full pipeline, prompt scaffolds and model notes: [references/assets.md](referenc
 Short version:
 
 ```bash
-node <skill>/scripts/kie.mjs still "<style preamble>\n\n<scene>" out/01-hero.png --ar 16:9 [--ref brand-can.png]
-node <skill>/scripts/kie.mjs shot  "<camera move>" out/01-hero.png out/01.mp4 --dur 5
-bash  <skill>/scripts/encode.sh out/01.mp4 assets/01.mp4
-bash  <skill>/scripts/encode.sh out/01.mp4 assets/01-m.mp4 mobile
+node <skill>/scripts/nanobanana.mjs still "<style preamble>\n\n<scene>" out/01-hero.png --ar 16:9 [--ref brand-can.png]
+node <skill>/scripts/nanobanana.mjs still "<style preamble>\n\n<subject only>" out/01-subject.png --ar 16:9 --transparent
+# clips: made in the outside video tool from a still above, then encoded here
+bash  <skill>/scripts/encode.sh in/01.mp4 assets/01.mp4
+bash  <skill>/scripts/encode.sh in/01.mp4 assets/01-m.mp4 mobile
 ```
 
 Four things that decide whether this looks premium or generated:
@@ -330,8 +333,9 @@ Four things that decide whether this looks premium or generated:
 - **Encode for scrubbing, not playback.** `encode.sh` sets a dense GOP because
   seeking walks from the previous keyframe. A normal web encode plays perfectly
   and scrubs like mud.
-- **Layer the hero.** Cut the scene into planes that scroll at slightly
-  different rates, with the product parked between the mid and foreground
+- **Layer the hero.** Generate the planes as separate `--transparent` PNGs
+  (background plate opaque; subject, foreground and atmosphere with alpha) and
+  let them scroll at slightly different rates, with the product parked between the mid and foreground
   planes. Depth from differential movement is the cheapest premium signal on
   the page. The recipe and its traps are under `parallax` in
   [references/devices.md](references/devices.md).
