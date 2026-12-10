@@ -141,7 +141,7 @@ function Fit({ children }: { children: React.ReactNode }) {
 
 // What a phone shows at the top: the carrier (Redial, with its app icon),
 // then Wi-Fi, signal and battery. The island sits in the middle.
-function StatusBar() {
+export function StatusBar() {
   return (
     <div className="relative flex h-11 shrink-0 items-center justify-between px-5 pt-1 text-[11px] font-semibold">
       <span className="flex items-center gap-1.5">
@@ -154,7 +154,7 @@ function StatusBar() {
   );
 }
 
-function TabBar() {
+export function TabBar() {
   return (
     <div className="shrink-0">
       <div className="grid grid-cols-4 border-t px-2 py-2 text-[10px] text-muted-foreground">

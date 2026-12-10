@@ -41,6 +41,7 @@ const STYLES = `
 .ch-btn-on { border-color: #2f5bff; background: #2f5bff; color: #fff; }
 .ch-btn-off { background: rgb(255 255 255 / 0.03); color: #f4ece1; } .ch-btn-off:hover { background: rgb(255 255 255 / 0.07); }
 .ch-input::placeholder { color: rgb(168 154 138 / 0.6); } .ch-input:focus { border-color: #2f5bff; }
+.ch-botfade { background: linear-gradient(to top, rgb(14 12 10 / 0.92) 25%, transparent); }
 .ch-topfade { background: linear-gradient(to bottom, #0e0c0a 50%, transparent); }
 .ch-scrim-hero { background: linear-gradient(90deg, rgb(14 12 10 / 0.88), rgb(14 12 10 / 0.6) 50%, transparent); }
 @keyframes ch-fade-in { from { opacity: 0; transform: translateY(0.25em); } to { opacity: 1; transform: none; } }
@@ -84,7 +85,7 @@ export default function CallHomePreview() {
       <StatusBar />
       <RingAct art={art} />
       <NoiseAct />
-      <AnswerAct />
+      <AnswerAct art={art} />
       <CodeWordAct art={art} />
       <SilenceAct art={art} />
       <ControlAct />

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarCheck, Check, Ear, MessageSquareText, PhoneForwarded, PhoneIncoming, UserRound, X } from "lucide-react";
+import { Check, Ear, MessageSquareText, PhoneForwarded, PhoneIncoming, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARRIERS } from "@/lib/redial/carriers";
 import { FEATURES } from "@/lib/redial/features";
 import { cn } from "@/lib/utils";
+import { AnswerScene } from "./answer-scene";
 import { AppScreen, CALLER } from "./app-screen";
 import { Plate, type Art } from "./art";
 import { PhoneScene, type ScreenState, type StageBox } from "./phone-3d";
@@ -248,29 +249,10 @@ const ANSWER: Line[] = [
   { who: "Caller", text: "Yes, 9:00. Thank you!", at: 0.7 },
 ];
 
-export function AnswerAct() {
+export function AnswerAct({ art }: { art: Art }) {
   return (
-    <Pinned span={1.2} label="Ara answers first" status="Ara answering" className="ch-canvas">
-      {(p) => (
-        <div className="mx-auto grid h-full max-w-6xl content-center gap-8 px-5 sm:px-6 ch-cols-a md:items-center">
-          <div className="pt-12 md:order-2 md:pt-0 md:pl-8">
-            <h2 className="ch-display text-4xl leading-tight font-medium sm:text-5xl">Ara answers first.</h2>
-            <p className="mt-4 max-w-md text-lg ch-soft">
-              She finds out who&apos;s calling and why, puts the important ones through and takes a message for the rest.
-            </p>
-          </div>
-          <div className="rounded-3xl border border-white/10 ch-surface p-5 md:order-1">
-            <div className="mb-4 flex items-center gap-2 text-xs ch-soft">
-              <Wave className="h-4 w-14 ch-blue" /> Live transcript
-            </div>
-            <Transcript lines={ANSWER} p={p} />
-            <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200 transition-opacity duration-500"
-              style={{ opacity: seg(p, 0.85, 0.95) }}>
-              <CalendarCheck className="size-4" /> Message saved: cleaning Thursday at 9:00 AM
-            </div>
-          </div>
-        </div>
-      )}
+    <Pinned span={2.4} label="Ara answers first" status={(p) => (p < 0.4 ? "Ara answering" : "Handled")} className="ch-canvas">
+      {(p, still) => <AnswerScene art={art} p={p} still={still} />}
     </Pinned>
   );
 }

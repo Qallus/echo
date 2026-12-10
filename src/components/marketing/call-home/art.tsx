@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 // The photographs for the one-call homepage. Each is optional: until it's
 // generated (and saved under public/marketing/call-home) the act shows a warm
 // painted stand-in, so the page works either way.
-export const ART = ["kitchen", "phone", "front", "dust", "living", "living-night", "kitchen-night", "kitchen-morning", "kitchen-day"] as const;
+export const ART = ["kitchen", "phone", "front", "dust", "living", "living-night", "kitchen-night", "kitchen-morning", "kitchen-day", "answer-approach", "answer-room", "answer-hold", "answer-leaves"] as const;
 export type ArtName = (typeof ART)[number];
 export type Art = Partial<Record<ArtName, boolean>>;
 
@@ -16,13 +16,13 @@ const FALLBACK: Partial<Record<ArtName, string>> = {
 };
 
 // One full-bleed plane, cover-fitted. `focus` is the object-position.
-export function Plate({ art, name, className, focus = "50% 50%", priority, sizes = "100vw" }: {
-  art: Art; name: ArtName; className?: string; focus?: string; priority?: boolean; sizes?: string;
+export function Plate({ art, name, className, focus = "50% 50%", priority, eager, sizes = "100vw" }: {
+  art: Art; name: ArtName; className?: string; focus?: string; priority?: boolean; eager?: boolean; sizes?: string;
 }) {
   if (art[name]) {
     return (
       <div className={cn("absolute inset-0", className)}>
-        <Image src={`/marketing/call-home/${name}.webp`} alt="" fill priority={priority} sizes={sizes} className="object-cover" style={{ objectPosition: focus }} />
+        <Image src={`/marketing/call-home/${name}.webp`} alt="" fill priority={priority} loading={eager && !priority ? "eager" : undefined} sizes={sizes} className="object-cover" style={{ objectPosition: focus }} />
       </div>
     );
   }
