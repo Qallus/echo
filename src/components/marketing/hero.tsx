@@ -16,7 +16,7 @@ const PRODUCTS = {
   redial: {
     name: "Redial", icon: AudioLines, eyebrow: "AI communications for individuals, businesses and brands, on mobile and web",
     title: "Answer, Transfer, Schedule, Transcribe & More",
-    sub: "Redial screens unknown callers, takes messages and books callbacks. Listen in, guide it, take over or transfer, all on the same call.",
+    sub: "Your AI assistant answers every call, stops spam and scams, puts the important ones through and books the rest. Record calls and meetings for instant transcripts and summaries, and step in anytime from your phone or the web.",
     more: { href: "/#redial", label: "See what Redial does" }, scenes: REDIAL_SCENES, demoTitle: "Call from (480) 555-0142", phone: true,
   },
   echo: {
