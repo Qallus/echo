@@ -70,10 +70,10 @@ export function CodeWordAct({ art }: { art: Art }) {
                 </p>
                 <p className="mt-2 text-sm ch-soft">Unknown · (602) 555-0109 · Phoenix, AZ</p>
               </div>
-              {/* Karen's phone gets the alert. */}
+              {/* Katie's phone gets the alert. */}
               <div className="absolute top-6 right-6 w-60 rounded-2xl ch-bg-ink p-3 ch-dark ch-sh"
                 style={{ opacity: still ? 1 : text, transform: `translateY(${(1 - (still ? 1 : text)) * -16}px)` }}>
-                <p className="flex items-center gap-1.5 ch-t11 font-semibold ch-dark60"><MessageSquare className="size-3.5" /> Redial · to Karen</p>
+                <p className="flex items-center gap-1.5 ch-t11 font-semibold ch-dark60"><MessageSquare className="size-3.5" /> Redial · to Katie</p>
                 <p className="mt-1 text-sm leading-snug">Redial stopped a likely scam call to Mom. She&apos;s fine. The number is now blocked.</p>
               </div>
             </div>

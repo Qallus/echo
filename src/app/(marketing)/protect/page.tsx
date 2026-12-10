@@ -254,7 +254,7 @@ function FamilyAlert() {
     <div aria-label="Example alert text to a family member" role="img" className="relative mx-auto w-full max-w-[22rem]">
       <div className="absolute -inset-6 -z-10 rounded-[2.5rem] bg-[radial-gradient(60%_60%_at_50%_40%,rgba(239,68,68,0.14),transparent)]" />
       <div className="rounded-[2rem] border bg-background p-5 shadow-xl">
-        <p className="text-center text-xs text-muted-foreground">Karen&apos;s phone · 2:15 pm</p>
+        <p className="text-center text-xs text-muted-foreground">Katie&apos;s phone · 2:15 pm</p>
         <div className="mt-4 rounded-2xl border bg-muted/40 p-4">
           <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.15em] text-muted-foreground"><ShieldX className="size-3.5 text-red-600" /> REDIAL · now</p>
           <p className="mt-2 font-semibold">Redial stopped a scam call to Mom</p>

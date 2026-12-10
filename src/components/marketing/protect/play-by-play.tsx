@@ -15,7 +15,7 @@ export const STEPS = [
   { title: "Redial tests it.", desc: "It asks for the family code word. The caller dodges, demands gift cards, and says not to tell Mom." },
   { title: "Redial checks the facts.", desc: "No code word. A call-back to Tyler's saved number finds him safe in class. The script matches a known scam." },
   { title: "The scam is stopped.", desc: "The call ends and the number is blocked. Ruth's phone never rang." },
-  { title: "Family is told.", desc: "Karen gets a text with what happened, so she can check on her mom." },
+  { title: "Family is told.", desc: "Katie gets a text with what happened, so she can check on her mom." },
 ];
 
 const LINES = [
@@ -84,7 +84,7 @@ function Phone({ step }: { step: number }) {
       className="relative mx-auto h-[33rem] w-[17rem] shrink-0 rounded-[2.6rem] border-[6px] border-neutral-900 bg-neutral-950 p-2 shadow-2xl dark:border-neutral-700">
       <div className="absolute top-3 left-1/2 h-5 w-20 -translate-x-1/2 rounded-full bg-neutral-900" />
       <div className="flex h-full flex-col overflow-hidden rounded-[2.1rem] bg-background text-foreground">
-        <div className="flex items-center justify-between px-5 pt-8 pb-2 text-[10px] text-muted-foreground"><span>9:41</span><span>{step < 6 ? "Ruth's home phone" : "Karen's phone"}</span></div>
+        <div className="flex items-center justify-between px-5 pt-8 pb-2 text-[10px] text-muted-foreground"><span>9:41</span><span>{step < 6 ? "Ruth's home phone" : "Katie's phone"}</span></div>
 
         {step === 6 ? (
           <div className="flex flex-1 flex-col gap-3 bg-muted/40 p-4">

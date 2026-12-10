@@ -15,7 +15,7 @@ const CALLS: { tab: string; say1: string; ask: string; say2: string; checks: str
     ask: "I'm sorry to hear that. What's the family code word?",
     say2: "I don't have time. Just get $5,000 in gift cards and please don't tell Mom.",
     checks: ["Couldn't give the family code word", "Call-back: Tyler answered his saved number and is safe", "Bail, gift cards and secrecy: a known scam story"],
-    verdict: "scam", outcome: "Call ended and number blocked. Karen got a text.",
+    verdict: "scam", outcome: "Call ended and number blocked. Katie got a text.",
   },
   {
     tab: "Fake lawyer and courier",
@@ -27,10 +27,10 @@ const CALLS: { tab: string; say1: string; ask: string; say2: string; checks: str
   },
   {
     tab: "Cloned voice",
-    say1: "Mom? It's Karen. [crying] I've been in an accident. I need you to wire money for the hospital.",
+    say1: "Mom? It's Katie. [crying] I've been in an accident. I need you to wire money for the hospital.",
     ask: "I'm here to help. What's the family code word?",
     say2: "Mom, please, I can't think. Just send it. The man will text you the account.",
-    checks: ["The voice sounds right, but no code word", "Call-back: Karen is safe at work", "A wire transfer to a stranger's account"],
+    checks: ["The voice sounds right, but no code word", "Call-back: Katie is safe at work", "A wire transfer to a stranger's account"],
     verdict: "scam", outcome: "Call ended. A voice can be copied; the code word can't.",
   },
   {
