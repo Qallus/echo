@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
 
 const PRODUCTS = {
   redial: {
-    name: "Redial", icon: AudioLines, eyebrow: "AI call screening with you in control",
-    title: "Your assistant answers. You take the calls that matter.",
+    name: "Redial", icon: AudioLines, eyebrow: "AI communications for individuals, businesses and brands, on mobile and web",
+    title: "Answer, Transfer, Schedule, Transcribe & More",
     sub: "Redial screens unknown callers, takes messages and books callbacks. Listen in, guide it, take over or transfer, all on the same call.",
     more: { href: "/#redial", label: "See what Redial does" }, scenes: REDIAL_SCENES, demoTitle: "Call from (480) 555-0142", phone: true,
   },
