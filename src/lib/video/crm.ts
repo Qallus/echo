@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // gets the recording attached and a Meeting entry on its timeline.
 
 type Db = SupabaseClient;
+const MEETING_STEPS = { "new_working:outreach": true, "contacted:twoway": true };
 const SAFE_EMAIL = /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
 /** email (lowercase) -> contact id, for the contacts this person can see. */
@@ -37,7 +38,7 @@ export async function logMeetingToCrm(db: Db, opts: { meetingId: string; recordi
 
   const [{ data: contacts }, { data: deal }] = await Promise.all([
     contactIds.length ? db.from("crm_contacts").select("id, workspace_id").in("id", contactIds) : Promise.resolve({ data: [] as { id: string; workspace_id: string | null }[] }),
-    m.deal_id ? db.from("crm_deals").select("id, contact_id, workspace_id").eq("id", m.deal_id).maybeSingle() : Promise.resolve({ data: null }),
+    m.deal_id ? db.from("crm_deals").select("id, contact_id, workspace_id, checklist").eq("id", m.deal_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
   const links = [
@@ -47,6 +48,14 @@ export async function logMeetingToCrm(db: Db, opts: { meetingId: string; recordi
   if (links.length) {
     const { error } = await db.from("recording_attachments").upsert(links, { onConflict: "recording_id,target_type,target_id", ignoreDuplicates: true });
     if (error) console.error("[video crm] attachments:", error.message);
+  }
+
+  // A recorded meeting means outreach happened and two-way contact was made:
+  // tick those pipeline steps (people can still untick them).
+  if (deal) {
+    const checklist = { ...((deal.checklist as Record<string, boolean> | null) ?? {}), ...MEETING_STEPS };
+    const { error } = await db.from("crm_deals").update({ checklist }).eq("id", deal.id);
+    if (error) console.error("[video crm] deal steps:", error.message);
   }
 
   const who = (people ?? []).map((p) => p.name).filter(Boolean).slice(0, 12).join(", ");

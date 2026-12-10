@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, VideoOff } from "lucide-react";
+import { ArrowLeft, FileAudio, VideoOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LocalDate } from "@/components/local-date";
 import { isStaff } from "@/lib/billing/features";
 import { getMyProfile, isUuid, requireUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { GuestContacts } from "./guest-contacts";
 import { MeetingRoom } from "./meeting-room";
 
 export const metadata = { title: "Video call · Redial" };
@@ -21,6 +22,10 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   if (!m) notFound();
 
   if (m.status === "ended" || m.status === "canceled") {
+    const { data: people } = m.status === "ended"
+      ? await supabase.from("video_participants").select("id, name, email, role, contact_id").eq("meeting_id", m.id).is("denied_at", null).order("created_at")
+      : { data: [] };
+    const { data: rec } = await supabase.from("video_egresses").select("recording_id").eq("meeting_id", m.id).eq("status", "done").not("recording_id", "is", null).limit(1).maybeSingle();
     return (
       <div className="mx-auto w-full max-w-lg px-4 py-16 text-center">
         <VideoOff className="mx-auto size-10 text-muted-foreground" />
@@ -28,7 +33,11 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
         <p className="mt-1 text-sm text-muted-foreground">
           {m.status === "canceled" ? "This meeting was canceled." : <>This meeting ended{m.ended_at ? <> <LocalDate iso={m.ended_at} short /></> : null}.</>}
         </p>
-        <Button className="mt-6" variant="outline" nativeButton={false} render={<Link href="/video" />}><ArrowLeft /> All meetings</Button>
+        <div className="mt-6 flex justify-center gap-2">
+          <Button variant="outline" nativeButton={false} render={<Link href="/video" />}><ArrowLeft /> All meetings</Button>
+          {rec?.recording_id && <Button nativeButton={false} render={<Link href={`/recordings/${rec.recording_id}`} />}><FileAudio /> Recording</Button>}
+        </div>
+        <GuestContacts meetingId={m.id} people={(people ?? []).map((p) => ({ id: p.id, name: p.name || "Guest", email: p.email, role: p.role, contactId: p.contact_id }))} />
       </div>
     );
   }

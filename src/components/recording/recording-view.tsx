@@ -25,6 +25,7 @@ import { TemplatePicker } from "@/components/recording/template-picker";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { LocalDate } from "@/components/local-date";
 import { RecordingLinks } from "@/components/recording/recording-links";
+import { SendToPlan } from "@/components/recording/send-to-plan";
 import { exportRecordings, moveRecordings, toggleActionItem } from "@/lib/actions";
 import { formatClock, formatDuration, spaceLabel } from "@/lib/format";
 import type { PersonCard, Recording, RecordingDetail, Workspace } from "@/lib/types";
@@ -32,10 +33,10 @@ import { cn } from "@/lib/utils";
 
 type Props = {
   detail: RecordingDetail; list: Recording[]; space: Workspace; moveTargets: Workspace[];
-  audioSrc: string | null; processingError: string | null; people: PersonCard[];
+  audioSrc: string | null; processingError: string | null; people: PersonCard[]; plans?: { id: string; name: string }[];
 };
 
-export function RecordingView({ detail, list, space, moveTargets, audioSrc, processingError, people }: Props) {
+export function RecordingView({ detail, list, space, moveTargets, audioSrc, processingError, people, plans = [] }: Props) {
   const { recording: r, segments, highlights, summary } = detail;
   const [eventDraft, setEventDraft] = useState<EventDraft | null>(null);
   const [moving, startMove] = useTransition();
@@ -218,6 +219,7 @@ export function RecordingView({ detail, list, space, moveTargets, audioSrc, proc
                     )}
                     <Section title="Action items">
                       <div className="space-y-6">
+                        <SendToPlan plans={plans} items={summary.actionGroups.flatMap((g) => g.items.map((i) => ({ id: i.id, text: i.text, owner: g.owner })))} />
                         {summary.actionGroups.map((g) => (
                           <div key={g.owner} className="space-y-2">
                             <div className="font-medium">@{g.owner} {g.role && <span className="font-normal text-muted-foreground">({g.role})</span>}</div>

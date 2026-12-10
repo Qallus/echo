@@ -2,6 +2,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { saveContact } from "@/lib/admin/actions/crm";
 import { isStaff } from "@/lib/billing/features";
 import { getMyProfile, isUuid, listWorkspaces, requireUser } from "@/lib/data";
 import { linksForEvent, pushDeletes, pushEventChange } from "@/lib/google/calendar-sync";
@@ -261,4 +262,46 @@ export async function saveSpeakerTurns(meetingId: string, turns: SpeakerTurn[]):
   if (!g.ok) return { ok: false, error: g.error };
   const { error } = await g.supabase.from("video_speaker_turns").insert(rows);
   return error ? { ok: false, error: "Couldn't save." } : { ok: true, data: null };
+}
+
+/**
+ * "Save as contact" for a guest who wasn't in the CRM: matches their email
+ * first, otherwise adds them as a lead (source "Video call"). The meeting's
+ * recording, if any, is attached to them and logged on their timeline.
+ */
+export async function saveGuestAsContact(meetingId: string, participantId: string): Promise<Result<{ contactId: string }>> {
+  const g = await guard();
+  if (!g.ok) return { ok: false, error: g.error };
+  if (!isUuid(meetingId) || !isUuid(participantId)) return { ok: false, error: "Not found." };
+  const { data: p } = await g.supabase.from("video_participants").select("id, name, email, contact_id")
+    .eq("id", participantId).eq("meeting_id", meetingId).eq("role", "guest").maybeSingle();
+  if (!p) return { ok: false, error: "Not found." };
+  if (p.contact_id) return { ok: true, data: { contactId: p.contact_id } };
+
+  let contactId = p.email ? (await matchContacts(g.supabase, [p.email])).get(p.email.toLowerCase()) : undefined;
+  if (!contactId) {
+    const [first, ...rest] = (p.name || p.email?.split("@")[0] || "Guest").trim().split(/\s+/);
+    const saved = await saveContact(null, { first_name: first, last_name: rest.join(" "), email: p.email ?? "", role: "lead", source: "Video call" });
+    if (!saved.id) return { ok: false, error: saved.error ?? "Couldn't save the contact." };
+    contactId = saved.id;
+  }
+  const { error } = await g.supabase.from("video_participants").update({ contact_id: contactId }).eq("id", p.id);
+  if (error) return { ok: false, error: "Saved the contact, but couldn't link them to the meeting." };
+
+  const { data: m } = await g.supabase.from("video_meetings").select("title, started_at, ended_at").eq("id", meetingId).maybeSingle();
+  const { data: rec } = await g.supabase.from("video_egresses").select("recording_id").eq("meeting_id", meetingId).eq("status", "done").not("recording_id", "is", null);
+  for (const r of rec ?? []) {
+    await g.supabase.from("recording_attachments").upsert({ recording_id: r.recording_id, target_type: "contact", target_id: contactId, created_by: g.user.id },
+      { onConflict: "recording_id,target_type,target_id", ignoreDuplicates: true });
+    const { data: c } = await g.supabase.from("crm_contacts").select("workspace_id").eq("id", contactId).maybeSingle();
+    const secs = m?.started_at && m.ended_at ? Math.round((Date.parse(m.ended_at) - Date.parse(m.started_at)) / 1000) : null;
+    const { error: e } = await g.supabase.from("crm_activities").insert({
+      kind: "meeting", subject: `Video meeting: ${m?.title ?? "Video call"}`.slice(0, 300), body: "Recorded video meeting.", status: "completed",
+      contact_id: contactId, workspace_id: c?.workspace_id ?? null, recording_id: r.recording_id,
+      duration_seconds: secs, occurred_at: m?.started_at ?? new Date().toISOString(),
+    });
+    if (e) console.error("[video] guest activity:", e.message);
+  }
+  revalidatePath(`/video/${meetingId}`);
+  return { ok: true, data: { contactId } };
 }

@@ -2,7 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MentionedDate } from "@/lib/visuals";
 
-// Appointments, events and deadlines mentioned on a Redial phone call go
+// Appointments, events and deadlines mentioned on a Redial phone call or a
+// recorded video meeting go
 // straight onto the calendar of the call's workspace (the summary has already
 // worked out the real dates). Only the first time a call is summarized, so
 // events people edit or delete aren't brought back by a re-summary.
@@ -19,8 +20,8 @@ export function zonedToUtc(day: string, time: string, tz: string): Date {
 
 export async function addCallDatesToCalendar(db: SupabaseClient, recordingId: string, dates: MentionedDate[]) {
   if (!dates.length) return;
-  const { data: call } = await db.from("redial_calls").select("id, from_number, line:redial_lines(label)").eq("recording_id", recordingId).maybeSingle();
-  if (!call) return; // not a Redial call
+  const origin = await whereFrom(db, recordingId);
+  if (!origin) return; // not a Redial call or video meeting
   const [{ data: rec }, { count }] = await Promise.all([
     db.from("recordings").select("workspace_id, created_by").eq("id", recordingId).maybeSingle(),
     db.from("calendar_events").select("id", { count: "exact", head: true }).eq("recording_id", recordingId),
@@ -28,7 +29,6 @@ export async function addCallDatesToCalendar(db: SupabaseClient, recordingId: st
   if (!rec || (count ?? 0) > 0) return;
   const { data: prof } = rec.created_by ? await db.from("profiles").select("timezone").eq("id", rec.created_by).maybeSingle() : { data: null };
   const tz = prof?.timezone || "America/Phoenix";
-  const caller = call.from_number ? ` with ${call.from_number}` : "";
   const rows = dates.slice(0, 10).map((d) => {
     const start = d.start ? zonedToUtc(d.date, d.start, tz) : zonedToUtc(d.date, "00:00", tz);
     const end = d.start
@@ -37,10 +37,21 @@ export async function addCallDatesToCalendar(db: SupabaseClient, recordingId: st
     return {
       workspace_id: rec.workspace_id, recording_id: recordingId, kind: d.kind, title: d.title.slice(0, 200),
       starts_at: start.toISOString(), ends_at: (end < start ? start : end).toISOString(), all_day: !d.start, location: d.location,
-      notes: [`From a call${caller}.`, d.quote ? `“${d.quote}”` : ""].filter(Boolean).join("\n").slice(0, 5000),
+      notes: [origin, d.quote ? `“${d.quote}”` : ""].filter(Boolean).join("\n").slice(0, 5000),
       attendees: d.people.map((name) => name.slice(0, 120)).slice(0, 30), created_by: rec.created_by,
     };
   });
   const { error } = await db.from("calendar_events").insert(rows);
   if (error) console.error("[call calendar]", recordingId, error.message);
+}
+
+// "From a call with …" / "From the video meeting …", or null for other recordings.
+async function whereFrom(db: SupabaseClient, recordingId: string): Promise<string | null> {
+  const { data: call } = await db.from("redial_calls").select("from_number").eq("recording_id", recordingId).maybeSingle();
+  if (call) return `From a call${call.from_number ? ` with ${call.from_number}` : ""}.`;
+  const { data: egress } = await db.from("video_egresses").select("meeting:video_meetings(title)").eq("recording_id", recordingId).maybeSingle();
+  if (!egress) return null;
+  const meeting = egress.meeting as { title?: string } | { title?: string }[] | null;
+  const title = (Array.isArray(meeting) ? meeting[0] : meeting)?.title;
+  return title ? `From the video meeting “${title}”.` : "From a video meeting.";
 }
