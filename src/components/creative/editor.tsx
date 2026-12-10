@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Download, History, Loader2, MonitorSmartphone, RotateCcw, Save, Send } from "lucide-react";
+import { ArrowLeft, Check, Clapperboard, Download, History, Loader2, MonitorSmartphone, RotateCcw, Save, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { TEMPLATES, type Layout, type TemplateId } from "@/lib/creative/layout";
 import { ALL_SIZES, sizeById } from "@/lib/creative/sizes";
 import { Pick } from "@/components/ui/pick";
 import { statusLabel, type BrandKit, type CreativeStatus } from "@/lib/creative/types";
+import { AnimatePanel } from "./animate-panel";
 import { EditorPanel, type ChatLine } from "./editor-panel";
 import { PrintGuides, PrintPanel } from "./print-panel";
 import { SendPanel } from "./send-panel";
@@ -44,6 +45,7 @@ export function CreativeEditor({ creative, kits, send }: { creative: CreativeDet
   const [saving, setSaving] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
+  const [animateOpen, setAnimateOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kitId, setKitId] = useState(creative.brand_kit_id);
   const logo = kits.find((k) => k.id === kitId)?.logo_path ?? creative.logo;
@@ -219,7 +221,12 @@ export function CreativeEditor({ creative, kits, send }: { creative: CreativeDet
                 </span>
               )}
             {creative.current_version_id && !dirty
-              ? <Button size="sm" variant="outline" render={<a href={`${savedUrl(creative.current_version_id, size)}&download`} download />} nativeButton={false}><Download className="size-4" /> PNG</Button>
+              ? (
+                <span className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setAnimateOpen(true)}><Clapperboard className="size-4" /> Video</Button>
+                  <Button size="sm" variant="outline" render={<a href={`${savedUrl(creative.current_version_id, size)}&download`} download />} nativeButton={false}><Download className="size-4" /> PNG</Button>
+                </span>
+              )
               : <span className="text-xs text-muted-foreground">{dirty ? "Unsaved changes" : ""}</span>}
           </div>
           {preset?.print && (
@@ -235,6 +242,10 @@ export function CreativeEditor({ creative, kits, send }: { creative: CreativeDet
           kits={kits} kitId={kitId} onKit={changeKit} />
       </div>
 
+      {creative.current_version_id && preset && (
+        <AnimatePanel open={animateOpen} onOpenChange={setAnimateOpen} imageUrl={savedUrl(creative.current_version_id, size, 1080)}
+          size={preset} accent={draft.layout.colors.accent} title={creative.title} />
+      )}
       <SendPanel open={sendOpen} onOpenChange={setSendOpen} creative={creative} size={size} dirty={dirty} send={send} />
 
       <Sheet open={versionsOpen} onOpenChange={setVersionsOpen}>
