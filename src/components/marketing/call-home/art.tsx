@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 // The photographs for the one-call homepage. Each is optional: until it's
 // generated (and saved under public/marketing/call-home) the act shows a warm
 // painted stand-in, so the page works either way.
-export const ART = ["kitchen", "phone", "front", "dust", "living", "living-night", "kitchen-night"] as const;
+export const ART = ["kitchen", "phone", "front", "dust", "living", "living-night", "kitchen-night", "kitchen-morning", "kitchen-day"] as const;
 export type ArtName = (typeof ART)[number];
 export type Art = Partial<Record<ArtName, boolean>>;
 
