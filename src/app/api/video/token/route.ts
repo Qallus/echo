@@ -3,7 +3,7 @@ import { isStaff } from "@/lib/billing/features";
 import { createClient } from "@/lib/supabase/server";
 import { joinToken, liveKitConfig } from "@/lib/video/livekit";
 
-// POST /api/video/token { meetingId }: a signed-in workspace member's pass into
+// POST /api/video/token { meetingId, name? }: a signed-in workspace member's pass into
 // one meeting's room. The meeting is read with the person's own client, so RLS
 // decides who may join. Guests (no account) get theirs from a separate route
 // in a later step. Staff only while video is being built.
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   const supabase = await createClient();
   if (!(await isStaff(supabase))) return Response.json({ error: "Video calls aren't open yet." }, { status: 403 });
 
-  const body = (await req.json().catch(() => null)) as { meetingId?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { meetingId?: unknown; name?: unknown } | null;
   const meetingId = typeof body?.meetingId === "string" ? body.meetingId : "";
   if (!/^[0-9a-f-]{36}$/i.test(meetingId)) return Response.json({ error: "Which meeting?" }, { status: 400 });
 
@@ -30,7 +30,9 @@ export async function POST(req: Request) {
   ]);
   const host = meeting.host_id === user.id;
   const runner = host || member?.role === "owner" || member?.role === "admin";
-  const name = (prof?.full_name || user.email.split("@")[0] || "Member").slice(0, 120);
+  // The name typed on the join screen, else their profile name.
+  const typed = typeof body?.name === "string" ? body.name.trim() : "";
+  const name = (typed || prof?.full_name || user.email.split("@")[0] || "Member").slice(0, 120);
 
   // One participant row per person per meeting.
   let { data: me } = await supabase.from("video_participants").select("id, identity").eq("meeting_id", meeting.id).eq("user_id", user.id).maybeSingle();
@@ -41,6 +43,10 @@ export async function POST(req: Request) {
     if (error || !data) return Response.json({ error: "Couldn't add you to the meeting." }, { status: 500 });
     me = data;
   }
+  await supabase.from("video_participants").update({ name, joined_at: "now", left_at: null }).eq("id", me.id);
+
+  // A scheduled meeting goes live when its host or an admin opens it.
+  if (meeting.status === "scheduled" && runner) await supabase.from("video_meetings").update({ status: "live", started_at: "now" }).eq("id", meeting.id);
 
   const token = await joinToken(cfg, { identity: me.identity, name, room: meeting.room_name, runner, metadata: { participantId: me.id, role: host ? "host" : "member" } });
   return Response.json({ url: cfg.url, token });

@@ -1,5 +1,5 @@
 import "server-only";
-import { AccessToken } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
 import { secrets } from "@/lib/secrets";
 
 // LiveKit (open source, self-hosted on Coolify) carries the audio and video of
@@ -25,4 +25,10 @@ export async function joinToken(cfg: LiveKitConfig, who: JoinAs): Promise<string
   });
   at.addGrant({ room: who.room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: who.runner });
   return at.toJwt();
+}
+
+// Room controls (end a meeting for everyone). The server API is the same
+// address over https.
+export function roomService(cfg: LiveKitConfig) {
+  return new RoomServiceClient(cfg.url.replace(/^ws(s?):\/\//, "http$1://"), cfg.key, cfg.secret);
 }

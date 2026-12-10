@@ -1,9 +1,13 @@
 "use client";
 
-import { CalendarClock, Radio, Video } from "lucide-react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { CalendarClock, Plus, Radio, Video } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { CollectionView } from "@/components/collection/collection-view";
 import { LocalDate } from "@/components/local-date";
 import { cn } from "@/lib/utils";
+import { startMeeting } from "@/lib/video/actions";
 
 // Video meetings in the shared list layout: upcoming, live now and past.
 
@@ -24,8 +28,11 @@ const when = (r: MeetingRow) => r.scheduled_start ?? r.started_at ?? r.created_a
 const people = (r: MeetingRow) => r.people?.[0]?.count ?? 0;
 
 export function MeetingsList({ rows }: { rows: MeetingRow[] }) {
+  const router = useRouter();
   return (
     <CollectionView<MeetingRow>
+      toolbar={<StartButton />}
+      onOpen={(r) => router.push(`/video/${r.id}`)}
       items={rows} getId={(r) => r.id} title={(r) => r.title} noun={["meeting", "meetings"]} storageKey="video-meetings" defaultView="list"
       empty="No video meetings yet. Meetings you start or schedule show up here, with their recordings and summaries."
       subtitle={(r) => [r.workspace?.name, people(r) ? `${people(r)} ${people(r) === 1 ? "person" : "people"}` : null].filter(Boolean).join(" · ")}
@@ -48,5 +55,20 @@ export function MeetingsList({ rows }: { rows: MeetingRow[] }) {
         { id: "when", label: "When", sort: (r) => when(r), cell: (r) => <span className="text-muted-foreground"><LocalDate iso={when(r)} short /></span> },
       ]}
     />
+  );
+}
+
+function StartButton() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex items-center gap-2">
+      {error && <span className="text-xs text-destructive">{error}</span>}
+      <Button size="sm" disabled={pending}
+        onClick={() => start(async () => { setError(null); const r = await startMeeting({}); if (r.ok) router.push(`/video/${r.data.id}`); else setError(r.error); })}>
+        <Plus /> Start meeting
+      </Button>
+    </div>
   );
 }
