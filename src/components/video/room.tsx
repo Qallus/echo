@@ -3,6 +3,7 @@
 import "@livekit/components-styles";
 import { useEffect, useRef } from "react";
 import { LiveKitRoom, PreJoin, VideoConference, useChat, useRoomContext } from "@livekit/components-react";
+import { CaptionsButton, CaptionsOverlay, CaptionsProvider } from "./captions";
 import { RecordingBadge } from "./recording";
 
 // The pieces members and guests share: the device check (camera, mic, name)
@@ -39,13 +40,16 @@ export function VideoRoom({ conn, choices, onLeave, onError, onLine, tools, chil
       onDisconnected={onLeave}
       onError={onError}
     >
-      <VideoConference />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-3">
-        <RecordingBadge />
-        <div className="pointer-events-auto ml-auto">{tools}</div>
-      </div>
-      <KeepChat onLine={onLine} />
-      {children}
+      <CaptionsProvider>
+        <VideoConference />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-3">
+          <RecordingBadge />
+          <div className="pointer-events-auto ml-auto flex items-center gap-2"><CaptionsButton />{tools}</div>
+        </div>
+        <CaptionsOverlay />
+        <KeepChat onLine={onLine} />
+        {children}
+      </CaptionsProvider>
     </LiveKitRoom>
   );
 }

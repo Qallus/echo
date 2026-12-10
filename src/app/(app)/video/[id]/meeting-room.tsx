@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarX, Link2, PhoneOff } from "lucide-react";
 import { LocalDate } from "@/components/local-date";
 import { Button } from "@/components/ui/button";
+import { MirrorButton } from "@/components/video/mirror-panel";
 import { RecordButton, SpeakerLog } from "@/components/video/recording";
 import { JoinScreen, VideoRoom, type Choices, type Conn } from "@/components/video/room";
 import { cancelMeeting, endMeeting, saveChatMessage } from "@/lib/video/actions";
@@ -46,7 +47,7 @@ export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, schedule
       {!conn
         ? <JoinScreen name={name} onJoin={join} error={error} onDeviceError={() => setError("Your camera or microphone couldn't start. Check your browser's permissions.")} />
         : <VideoRoom conn={conn} choices={choices} onLeave={() => router.push("/video")} onError={() => setError("The connection to the meeting dropped.")} onLine={keepLine}
-            tools={canEnd && record !== "off" ? <RecordButton meetingId={meetingId} auto={record === "auto"} /> : null}>
+            tools={canEnd ? <>{record !== "off" && <RecordButton meetingId={meetingId} auto={record === "auto"} />}<MirrorButton meetingId={meetingId} /></> : null}>
             <SpeakerLog meetingId={meetingId} />
           </VideoRoom>}
     </div>
