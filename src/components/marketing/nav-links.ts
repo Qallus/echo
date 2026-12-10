@@ -57,7 +57,7 @@ export const NAV_PRODUCTS: NavProduct[] = [
 ];
 
 // The Industries menu. Each desktop column holds one group, or two short
-// groups stacked with a divider; past NAV_INDUSTRY_LIMIT links a group shows
+// groups stacked; past NAV_INDUSTRY_LIMIT links a group shows
 // "View more" (to its section on /industries) so the columns stay level.
 // On phones the groups become one list.
 export type NavIndustryGroup = { name: string; group: IndustryGroup; icon: Icon; links: { href: string; title: string }[] };

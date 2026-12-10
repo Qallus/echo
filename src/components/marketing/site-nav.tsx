@@ -56,7 +56,7 @@ export function SiteNav() {
             {/* Columns set inline so the layout never depends on a freshly generated class. */}
             <div className="grid gap-2 p-2" style={{ width: "min(1120px, calc(100vw - 2rem))", gridTemplateColumns: "repeat(4, minmax(0, 1fr)) 15rem" }}>
               {NAV_INDUSTRY_COLUMNS.map((groups) => (
-                <div key={groups[0].name} className="flex min-w-0 flex-col divide-y divide-border/70 p-1">
+                <div key={groups[0].name} className="flex min-w-0 flex-col p-1">
                   {groups.map((g) => <IndustryGroupLinks key={g.name} g={g} />)}
                 </div>
               ))}
