@@ -150,7 +150,11 @@ export async function listKitVersions(kitId: string): Promise<KitVersion[]> {
 }
 
 export type SendContact = { id: string; name: string; company: string | null; email: string | null; phone: string | null; role: string };
-export type SendPage = { slug: string; headline: string; body: string | null; cta: string; published: boolean; views: number; leads: number };
+export type SendPage = {
+  slug: string; headline: string; body: string | null; cta: string; published: boolean; views: number; leads: number;
+  /** A/B test (null when none is running): views and leads per side since it started. */
+  ab: { versionB: string | null; headlineB: string | null; startedAt: string; a: { views: number; leads: number }; b: { views: number; leads: number } } | null;
+};
 export type SendData = { staff: boolean; contacts: SendContact[]; page: SendPage | null };
 
 /** What the editor's Send sheet needs: Redial's contacts and the design's
@@ -161,13 +165,19 @@ export async function getSendData(creativeId: string): Promise<SendData> {
   const [{ data: contacts, error }, { data: page }] = await Promise.all([
     db.from("crm_contacts").select("id, first_name, last_name, company_name, email, phone, role").is("workspace_id", null).neq("status", "archived")
       .order("updated_at", { ascending: false }).limit(3000),
-    db.from("creative_pages").select("id, slug, headline, body, cta, published, views").eq("creative_id", creativeId).maybeSingle(),
+    db.from("creative_pages").select("id, slug, headline, body, cta, published, views, version_b_id, image_url_b, headline_b, views_a, views_b, ab_started_at").eq("creative_id", creativeId).maybeSingle(),
   ]);
   if (error) console.error("[design send contacts]", error.message);
   let leads = 0;
+  let ab: SendPage["ab"] = null;
   if (page) {
     const { count } = await db.from("creative_page_leads").select("id", { count: "exact", head: true }).eq("page_id", page.id);
     leads = count ?? 0;
+    if (page.image_url_b && page.ab_started_at) {
+      const { data: rows } = await db.from("creative_page_leads").select("variant").eq("page_id", page.id).gte("created_at", page.ab_started_at).limit(10000);
+      const n = (v: string) => (rows ?? []).filter((r) => r.variant === v).length;
+      ab = { versionB: page.version_b_id, headlineB: page.headline_b, startedAt: page.ab_started_at, a: { views: page.views_a, leads: n("a") }, b: { views: page.views_b, leads: n("b") } };
+    }
   }
   return {
     staff: true,
@@ -175,6 +185,6 @@ export async function getSendData(creativeId: string): Promise<SendData> {
       id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.company_name || c.email || "Unnamed",
       company: c.company_name, email: c.email, phone: c.phone, role: c.role,
     })),
-    page: page ? { slug: page.slug, headline: page.headline, body: page.body, cta: page.cta, published: page.published, views: page.views, leads } : null,
+    page: page ? { slug: page.slug, headline: page.headline, body: page.body, cta: page.cta, published: page.published, views: page.views, leads, ab } : null,
   };
 }

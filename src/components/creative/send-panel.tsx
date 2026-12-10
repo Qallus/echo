@@ -14,13 +14,15 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { SendContact, SendData } from "@/lib/creative/data";
-import { attachCreative, emailDraft, savePage, sendSample, shareLink, socialDraft, textDesign } from "@/lib/creative/send-actions";
+import { attachCreative, emailDraft, endTest, savePage, sendSample, shareLink, socialDraft, textDesign } from "@/lib/creative/send-actions";
 import { sizeById } from "@/lib/creative/sizes";
 
 type Props = {
   open: boolean; onOpenChange: (open: boolean) => void;
   creative: { id: string; title: string; status: string; sizes: string[]; contact_id: string | null };
   size: string; dirty: boolean; send: SendData;
+  /** The design's saved versions (for an A/B test's version B). */
+  versions: { id: string; label: string | null; created_at: string }[]; currentVersionId: string | null;
 };
 type Note = { ok: boolean; text: string; href?: string; link?: string } | null;
 
@@ -58,7 +60,18 @@ function Message({ note }: { note: Note }) {
 
 // Sending a design out: social and email drafts, a picture text, the CRM, and
 // a landing page. Anything that reaches a person asks once more before it goes.
-export function SendPanel({ open, onOpenChange, creative, size: editorSize, dirty, send }: Props) {
+const pct = (leads: number, views: number) => (views ? `${((leads / views) * 100).toFixed(1)}%` : "–");
+
+// Which side is ahead, said carefully: small numbers often flip.
+function verdict(a: { views: number; leads: number }, b: { views: number; leads: number }) {
+  if (a.views < 100 || b.views < 100) return "Too early to tell: wait for at least 100 views on each side.";
+  const ra = a.leads / a.views, rb = b.leads / b.views;
+  if (ra === rb) return "Even so far.";
+  const [win, lo, hi] = rb > ra ? ["B", ra, rb] : ["A", rb, ra];
+  return lo > 0 && hi / lo < 1.2 ? `${win} is slightly ahead; keep it running for a clearer answer.` : `${win} is ahead.`;
+}
+
+export function SendPanel({ open, onOpenChange, creative, size: editorSize, dirty, send, versions, currentVersionId }: Props) {
   const router = useRouter();
   const [size, setSize] = useState(editorSize);
   const [busy, setBusy] = useState<string | null>(null);
@@ -77,7 +90,11 @@ export function SendPanel({ open, onOpenChange, creative, size: editorSize, dirt
   const [page, setPage] = useState({
     slug: send.page?.slug ?? slugify(creative.title), headline: send.page?.headline ?? creative.title, body: send.page?.body ?? "",
     cta: send.page?.cta ?? "Get in touch", published: send.page?.published ?? false,
+    versionB: send.page?.ab?.versionB ?? null, headlineB: send.page?.ab?.headlineB ?? "",
   });
+  const ab = send.page?.ab ?? null;
+  const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const otherVersions = versions.filter((v) => v.id !== currentVersionId);
 
   const run = async (key: string, f: () => Promise<Note>) => {
     setBusy(key);
@@ -224,6 +241,44 @@ export function SendPanel({ open, onOpenChange, creative, size: editorSize, dirt
           <Field label="Headline" htmlFor="page-headline"><Input id="page-headline" value={page.headline} maxLength={160} onChange={(e) => setPage({ ...page, headline: e.target.value })} /></Field>
           <Field label="Text (optional)" htmlFor="page-body"><Textarea id="page-body" rows={3} value={page.body} maxLength={2000} onChange={(e) => setPage({ ...page, body: e.target.value })} /></Field>
           <Field label="Form button" htmlFor="page-cta"><Input id="page-cta" value={page.cta} maxLength={40} onChange={(e) => setPage({ ...page, cta: e.target.value })} /></Field>
+          <section className="space-y-3 rounded-lg border p-3">
+            <div>
+              <h4 className="text-sm font-medium">A/B test (optional)</h4>
+              <p className="text-xs text-muted-foreground">Half the visitors see version B instead (each person always sees the same one). Views and leads are counted for each side, so you can keep the one that works better.</p>
+            </div>
+            <Field label="Version B">
+              <Pick label="Version B" value={page.versionB ?? ""} onChange={(v) => setPage({ ...page, versionB: v || null })}
+                options={[{ value: "", label: otherVersions.length ? "No test" : "No test (save another version first)" },
+                  ...otherVersions.map((v) => ({ value: v.id, label: `${v.label || "Version"} · ${when(v.created_at)}` }))]} />
+            </Field>
+            {page.versionB && (
+              <Field label="Headline B (optional)" htmlFor="page-headline-b" hint="Leave empty to test only the picture.">
+                <Input id="page-headline-b" value={page.headlineB} maxLength={160} onChange={(e) => setPage({ ...page, headlineB: e.target.value })} />
+              </Field>
+            )}
+            {ab && (
+              <div className="space-y-2">
+                <table className="w-full text-sm">
+                  <thead className="text-xs text-muted-foreground"><tr><th className="text-left font-normal">Since {when(ab.startedAt)}</th><th className="text-right font-normal">Views</th><th className="text-right font-normal">Leads</th><th className="text-right font-normal">Rate</th></tr></thead>
+                  <tbody>
+                    {(["a", "b"] as const).map((k) => (
+                      <tr key={k}><td>{k.toUpperCase()}{k === "a" ? " (current)" : ""}</td><td className="text-right tabular-nums">{ab[k].views.toLocaleString()}</td><td className="text-right tabular-nums">{ab[k].leads.toLocaleString()}</td><td className="text-right tabular-nums">{pct(ab[k].leads, ab[k].views)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-xs text-muted-foreground">{verdict(ab.a, ab.b)}</p>
+                <div className="flex flex-wrap gap-2">
+                  {(["a", "b"] as const).map((k) => (
+                    <Button key={k} size="sm" variant="outline" disabled={!!busy || (k === "b" && !ab.versionB)} onClick={() => run(`keep-${k}`, async () => {
+                      const r = await endTest(creative.id, k);
+                      if (r.ok) setPage((p) => ({ ...p, versionB: null, headlineB: "", ...(k === "b" && ab.headlineB ? { headline: ab.headlineB } : {}) }));
+                      return r.ok ? { ok: true, text: k === "b" ? "Test ended. Version B is now the design and the page." : "Test ended. The page keeps version A." } : { ok: false, text: r.error };
+                    })}>{spin(`keep-${k}`) || <Check className="size-4" />} Keep {k.toUpperCase()}</Button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
           <label className="flex items-center gap-2 text-sm">
             <Switch checked={page.published} onCheckedChange={(on) => setPage({ ...page, published: on })} disabled={!approved && !page.published} />
             Live (anyone with the link can see it)

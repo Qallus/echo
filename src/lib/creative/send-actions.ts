@@ -13,6 +13,7 @@ import { siteUrl } from "@/lib/notify/senders";
 import { savePost } from "@/lib/social/posts";
 import { createClient } from "@/lib/supabase/server";
 import { requireDesign } from "./scope";
+import { pickVersion } from "./create";
 import { design, needApproved, publicCopy, type Design } from "./share";
 
 // Design step 7: sending a design out. Designs stay private; the first time a
@@ -137,9 +138,15 @@ export async function attachCreative(creativeId: string, contactId: string | nul
   } catch (e) { return fail(e); }
 }
 
-export type PageInput = { slug: string; headline: string; body: string; cta: string; size: string; published: boolean };
+export type PageInput = {
+  slug: string; headline: string; body: string; cta: string; size: string; published: boolean;
+  /** A/B test: another saved version of the design (and optionally another headline). null = no test. */
+  versionB?: string | null; headlineB?: string;
+};
 
-/** Saves the design's landing page (/d/<slug>). Going live needs an approved design. */
+/** Saves the design's landing page (/d/<slug>). Going live needs an approved design.
+ *  With version B the page becomes an A/B test: each visitor sees one side;
+ *  changing or ending the test starts the counts again. */
 export async function savePage(creativeId: string, input: PageInput): Promise<Result<{ slug: string }>> {
   await requireStaff("crm.manage");
   try {
@@ -150,17 +157,51 @@ export async function savePage(creativeId: string, input: PageInput): Promise<Re
     if (!/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(slug)) throw new Error("The link needs 3 to 60 letters, numbers or dashes.");
     const headline = clip(input.headline, 160);
     if (!headline) throw new Error("Add a headline.");
+    const versionB = input.versionB && isUuid(input.versionB) ? input.versionB : null;
+    if (versionB === d.current_version_id) throw new Error("Version B has to be a different version from the current one.");
     const image = await publicCopy(db, d, input.size);
-    const row = { slug, headline, body: clip(input.body, 2000) || null, cta: clip(input.cta, 40) || "Get in touch", image_url: image, published: input.published };
-    const { data: had } = await db.from("creative_pages").select("id").eq("creative_id", d.id).maybeSingle();
+    const imageB = versionB ? await publicCopy(db, d, input.size, versionB) : null;
+    const headlineB = versionB ? clip(input.headlineB, 160) || null : null;
+    const { data: had } = await db.from("creative_pages").select("id, version_b_id, headline_b, image_url_b, ab_started_at").eq("creative_id", d.id).maybeSingle();
+    // A new or changed test starts counting again; the same test keeps its counts.
+    // "now" is the database's clock (leads are stamped by it too), not this server's.
+    const sameTest = had && had.version_b_id === versionB && (had.headline_b ?? null) === headlineB && had.image_url_b === imageB;
+    const ab = sameTest ? {} : { version_b_id: versionB, image_url_b: imageB, headline_b: headlineB, views_a: 0, views_b: 0, ab_started_at: versionB ? "now" : null };
+    const row = { slug, headline, body: clip(input.body, 2000) || null, cta: clip(input.cta, 40) || "Get in touch", image_url: image, published: input.published, ...ab };
     const { error } = had
       ? await db.from("creative_pages").update(row).eq("id", had.id)
       : await db.from("creative_pages").insert({ ...row, creative_id: d.id });
     if (error) throw new Error(error.code === "23505" ? "That link is taken. Try another." : error.message);
-    await adminAudit(db, "design.page.save", { type: "creative", id: d.id }, { slug, published: input.published });
+    await adminAudit(db, "design.page.save", { type: "creative", id: d.id }, { slug, published: input.published, ab_test: Boolean(versionB) });
     revalidatePath(`/d/${slug}`);
     revalidatePath(`/design/${d.id}`);
     return { ok: true, data: { slug } };
+  } catch (e) { return fail(e); }
+}
+
+/** Ends the A/B test and keeps one side. Keeping B makes that version the
+ *  design's current one and puts its picture and headline on the page. */
+export async function endTest(creativeId: string, keep: "a" | "b"): Promise<Result<null>> {
+  await requireStaff("crm.manage");
+  try {
+    const db = await createClient();
+    const d = await design(db, creativeId);
+    const { data: pg } = await db.from("creative_pages").select("id, slug, headline, version_b_id, image_url_b, headline_b").eq("creative_id", d.id).maybeSingle();
+    if (!pg?.image_url_b) throw new Error("There's no test running.");
+    if (keep === "b" && !pg.version_b_id) throw new Error("Version B was deleted. Keep A instead.");
+    if (keep === "b") {
+      const r = await pickVersion(db, d.id, pg.version_b_id!);
+      if (!r.ok) throw new Error(r.error);
+    }
+    const winner = keep === "b" ? { image_url: pg.image_url_b, headline: pg.headline_b ?? pg.headline } : {};
+    const { error } = await db.from("creative_pages")
+      .update({ ...winner, version_b_id: null, image_url_b: null, headline_b: null, views_a: 0, views_b: 0, ab_started_at: null }).eq("id", pg.id);
+    if (error) throw new Error(error.message);
+    await adminAudit(db, "design.page.ab_end", { type: "creative", id: d.id }, { keep });
+    revalidatePath(`/d/${pg.slug}`);
+    revalidatePath("/design");
+    revalidatePath(`/design/${d.id}`);
+    return { ok: true, data: null };
   } catch (e) { return fail(e); }
 }
 

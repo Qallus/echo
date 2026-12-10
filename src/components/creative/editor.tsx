@@ -250,7 +250,8 @@ export function CreativeEditor({ creative, kits, send, businesses }: { creative:
           size={preset} accent={draft.layout.colors.accent} title={creative.title} />
       )}
       {businesses.length > 0 && <BulkPanel open={bulkOpen} onOpenChange={setBulkOpen} creative={creative} businesses={businesses} dirty={dirty} />}
-      <SendPanel open={sendOpen} onOpenChange={setSendOpen} creative={creative} size={size} dirty={dirty} send={send} />
+      <SendPanel open={sendOpen} onOpenChange={setSendOpen} creative={creative} size={size} dirty={dirty} send={send}
+        versions={creative.versions} currentVersionId={creative.current_version_id} />
 
       <Sheet open={versionsOpen} onOpenChange={setVersionsOpen}>
         <SheetContent className="w-full overflow-y-auto p-5 sm:max-w-md">

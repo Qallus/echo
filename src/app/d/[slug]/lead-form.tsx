@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { sendLead } from "../actions";
 
-export function LeadForm({ slug, cta }: { slug: string; cta: string }) {
+export function LeadForm({ slug, cta, variant }: { slug: string; cta: string; variant: "a" | "b" }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function LeadForm({ slug, cta }: { slug: string; cta: string }) {
     setBusy(true);
     setError(null);
     const r = await sendLead({
-      slug, name: String(f.get("name") ?? ""), email: String(f.get("email") ?? ""), phone: String(f.get("phone") ?? ""),
+      slug, variant, name: String(f.get("name") ?? ""), email: String(f.get("email") ?? ""), phone: String(f.get("phone") ?? ""),
       message: String(f.get("message") ?? ""), website: String(f.get("website") ?? ""),
     });
     setBusy(false);
