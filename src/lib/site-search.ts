@@ -36,6 +36,7 @@ export const SITE_PAGES: SearchEntry[] = [
   { cat: "residential", title: "Record calls and meetings", desc: "Echo records, transcribes and summarizes your conversations", href: "/#features", words: "record transcript summary notes" },
 
   // Business
+  { cat: "business", title: "Industries", desc: "How Redial answers for your kind of business", href: "/industries", words: "industry trades real estate auto law insurance venues salon" },
   { cat: "business", title: "Redial for business", desc: "Leads, transfers and a shared line for your team", href: "/redial/business", words: "company team small business receptionist" },
   { cat: "business", title: "Business phone", desc: "Desk phones, extensions, transfers and phone menus", href: "/business-phone", words: "office pbx extension ivr phone system" },
   { cat: "residential", title: "Shop phones", desc: "Phone adapters, cordless and desk phones that set themselves up", href: "/phones", words: "buy order hardware handset adapter ata cordless desk phone grandstream yealink fairphone" },

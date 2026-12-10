@@ -4,9 +4,10 @@ import Link from "next/link";
 import {
   NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu";
-import { Hash } from "lucide-react";
+import { ArrowRight, Hash } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NAV_INDUSTRIES, NAV_MORE, NAV_PRODUCTS } from "./nav-links";
+import { NAV_INDUSTRY_COLUMNS, NAV_INDUSTRY_LIMIT, NAV_MORE, NAV_PRODUCTS, type NavIndustryGroup } from "./nav-links";
+import { industryAnchor } from "@/lib/marketing/landing";
 import { Named } from "@/components/marketing/agent-name";
 
 // Desktop header navigation (lg up): a Features mega menu with a column each
@@ -52,15 +53,14 @@ export function SiteNav() {
         <NavigationMenuItem>
           <NavigationMenuTrigger className="bg-transparent font-normal text-muted-foreground hover:text-foreground data-popup-open:text-foreground">Industries</NavigationMenuTrigger>
           <NavigationMenuContent>
-            <div className="grid w-[min(1040px,calc(100vw-2rem))] grid-cols-5 gap-2 p-2">
-              {NAV_INDUSTRIES.map(({ name, icon: Icon, links }) => (
-                <div key={name} className="min-w-0 p-1">
-                  <p className="flex items-center gap-2.5 px-2 pt-1 pb-2 text-sm font-semibold"><span className="flex size-8 items-center justify-center rounded-lg bg-foreground text-background"><Icon className="size-4" /></span>{name}</p>
-                  <ul>
-                    {links.map((l) => <li key={l.href}><NavigationMenuLink render={<Link href={l.href} />} className="px-2 py-2">{l.title}</NavigationMenuLink></li>)}
-                  </ul>
+            {/* Columns set inline so the layout never depends on a freshly generated class. */}
+            <div className="grid gap-2 p-2" style={{ width: "min(1120px, calc(100vw - 2rem))", gridTemplateColumns: "repeat(4, minmax(0, 1fr)) 15rem" }}>
+              {NAV_INDUSTRY_COLUMNS.map((groups) => (
+                <div key={groups[0].name} className="flex min-w-0 flex-col divide-y divide-border/70 p-1">
+                  {groups.map((g) => <IndustryGroupLinks key={g.name} g={g} />)}
                 </div>
               ))}
+              <IndustriesCard />
             </div>
           </NavigationMenuContent>
         </NavigationMenuItem>
@@ -71,6 +71,40 @@ export function SiteNav() {
         ))}
       </NavigationMenuList>
     </NavigationMenu>
+  );
+}
+
+// One industry group in the Industries menu: a plain icon and name, then up
+// to NAV_INDUSTRY_LIMIT links, and "View more" when the group has more.
+function IndustryGroupLinks({ g }: { g: NavIndustryGroup }) {
+  const more = g.links.length > NAV_INDUSTRY_LIMIT;
+  return (
+    <div className="flex flex-col pb-2 not-first:pt-3 last:flex-1">
+      <p className="flex items-center gap-2 px-2 pt-1 pb-2 text-sm font-semibold"><g.icon className="size-3.5 text-muted-foreground" />{g.name}</p>
+      <ul>
+        {g.links.slice(0, NAV_INDUSTRY_LIMIT).map((l) => <li key={l.href}><NavigationMenuLink render={<Link href={l.href} />} className="px-2 py-2">{l.title}</NavigationMenuLink></li>)}
+      </ul>
+      {more && (
+        <NavigationMenuLink render={<Link href={`/industries#${industryAnchor(g.group)}`} />} className="mt-auto gap-1 px-2 py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+          View more <ArrowRight className="size-3" />
+        </NavigationMenuLink>
+      )}
+    </div>
+  );
+}
+
+// The Industries menu's call to action, at the far right.
+function IndustriesCard() {
+  return (
+    <div className="flex flex-col rounded-xl bg-muted/60 p-4">
+      <p className="text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase">Industries</p>
+      <p className="mt-2 text-base leading-snug font-semibold">Made for your kind of work</p>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Trades, real estate, auto, law, insurance and venues: see how your assistant answers for businesses like yours.</p>
+      <NavigationMenuLink render={<Link href="/industries" />}
+        className="mt-auto justify-center gap-1.5 rounded-lg bg-foreground px-3 py-2 text-sm font-semibold text-background hover:bg-foreground/90 hover:text-background focus:bg-foreground/90 focus:text-background">
+        See all industries <ArrowRight className="size-4" />
+      </NavigationMenuLink>
+    </div>
   );
 }
 

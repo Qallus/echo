@@ -15,6 +15,8 @@ export type Faq = { q: string; a: string };
 
 export const INDUSTRY_GROUPS = ["Home services", "Automotive", "Real estate", "Professional services", "Venues and bookings", "Medical"] as const;
 export type IndustryGroup = (typeof INDUSTRY_GROUPS)[number];
+// The section id for a group on /industries, e.g. "home-services".
+export const industryAnchor = (group: string) => group.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 export type Landing = {
   slug: string;

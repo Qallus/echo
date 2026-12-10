@@ -1,4 +1,5 @@
 import { AgentIcon } from "./agent-icon";
+import type { IndustryGroup } from "@/lib/marketing/landing";
 import {
   AudioLines, AudioWaveform, Briefcase, Building2, CalendarCheck, Car, CircleHelp, Code, FileAudio, Hammer, House, PhoneCall, Mic, Phone, Search, ShieldAlert, ShieldCheck, Tag, UserRoundPlus, Waypoints, type LucideIcon,
 } from "lucide-react";
@@ -55,32 +56,39 @@ export const NAV_PRODUCTS: NavProduct[] = [
   },
 ];
 
-// The Industries menu (desktop columns; one list on phones).
-export const NAV_INDUSTRIES: { name: string; icon: Icon; links: { href: string; title: string }[] }[] = [
-  {
-    name: "Home services", icon: Hammer,
-    links: [
-      { href: "/for/home-services", title: "All trades" }, { href: "/for/electricians", title: "Electricians" }, { href: "/for/plumbers", title: "Plumbers" }, { href: "/for/painters", title: "Painters" },
-      { href: "/for/landscaping", title: "Landscaping" }, { href: "/for/home-improvement", title: "Home improvement" }, { href: "/for/handyman", title: "Handyman" },
-    ],
-  },
-  {
-    name: "Real estate", icon: House,
-    links: [
-      { href: "/for/real-estate", title: "Real estate agents" }, { href: "/for/real-estate-brokerages", title: "Brokerages" }, { href: "/for/loan-officers", title: "Loan officers" },
-      { href: "/for/appraisers", title: "Appraisers" }, { href: "/for/title-escrow", title: "Title and escrow" },
-    ],
-  },
-  { name: "Automotive", icon: Car, links: [{ href: "/for/car-dealerships", title: "Car dealerships" }, { href: "/for/auto-service", title: "Service and parts" }] },
-  { name: "Professional", icon: Briefcase, links: [{ href: "/for/insurance", title: "Insurance agencies" }, { href: "/for/law-firms", title: "Law firms" }] },
-  {
-    name: "Venues", icon: CalendarCheck,
-    links: [
-      { href: "/for/event-venues", title: "Event venues" }, { href: "/for/group-dining", title: "Group dining" }, { href: "/for/salons-spas", title: "Salons and spas" },
-      { href: "/for/fitness-studios", title: "Fitness studios" }, { href: "/for/tours-activities", title: "Tours and activities" },
-    ],
-  },
-];
+// The Industries menu. Each desktop column holds one group, or two short
+// groups stacked with a divider; past NAV_INDUSTRY_LIMIT links a group shows
+// "View more" (to its section on /industries) so the columns stay level.
+// On phones the groups become one list.
+export type NavIndustryGroup = { name: string; group: IndustryGroup; icon: Icon; links: { href: string; title: string }[] };
+export const NAV_INDUSTRY_LIMIT = 5;
+
+const HOME: NavIndustryGroup = {
+  name: "Home services", group: "Home services", icon: Hammer,
+  links: [
+    { href: "/for/home-services", title: "All trades" }, { href: "/for/electricians", title: "Electricians" }, { href: "/for/plumbers", title: "Plumbers" }, { href: "/for/painters", title: "Painters" },
+    { href: "/for/landscaping", title: "Landscaping" }, { href: "/for/home-improvement", title: "Home improvement" }, { href: "/for/handyman", title: "Handyman" },
+  ],
+};
+const REAL_ESTATE: NavIndustryGroup = {
+  name: "Real estate", group: "Real estate", icon: House,
+  links: [
+    { href: "/for/real-estate", title: "Real estate agents" }, { href: "/for/real-estate-brokerages", title: "Brokerages" }, { href: "/for/loan-officers", title: "Loan officers" },
+    { href: "/for/appraisers", title: "Appraisers" }, { href: "/for/title-escrow", title: "Title and escrow" },
+  ],
+};
+const AUTO: NavIndustryGroup = { name: "Automotive", group: "Automotive", icon: Car, links: [{ href: "/for/car-dealerships", title: "Car dealerships" }, { href: "/for/auto-service", title: "Service and parts" }] };
+const PROFESSIONAL: NavIndustryGroup = { name: "Professional", group: "Professional services", icon: Briefcase, links: [{ href: "/for/insurance", title: "Insurance agencies" }, { href: "/for/law-firms", title: "Law firms" }] };
+const VENUES: NavIndustryGroup = {
+  name: "Venues", group: "Venues and bookings", icon: CalendarCheck,
+  links: [
+    { href: "/for/event-venues", title: "Event venues" }, { href: "/for/group-dining", title: "Group dining" }, { href: "/for/salons-spas", title: "Salons and spas" },
+    { href: "/for/fitness-studios", title: "Fitness studios" }, { href: "/for/tours-activities", title: "Tours and activities" },
+  ],
+};
+
+export const NAV_INDUSTRY_COLUMNS: NavIndustryGroup[][] = [[HOME], [REAL_ESTATE], [AUTO, PROFESSIONAL], [VENUES]];
+export const NAV_INDUSTRIES: NavIndustryGroup[] = NAV_INDUSTRY_COLUMNS.flat();
 
 export const NAV_MORE = [
   { href: "/live-agents", label: "Live Agents" },

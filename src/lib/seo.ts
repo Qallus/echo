@@ -32,6 +32,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/book", title: "Book a demo", summary: "Schedule a call with the Redial team.", priority: 0.5, change: "monthly" },
   { path: "/signup", title: "Create an account", summary: "Start free with Redial.", priority: 0.6, change: "yearly" },
   { path: "/features", title: "Features", summary: "Everything Redial does, by feature and by industry.", priority: 0.8, change: "monthly" },
+  { path: "/industries", title: "Industries", summary: "How Redial answers for home services, real estate, automotive, professional services, venues and more.", priority: 0.7, change: "monthly" },
   ...LANDINGS.map((l): PublicPage => ({ path: landingPath(l), title: l.name, summary: l.metaDescription, priority: l.kind === "compare" ? 0.6 : 0.7, change: "monthly" })),
   ...AGENT_LANDINGS.map((p): PublicPage => ({ path: agentLandingPath(p), title: p.name, summary: p.metaDescription, priority: 0.5, change: "monthly" })),
   { path: "/trust", title: "Trust", summary: "How Redial keeps calls and data safe, and what it doesn't offer yet.", priority: 0.6, change: "monthly" },

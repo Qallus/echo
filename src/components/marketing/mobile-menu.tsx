@@ -13,7 +13,10 @@ import { AppCard } from "./site-nav";
 
 const SECTIONS: NavProduct[] = [
   ...NAV_PRODUCTS,
-  { name: "Industries", tagline: "Made for your kind of work", icon: Building2, links: NAV_INDUSTRIES.flatMap((g) => g.links.map((l) => ({ ...l, desc: g.name, icon: g.icon }))) },
+  { name: "Industries", tagline: "Made for your kind of work", icon: Building2, links: [
+    { href: "/industries", title: "See all industries", desc: "Every kind of business Redial is set up for", icon: ArrowRight },
+    ...NAV_INDUSTRIES.flatMap((g) => g.links.map((l) => ({ ...l, desc: g.name, icon: g.icon }))),
+  ] },
 ];
 const MORE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = { "/pricing": Tag, "/developers": Code, "/contact": Mail };
 
