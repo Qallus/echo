@@ -23,6 +23,7 @@ import { registerAdminTools } from "./tools/admin";
 import { registerInboxTools } from "./tools/inbox";
 import { registerProspectTools } from "./tools/prospects";
 import { registerTaskTools } from "./tools/tasks";
+import { registerVideoTools } from "./tools/video";
 import { registerResearchTools } from "./tools/research";
 import { registerSocialTools } from "./tools/social";
 import { registerCreativeTools } from "./tools/creatives";
@@ -87,6 +88,7 @@ export async function createEchoServer(ctx: McpContext) {
   registerAdminTools(server, ctx, perms);
   registerMetaTools(server, ctx);
   registerTaskTools(server, ctx, perms);
+  registerVideoTools(server, ctx);
   registerAgentTools(server, ctx);
   return server;
 }

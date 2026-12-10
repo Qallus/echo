@@ -16,7 +16,7 @@ const done = <T extends Result>(r: T): T => { revalidatePath("/admin/bookings");
 const int = (v: unknown, min: number, max: number, d: number) => Math.max(min, Math.min(max, Math.round(Number(v ?? d)) || d));
 
 export async function saveBookingType(id: string | null, input: {
-  name: string; slug?: string; description?: string; minutes: number; location: string; location_detail?: string; buffer_minutes?: number;
+  name: string; slug?: string; description?: string; minutes: number; location: string; location_detail?: string; redial_video?: boolean; buffer_minutes?: number;
   min_notice_hours?: number; max_days_ahead?: number; host_id?: string | null; color?: string; active: boolean; sort?: number;
 }): Promise<Result> {
   await requireStaff("crm.manage");
@@ -27,6 +27,8 @@ export async function saveBookingType(id: string | null, input: {
   const row = {
     name, slug, description: text(input.description, 1000), minutes: int(input.minutes, 5, 480, 30),
     location: ["phone", "video", "in_person"].includes(input.location) ? input.location : "video", location_detail: text(input.location_detail, 300),
+    // Only sent when the form has the switch, so other callers leave it alone.
+    ...(input.redial_video === undefined ? {} : { redial_video: input.location === "video" && Boolean(input.redial_video) }),
     buffer_minutes: int(input.buffer_minutes, 0, 240, 0), min_notice_hours: int(input.min_notice_hours, 0, 720, 4), max_days_ahead: int(input.max_days_ahead, 1, 365, 30),
     host_id: ref(input.host_id), color: text(input.color, 20) ?? "sky", active: Boolean(input.active), sort: int(input.sort, -1000, 1000, 0),
   };

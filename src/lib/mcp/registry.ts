@@ -174,12 +174,13 @@ export const RESOURCES: Resource[] = [
   // -------------------------------------------------------------------------
   {
     name: "booking_type", domain: "bookings", title: "Booking types", audit: "bookings.type",
-    description: "The meetings people can book on the website (length, location, notice, how far ahead).",
+    description: "The meetings people can book on the website (length, location, notice, how far ahead). redial_video gives each video booking its own Redial video room.",
     table: "booking_types", access: { read: "crm.view", write: "crm.manage" },
-    select: "id, name, slug, description, minutes, location, location_detail, buffer_minutes, min_notice_hours, max_days_ahead, host_id, color, active, sort, created_at, updated_at",
+    select: "id, name, slug, description, minutes, location, location_detail, redial_video, buffer_minutes, min_notice_hours, max_days_ahead, host_id, color, active, sort, created_at, updated_at",
     fields: z.object({
       name: s(120).min(1), slug: slug(60), description: s(1000).optional(), minutes: z.number().int().min(5).max(480).optional(),
       location: z.enum(["phone", "video", "in_person"]).optional(), location_detail: s(300).optional(),
+      redial_video: z.boolean().optional().describe("With location video: each booking gets its own Redial video room, linked in the reminders"),
       buffer_minutes: z.number().int().min(0).max(240).optional(), min_notice_hours: z.number().int().min(0).max(720).optional(),
       max_days_ahead: z.number().int().min(1).max(365).optional(), host_id: z.uuid().optional(), color: s(20).optional(),
       active: z.boolean().optional(), sort: z.number().int().min(0).max(1000).optional(),

@@ -16,7 +16,7 @@ export const LOCATIONS = [
 export type LocationKind = (typeof LOCATIONS)[number]["id"];
 
 export type BookingType = {
-  id: string; name: string; slug: string; description: string | null; minutes: number; location: LocationKind; location_detail: string | null;
+  id: string; name: string; slug: string; description: string | null; minutes: number; location: LocationKind; location_detail: string | null; redial_video?: boolean;
   buffer_minutes: number; min_notice_hours: number; max_days_ahead: number; host_id: string | null; color: string; active: boolean; sort: number;
 };
 

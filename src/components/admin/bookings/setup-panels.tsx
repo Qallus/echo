@@ -58,7 +58,7 @@ export function TypesPanel({ types, staff, siteUrl, readOnly }: { types: Booking
 function TypeDialog({ type, staff, onClose }: { type?: BookingType; staff: StaffOption[]; onClose: () => void }) {
   const [f, setF] = useState({
     name: type?.name ?? "", slug: type?.slug ?? "", description: type?.description ?? "", minutes: type?.minutes ?? 30, location: type?.location ?? "video",
-    location_detail: type?.location_detail ?? "", buffer_minutes: type?.buffer_minutes ?? 15, min_notice_hours: type?.min_notice_hours ?? 4,
+    location_detail: type?.location_detail ?? "", redial_video: type?.redial_video ?? false, buffer_minutes: type?.buffer_minutes ?? 15, min_notice_hours: type?.min_notice_hours ?? 4,
     max_days_ahead: type?.max_days_ahead ?? 30, host_id: type?.host_id ?? "", active: type?.active ?? true, sort: type?.sort ?? 0,
   });
   const [error, setError] = useState<string>();
@@ -74,7 +74,15 @@ function TypeDialog({ type, staff, onClose }: { type?: BookingType; staff: Staff
           <div className="space-y-1.5"><Label htmlFor="ty-loc">Where</Label>
             <Pick id="ty-loc" label="Where" value={f.location} onChange={(v) => set({ location: v as BookingType["location"] })} options={LOCATIONS.map((l) => ({ value: l.id, label: l.label }))} />
           </div>
-          <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ty-det">Meeting link, address or number (shown in reminders)</Label><Input id="ty-det" value={f.location_detail} onChange={(e) => set({ location_detail: e.target.value })} /></div>
+          {f.location === "video" && (
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <Switch className="mt-0.5" checked={f.redial_video} onCheckedChange={(v) => set({ redial_video: v })} />
+              <span>Redial video room for each booking<span className="block text-xs text-muted-foreground">Each booking gets its own meeting link, sent in the reminders. It shows under Video.</span></span>
+            </label>
+          )}
+          {!(f.location === "video" && f.redial_video) && (
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ty-det">Meeting link, address or number (shown in reminders)</Label><Input id="ty-det" value={f.location_detail} onChange={(e) => set({ location_detail: e.target.value })} /></div>
+          )}
           <div className="space-y-1.5"><Label htmlFor="ty-host">Host</Label>
             <Pick id="ty-host" label="Host" value={f.host_id} onChange={(v) => set({ host_id: v })} options={[{ value: "", label: "Anyone" }, ...staff.map((s) => ({ value: s.user_id, label: s.name }))]} />
           </div>
