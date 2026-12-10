@@ -84,6 +84,14 @@ export const SERVICES: Service[] = [
     ],
   },
   {
+    id: "livekit", name: "LiveKit (video calls)", description: "Video meetings in Redial. LiveKit is open source and runs as its own Coolify service (server, egress for recordings, and Redis). The API key and secret are the pair in the LiveKit server's config; the webhook URL to set there is https://redial.si/api/webhooks/livekit. Steps: Plans -> Video calls: LiveKit server.",
+    fields: [
+      { key: "LIVEKIT_URL", label: "Server URL", placeholder: "wss://video.redial.si", required: true },
+      { key: "LIVEKIT_API_KEY", label: "API key", placeholder: "API…", required: true },
+      { key: "LIVEKIT_API_SECRET", label: "API secret", secret: true, required: true },
+    ],
+  },
+  {
     id: "google_calendar", name: "Google (Calendar, Gmail, Contacts, Drive)", description: "Lets people connect their Google account: Calendar two-way sync first, then Gmail send, Contacts and Drive. From the Redial Google Cloud project's OAuth client (Web application). Redirect URIs: https://redial.si/api/integrations/google/callback and https://redial.si/api/calendar/google/callback. Setup: docs/Integrations/GOOGLE_CLOUD_TODO.md",
     fields: [
       { key: "GOOGLE_CLIENT_ID", label: "OAuth client ID", placeholder: "….apps.googleusercontent.com", required: true },

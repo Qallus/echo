@@ -1,0 +1,47 @@
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    ports:
+      - "7881:7881"
+      - "7882:7882/udp"
+      - "3478:3478/udp"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+        redis:
+          address: redis:6379
+        keys:
+          ${SERVICE_USER_LIVEKIT}: ${SERVICE_PASSWORD_64_LIVEKIT}
+        turn:
+          enabled: true
+          udp_port: 3478
+          domain: video.redial.si
+        webhook:
+          api_key: ${SERVICE_USER_LIVEKIT}
+          urls:
+            - https://redial.si/api/webhooks/livekit
+    depends_on:
+      - redis
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+  egress:
+    image: livekit/egress:latest
+    restart: unless-stopped
+    cap_add:
+      - SYS_ADMIN
+    environment:
+      EGRESS_CONFIG_BODY: |
+        api_key: ${SERVICE_USER_LIVEKIT}
+        api_secret: ${SERVICE_PASSWORD_64_LIVEKIT}
+        ws_url: ws://livekit:7880
+        redis:
+          address: redis:6379
+    depends_on:
+      - livekit
+      - redis

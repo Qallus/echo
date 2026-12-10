@@ -1,6 +1,6 @@
 import {
   AudioLines, AudioWaveform, Bot, CalendarDays, Cloud, CalendarSync, Compass, Contact, FileText, Handshake, Headset, Home, IdCard, KanbanSquare,
-  LayoutTemplate, ListChecks, Mail, MessageSquareText, Palette, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Workflow,
+  LayoutTemplate, ListChecks, Mail, MessageSquareText, Palette, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Video, Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -43,6 +43,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "library", href: "/studio?tab=library", label: "Greetings", icon: AudioWaveform, defaultTab: true },
       { key: "sms", href: "/sms", label: "SMS", icon: MessageSquareText, crm: true },
       { key: "email", href: "/email", label: "Emails", icon: Mail, crm: true },
+      { key: "video", href: "/video", label: "Video", icon: Video, staff: true },
       { key: "notifications", href: "/notifications", label: "Notifications", icon: Bell },
     ],
   },
