@@ -28,7 +28,9 @@ export async function startTranscription(supabase: SupabaseClient, recordingId: 
 
 // Downloads the audio, transcribes it with the configured provider, and
 // replaces the transcript. Runs after the HTTP response (see /api/transcribe).
-export async function runTranscription(supabase: SupabaseClient, recordingId: string): Promise<void> {
+// afterTranscript runs once the transcript is saved and before the summary
+// (video meetings use it to put real names on the speakers).
+export async function runTranscription(supabase: SupabaseClient, recordingId: string, opts: { afterTranscript?: () => Promise<void> } = {}): Promise<void> {
   try {
     const { data: rec, error } = await supabase
       .from("recordings").select("storage_path, duration_sec, workspace_id, summary_template").eq("id", recordingId).single();
@@ -59,6 +61,8 @@ export async function runTranscription(supabase: SupabaseClient, recordingId: st
     if (base > 0) await supabase.from("transcript_segments").delete().eq("recording_id", recordingId).lt("position", base);
 
     if (result.durationSec && !rec.duration_sec) await supabase.from("recordings").update({ duration_sec: result.durationSec }).eq("id", recordingId);
+
+    if (opts.afterTranscript) await opts.afterTranscript().catch((e) => console.error(`[transcribe] after transcript ${recordingId}:`, e));
 
     // Summary, action items and highlights, in the template picked when it was
     // saved (Adaptive if none). A failed summary doesn't fail the transcript;

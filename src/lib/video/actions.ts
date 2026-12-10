@@ -10,6 +10,7 @@ import { siteUrl } from "@/lib/notify/senders";
 import { createClient } from "@/lib/supabase/server";
 import { sendCancellation, sendInvite, type InviteMeeting } from "./invites";
 import { liveKitConfig, roomService } from "./livekit";
+import { startAudioEgress, stopEgress, storageConfig } from "./recording";
 
 // Video step 2: members start, end and chat in meetings. Every write goes
 // through the person's own client, so RLS decides (host or workspace
@@ -176,4 +177,62 @@ export async function cancelMeeting(meetingId: string, timeZone: string): Promis
   revalidatePath("/video");
   revalidatePath(`/video/${meetingId}`);
   return { ok: true, data: { told } };
+}
+
+/** Starts recording the meeting (host or workspace owner/admin). Everyone in it sees a Recording badge. */
+export async function startRecording(meetingId: string): Promise<Result> {
+  if (!isUuid(meetingId)) return { ok: false, error: "Which meeting?" };
+  const g = await guard();
+  if (!g.ok) return { ok: false, error: g.error };
+  const [cfg, store] = await Promise.all([liveKitConfig(), storageConfig()]);
+  if (!cfg) return { ok: false, error: "The video server isn't connected." };
+  if (!store) return { ok: false, error: "Recording isn't set up yet: add the storage key in Admin → Settings → Integrations → Video." };
+  const { data: m } = await g.supabase.from("video_meetings").select("id, workspace_id, room_name, status, record").eq("id", meetingId).maybeSingle();
+  if (!m || m.status !== "live") return { ok: false, error: "The meeting isn't on." };
+  if (m.record === "off") return { ok: false, error: "Recording is turned off for this meeting." };
+  const { data: running } = await g.supabase.from("video_egresses").select("egress_id").eq("meeting_id", m.id).eq("status", "active").limit(1);
+  if (running?.length) return { ok: true, data: null };
+
+  const recordingId = crypto.randomUUID();
+  const storagePath = `${m.workspace_id}/${recordingId}/meeting.ogg`;
+  let egressId: string;
+  try { egressId = await startAudioEgress(cfg, store, m.room_name, storagePath); }
+  catch (e) { console.error("[video] start recording:", e instanceof Error ? e.message : e); return { ok: false, error: "The recorder couldn't start. Try again in a moment." }; }
+  const { error } = await g.supabase.from("video_egresses").insert({ egress_id: egressId, meeting_id: m.id, recording_id: recordingId, storage_path: storagePath, started_by: g.user.id });
+  if (error) {
+    await stopEgress(cfg, egressId).catch(() => {});
+    return { ok: false, error: "Only the host or a workspace admin can record." };
+  }
+  return { ok: true, data: null };
+}
+
+/** Stops the meeting's recording. The transcript and summary follow a minute or two later. */
+export async function stopRecording(meetingId: string): Promise<Result> {
+  if (!isUuid(meetingId)) return { ok: false, error: "Which meeting?" };
+  const g = await guard();
+  if (!g.ok) return { ok: false, error: g.error };
+  const cfg = await liveKitConfig();
+  if (!cfg) return { ok: false, error: "The video server isn't connected." };
+  const { data: m } = await g.supabase.from("video_meetings").select("id, host_id, workspace_id").eq("id", meetingId).maybeSingle();
+  if (!m) return { ok: false, error: "Meeting not found." };
+  const { data: member } = await g.supabase.from("workspace_members").select("role").eq("workspace_id", m.workspace_id).eq("user_id", g.user.id).maybeSingle();
+  if (m.host_id !== g.user.id && member?.role !== "owner" && member?.role !== "admin") return { ok: false, error: "Only the host or a workspace admin can stop the recording." };
+  const { data: running } = await g.supabase.from("video_egresses").select("egress_id").eq("meeting_id", m.id).eq("status", "active");
+  await Promise.all((running ?? []).map((r) => stopEgress(cfg, r.egress_id).catch((e) => console.error("[video] stop recording:", e instanceof Error ? e.message : e))));
+  return { ok: true, data: null };
+}
+
+export type SpeakerTurn = { identity: string; start: number; end: number }; // epoch ms
+
+/** Who was talking when, from a member's browser while recording, to name the transcript's speakers. */
+export async function saveSpeakerTurns(meetingId: string, turns: SpeakerTurn[]): Promise<Result> {
+  if (!isUuid(meetingId)) return { ok: false, error: "Which meeting?" };
+  const rows = (Array.isArray(turns) ? turns : []).slice(0, 500)
+    .filter((t) => typeof t?.identity === "string" && t.identity.length <= 100 && Number.isFinite(t.start) && Number.isFinite(t.end) && t.end >= t.start && t.end - t.start < 3_600_000)
+    .map((t) => ({ meeting_id: meetingId, identity: t.identity, started_at: new Date(t.start).toISOString(), ended_at: new Date(t.end).toISOString() }));
+  if (!rows.length) return { ok: true, data: null };
+  const g = await guard();
+  if (!g.ok) return { ok: false, error: g.error };
+  const { error } = await g.supabase.from("video_speaker_turns").insert(rows);
+  return error ? { ok: false, error: "Couldn't save." } : { ok: true, data: null };
 }

@@ -4,7 +4,7 @@ import type { MentionedDate, VisualItem, VisualKind } from "./visuals";
 
 import type { ProfileDetail } from "@/lib/profile-details";
 
-export type RecordingSource = "phone_call" | "meeting" | "upload" | "desktop";
+export type RecordingSource = "phone_call" | "meeting" | "upload" | "desktop" | "video_call";
 export type RecordingStatus = "none" | "processing" | "generated" | "failed";
 export type WorkspaceRole = "owner" | "admin" | "member";
 
@@ -92,4 +92,5 @@ export const SOURCES: Record<RecordingSource, { label: string; slug: string }> =
   meeting: { label: "Meetings", slug: "meetings" },
   upload: { label: "Uploads", slug: "uploads" },
   desktop: { label: "Desktop", slug: "desktop" },
+  video_call: { label: "Video calls", slug: "video-calls" },
 };

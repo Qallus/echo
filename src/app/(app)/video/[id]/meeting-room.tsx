@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarX, Link2, PhoneOff } from "lucide-react";
 import { LocalDate } from "@/components/local-date";
 import { Button } from "@/components/ui/button";
+import { RecordButton, SpeakerLog } from "@/components/video/recording";
 import { JoinScreen, VideoRoom, type Choices, type Conn } from "@/components/video/room";
 import { cancelMeeting, endMeeting, saveChatMessage } from "@/lib/video/actions";
 import { WaitingRoom } from "./waiting-room";
@@ -13,7 +14,7 @@ import { WaitingRoom } from "./waiting-room";
 // the room. Whoever runs it (host, owner or admin) also lets guests in from
 // the waiting room and can end it for everyone.
 
-export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, scheduledStart }: { meetingId: string; title: string; name: string; canEnd: boolean; joinCode: string; scheduledStart: string | null }) {
+export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, scheduledStart, record }: { meetingId: string; title: string; name: string; canEnd: boolean; joinCode: string; scheduledStart: string | null; record: "off" | "ask" | "auto" }) {
   const router = useRouter();
   const [choices, setChoices] = useState<Choices | null>(null);
   const [conn, setConn] = useState<Conn | null>(null);
@@ -44,7 +45,10 @@ export function MeetingRoom({ meetingId, title, name, canEnd, joinCode, schedule
 
       {!conn
         ? <JoinScreen name={name} onJoin={join} error={error} onDeviceError={() => setError("Your camera or microphone couldn't start. Check your browser's permissions.")} />
-        : <VideoRoom conn={conn} choices={choices} onLeave={() => router.push("/video")} onError={() => setError("The connection to the meeting dropped.")} onLine={keepLine} />}
+        : <VideoRoom conn={conn} choices={choices} onLeave={() => router.push("/video")} onError={() => setError("The connection to the meeting dropped.")} onLine={keepLine}
+            tools={canEnd && record !== "off" ? <RecordButton meetingId={meetingId} auto={record === "auto"} /> : null}>
+            <SpeakerLog meetingId={meetingId} />
+          </VideoRoom>}
     </div>
   );
 }

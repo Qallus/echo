@@ -89,6 +89,10 @@ export const SERVICES: Service[] = [
       { key: "LIVEKIT_URL", label: "Server URL", placeholder: "wss://video.redial.si", required: true },
       { key: "LIVEKIT_API_KEY", label: "API key", placeholder: "API…", required: true },
       { key: "LIVEKIT_API_SECRET", label: "API secret", secret: true, required: true },
+      // Recording: egress saves the meeting audio into Supabase Storage over its S3 protocol.
+      { key: "VIDEO_S3_ACCESS_KEY_ID", label: "Storage access key ID (recording; Supabase S3 key)" },
+      { key: "VIDEO_S3_SECRET_ACCESS_KEY", label: "Storage secret access key (recording)", secret: true },
+      { key: "VIDEO_S3_REGION", label: "Storage region (recording)", placeholder: "us-east-1" },
     ],
   },
   {

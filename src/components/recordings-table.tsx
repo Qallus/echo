@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { ViewSwitcher } from "@/components/admin/crm/crm-kit";
 import { QuickActionBar } from "@/components/collection/quick-action-bar";
 
-const sourceIcon = { phone_call: Phone, meeting: Video, upload: Upload, desktop: Monitor };
+const sourceIcon = { phone_call: Phone, meeting: Video, upload: Upload, desktop: Monitor, video_call: Video };
 const typeLabel = (r: Recording) => SOURCES[r.source].label.replace(/s$/, "");
 
 type View = "list" | "table" | "kanban" | "calendar" | "cards";

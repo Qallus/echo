@@ -48,7 +48,7 @@ const speechCtor = () => {
 };
 type Hit = DashEntry | (DashEntry & { recording: true });
 const recordingEntry = (r: SearchRecording): Hit => ({
-  cat: "recordings", title: r.title, href: `/recordings/${r.id}`, icon: r.source === "phone_call" ? "phone" : r.source === "meeting" ? "video" : "file-audio",
+  cat: "recordings", title: r.title, href: `/recordings/${r.id}`, icon: r.source === "phone_call" ? "phone" : r.source === "meeting" || r.source === "video_call" ? "video" : "file-audio",
   desc: `Recording · ${new Date(r.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`, recording: true,
 });
 

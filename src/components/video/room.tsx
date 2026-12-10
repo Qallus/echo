@@ -3,6 +3,7 @@
 import "@livekit/components-styles";
 import { useEffect, useRef } from "react";
 import { LiveKitRoom, PreJoin, VideoConference, useChat, useRoomContext } from "@livekit/components-react";
+import { RecordingBadge } from "./recording";
 
 // The pieces members and guests share: the device check (camera, mic, name)
 // and the room itself (LiveKit's video grid, screen share, chat and devices).
@@ -25,13 +26,13 @@ export function JoinScreen({ name, label = "Join meeting", onJoin, error, onDevi
   );
 }
 
-/** The live room. onLine is called once for each chat line this person sends. */
-export function VideoRoom({ conn, choices, onLeave, onError, onLine }: {
-  conn: Conn; choices: Choices | null; onLeave: () => void; onError: () => void; onLine: (text: string) => void;
+/** The live room. onLine is called once for each chat line this person sends; tools sit at the top right. */
+export function VideoRoom({ conn, choices, onLeave, onError, onLine, tools, children }: {
+  conn: Conn; choices: Choices | null; onLeave: () => void; onError: () => void; onLine: (text: string) => void; tools?: React.ReactNode; children?: React.ReactNode;
 }) {
   return (
     <LiveKitRoom
-      className="min-h-0 flex-1"
+      className="relative min-h-0 flex-1"
       serverUrl={conn.url} token={conn.token} connect
       audio={choices?.audioEnabled ? { deviceId: choices.audioDeviceId || undefined } : false}
       video={choices?.videoEnabled ? { deviceId: choices.videoDeviceId || undefined } : false}
@@ -39,7 +40,12 @@ export function VideoRoom({ conn, choices, onLeave, onError, onLine }: {
       onError={onError}
     >
       <VideoConference />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-3">
+        <RecordingBadge />
+        <div className="pointer-events-auto ml-auto">{tools}</div>
+      </div>
       <KeepChat onLine={onLine} />
+      {children}
     </LiveKitRoom>
   );
 }
