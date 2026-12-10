@@ -24,8 +24,8 @@ export function SiteNav() {
             <div className="grid w-[min(1280px,calc(100vw-2rem))] grid-cols-4 gap-2 p-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_13rem]">
               {NAV_PRODUCTS.map(({ name, tagline, icon: Icon, links }) => (
                 <div key={name} className="min-w-0 p-1">
-                  <div className="flex items-center gap-2.5 px-2 pt-1 pb-3">
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-foreground text-background"><Icon className="size-4" /></span>
+                  <div className="flex items-start gap-2 px-2 pt-1 pb-3">
+                    <Icon className="mt-0.5 size-4 shrink-0" />
                     <div className="leading-tight">
                       <p className="text-sm font-semibold">{name}</p>
                       <p className="text-xs text-muted-foreground">{tagline}</p>
@@ -35,7 +35,7 @@ export function SiteNav() {
                     {links.map(({ href, title, desc, icon: LinkIcon }) => (
                       <li key={href}>
                         <NavigationMenuLink render={<Link href={href} />} className="items-start gap-3 px-2 py-2">
-                          <LinkIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                          <LinkIcon className="mt-1 size-3.5 shrink-0 text-muted-foreground" />
                           <span className="min-w-0">
                             <span className="block font-medium">{title}</span>
                             <span className="block truncate text-xs text-muted-foreground"><Named text={desc} /></span>
