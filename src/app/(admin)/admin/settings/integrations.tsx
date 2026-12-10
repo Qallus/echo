@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { AudioLines, CheckCircle2, CircleDashed, Cloud, Copy, CreditCard, Globe, KeyRound, LayoutGrid, MessagesSquare, PlugZap, Share2, Sparkles, Webhook, X } from "lucide-react";
+import { AudioLines, CheckCircle2, CircleDashed, Cloud, Copy, CreditCard, Globe, KeyRound, LayoutGrid, MessagesSquare, PlugZap, Share2, Sparkles, Video, Webhook, X, Boxes } from "lucide-react";
 import { WebSearchPanel } from "./web-search-panel";
 import { useSidebar } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
@@ -103,13 +103,14 @@ const GROUPS: Group[] = [
   { id: "microsoft", title: "Microsoft", desc: "Connect Outlook, OneDrive and Teams.", icon: LayoutGrid, ids: ["microsoft_calendar"] },
   { id: "social", title: "Social media", desc: "Posting to LinkedIn, Facebook and Instagram.", icon: Share2, ids: ["linkedin", "meta"] },
   { id: "redial", title: "Redial", desc: "The voice gateway, the mobile app and scheduled jobs.", icon: AudioLines, ids: ["redial", "mobile", "cron"] },
-  { id: "automation", title: "Automation and other", desc: "Webhook signing and anything else.", icon: Webhook, ids: ["automation"] },
+  { id: "video", title: "Video", desc: "The LiveKit server behind video meetings.", icon: Video, ids: ["livekit"] },
+  { id: "automation", title: "Automation", desc: "Signing for Automation rule webhooks.", icon: Webhook, ids: ["automation"] },
 ];
-// Any service not placed above still shows, under Automation and other.
+// A service not placed above shows under Other (the item appears only when there is one).
 const ALL_GROUPS = (): Group[] => {
   const placed = new Set(GROUPS.flatMap((g) => g.ids));
   const rest = SERVICES.filter((s) => !placed.has(s.id)).map((s) => s.id);
-  return GROUPS.map((g) => (g.id === "automation" ? { ...g, ids: [...g.ids, ...rest] } : g));
+  return rest.length ? [...GROUPS, { id: "other", title: "Other", desc: "Services not in a category yet.", icon: Boxes, ids: rest }] : GROUPS;
 };
 
 const isSet = (s: Service, state: Record<string, KeyState>) => s.fields.filter((f) => f.required).every((f) => state[f.key]?.source);

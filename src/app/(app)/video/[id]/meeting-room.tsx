@@ -1,21 +1,18 @@
 "use client";
 
-import "@livekit/components-styles";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { LiveKitRoom, PreJoin, VideoConference, useChat, useRoomContext } from "@livekit/components-react";
-import { ArrowLeft, PhoneOff } from "lucide-react";
+import { ArrowLeft, Link2, PhoneOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { JoinScreen, VideoRoom, type Choices, type Conn } from "@/components/video/room";
 import { endMeeting, saveChatMessage } from "@/lib/video/actions";
+import { WaitingRoom } from "./waiting-room";
 
-// The meeting, full screen: a device check first (camera, mic, name), then the
-// room with LiveKit's ready-made video grid, screen share, chat and device
-// settings. Chat lines the person sends are kept with the meeting.
+// The meeting for workspace members, full screen: a device check first, then
+// the room. Whoever runs it (host, owner or admin) also lets guests in from
+// the waiting room and can end it for everyone.
 
-type Choices = { username: string; videoEnabled: boolean; audioEnabled: boolean; videoDeviceId: string; audioDeviceId: string };
-type Conn = { url: string; token: string };
-
-export function MeetingRoom({ meetingId, title, name, canEnd }: { meetingId: string; title: string; name: string; canEnd: boolean }) {
+export function MeetingRoom({ meetingId, title, name, canEnd, joinCode }: { meetingId: string; title: string; name: string; canEnd: boolean; joinCode: string }) {
   const router = useRouter();
   const [choices, setChoices] = useState<Choices | null>(null);
   const [conn, setConn] = useState<Conn | null>(null);
@@ -29,36 +26,32 @@ export function MeetingRoom({ meetingId, title, name, canEnd }: { meetingId: str
     setChoices(c);
     setConn({ url: body.url, token: body.token });
   }
+  const keepLine = useCallback((text: string) => { void saveChatMessage(meetingId, text); }, [meetingId]);
 
   return (
     <div data-lk-theme="default" className="fixed inset-0 z-50 flex flex-col bg-[#111]">
-      <header className="flex items-center gap-3 border-b border-white/10 px-4 py-2 text-white">
+      <header className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-2 text-white">
         <Button variant="ghost" size="sm" className="text-white hover:bg-white/10 hover:text-white" onClick={() => router.push("/video")}><ArrowLeft /> Meetings</Button>
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h1>
+        {canEnd && <WaitingRoom meetingId={meetingId} />}
+        <CopyLink code={joinCode} />
         {canEnd && conn && <EndButton meetingId={meetingId} onEnded={() => router.push(`/video/${meetingId}`)} />}
       </header>
 
-      {!conn ? (
-        <div className="grid flex-1 place-items-center overflow-auto p-4">
-          <div className="w-full max-w-xl">
-            <PreJoin defaults={{ username: name, videoEnabled: true, audioEnabled: true }} joinLabel="Join meeting" userLabel="Your name" onSubmit={(c) => join(c as Choices)} onError={() => setError("Your camera or microphone couldn't start. Check your browser's permissions.")} />
-            {error && <p className="mt-3 text-center text-sm text-red-400">{error}</p>}
-          </div>
-        </div>
-      ) : (
-        <LiveKitRoom
-          className="min-h-0 flex-1"
-          serverUrl={conn.url} token={conn.token} connect
-          audio={choices?.audioEnabled ? { deviceId: choices.audioDeviceId || undefined } : false}
-          video={choices?.videoEnabled ? { deviceId: choices.videoDeviceId || undefined } : false}
-          onDisconnected={() => router.push("/video")}
-          onError={() => setError("The connection to the meeting dropped.")}
-        >
-          <VideoConference />
-          <KeepChat meetingId={meetingId} />
-        </LiveKitRoom>
-      )}
+      {!conn
+        ? <JoinScreen name={name} onJoin={join} error={error} onDeviceError={() => setError("Your camera or microphone couldn't start. Check your browser's permissions.")} />
+        : <VideoRoom conn={conn} choices={choices} onLeave={() => router.push("/video")} onError={() => setError("The connection to the meeting dropped.")} onLine={keepLine} />}
     </div>
+  );
+}
+
+function CopyLink({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button size="sm" variant="ghost" className="text-white hover:bg-white/10 hover:text-white"
+      onClick={() => { void navigator.clipboard.writeText(`${location.origin}/m/${code}`); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+      <Link2 /> {copied ? "Link copied" : "Copy guest link"}
+    </Button>
   );
 }
 
@@ -74,19 +67,4 @@ function EndButton({ meetingId, onEnded }: { meetingId: string; onEnded: () => v
       </Button>
     </div>
   );
-}
-
-// Saves each chat line this person sends (LiveKit shares one chat stream per room).
-function KeepChat({ meetingId }: { meetingId: string }) {
-  const room = useRoomContext();
-  const { chatMessages } = useChat();
-  const saved = useRef(new Set<string>());
-  useEffect(() => {
-    for (const m of chatMessages) {
-      if (saved.current.has(m.id) || m.from?.identity !== room.localParticipant.identity) continue;
-      saved.current.add(m.id);
-      void saveChatMessage(meetingId, m.message);
-    }
-  }, [chatMessages, meetingId, room]);
-  return null;
 }

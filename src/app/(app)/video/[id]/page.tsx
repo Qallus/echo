@@ -17,7 +17,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   const user = await requireUser();
   const supabase = await createClient();
   if (!(await isStaff(supabase))) notFound();
-  const { data: m } = await supabase.from("video_meetings").select("id, title, status, host_id, workspace_id, started_at, ended_at").eq("id", id).maybeSingle();
+  const { data: m } = await supabase.from("video_meetings").select("id, title, status, host_id, workspace_id, started_at, ended_at, join_code").eq("id", id).maybeSingle();
   if (!m) notFound();
 
   if (m.status === "ended" || m.status === "canceled") {
@@ -38,5 +38,5 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
     getMyProfile(),
   ]);
   const canEnd = m.host_id === user.id || member?.role === "owner" || member?.role === "admin";
-  return <MeetingRoom meetingId={m.id} title={m.title} name={profile.fullName || user.email.split("@")[0]} canEnd={canEnd} />;
+  return <MeetingRoom meetingId={m.id} title={m.title} name={profile.fullName || user.email.split("@")[0]} canEnd={canEnd} joinCode={m.join_code} />;
 }

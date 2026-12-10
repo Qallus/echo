@@ -64,3 +64,17 @@ export async function saveChatMessage(meetingId: string, body: string): Promise<
   const { error } = await g.supabase.from("video_messages").insert({ meeting_id: meetingId, participant_id: me.id, name: me.name, body: text });
   return error ? { ok: false, error: "Couldn't save the message." } : { ok: true, data: null };
 }
+
+/** Lets waiting guests in, or turns them away. RLS allows only whoever runs the meeting. */
+export async function letGuestsIn(meetingId: string, participantIds: string[], admit: boolean): Promise<Result> {
+  const ids = participantIds.filter(isUuid).slice(0, 100);
+  if (!isUuid(meetingId) || !ids.length) return { ok: false, error: "Who?" };
+  const g = await guard();
+  if (!g.ok) return { ok: false, error: g.error };
+  const { data, error } = await g.supabase.from("video_participants")
+    .update(admit ? { admitted: true } : { denied_at: "now", left_at: "now" })
+    .eq("meeting_id", meetingId).eq("role", "guest").in("id", ids).select("id");
+  if (error) return { ok: false, error: "Couldn't update the waiting room." };
+  if (!data?.length) return { ok: false, error: "Only the host or a workspace admin can let guests in." };
+  return { ok: true, data: null };
+}
