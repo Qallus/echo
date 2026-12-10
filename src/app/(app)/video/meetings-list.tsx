@@ -8,7 +8,7 @@ import { CollectionView } from "@/components/collection/collection-view";
 import { LocalDate } from "@/components/local-date";
 import { cn } from "@/lib/utils";
 import { startMeeting } from "@/lib/video/actions";
-import { ScheduleButton } from "./schedule-sheet";
+import { ScheduleButton } from "@/components/video/schedule-sheet";
 
 // Video meetings in the shared list layout: upcoming, live now and past.
 

@@ -6,6 +6,7 @@ import { ArrowLeft, Ban, Briefcase, CalendarClock, Check, CheckSquare, ChevronRi
 import { UserAvatar } from "@/components/profile/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ScheduleButton } from "@/components/video/schedule-sheet";
 import { Input } from "@/components/ui/input";
 import { moveDeal } from "@/lib/admin/actions/crm";
 import { addDealStep, toggleDealStep, updateDeal } from "@/lib/admin/actions/crm-pipeline";
@@ -28,8 +29,8 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-US", { month: 
 // The opportunity workspace (Channel-Cast's opportunity-detail): stage path
 // gated by required Next Steps, click-to-edit fields, guidance, the activity
 // timeline, and close won / lost.
-export function OpportunityWorkspace({ deal, contact, staff, history, activities, stageConfig, readOnly }: {
-  deal: Deal; contact: Contact | null; staff: StaffOption[]; history: DealHistory[]; activities: Activity[]; stageConfig: StageConfig; readOnly: boolean;
+export function OpportunityWorkspace({ deal, contact, staff, history, activities, stageConfig, readOnly, canVideo = false }: {
+  deal: Deal; contact: Contact | null; staff: StaffOption[]; history: DealHistory[]; activities: Activity[]; stageConfig: StageConfig; readOnly: boolean; canVideo?: boolean;
 }) {
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [closing, setClosing] = useState<"won" | "lost" | null>(null);
@@ -88,6 +89,7 @@ export function OpportunityWorkspace({ deal, contact, staff, history, activities
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {needsNextStep(deal) && <Badge variant="outline" className="gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300"><CircleAlert className="size-3" /> No next step</Badge>}
+            {canVideo && !readOnly && <ScheduleButton startNow label="Video call" preset={{ title: `Video call: ${deal.title}`, guests: contact?.email ?? "", contactId: contact?.id ?? null, dealId: deal.id }} />}
             {!readOnly && !closed && <Button size="sm" variant="outline" onClick={() => setClosing("won")}><Trophy /> Closed Won</Button>}
             {!readOnly && !closed && <Button size="sm" variant="outline" onClick={() => setClosing("lost")}><Ban /> Closed Lost</Button>}
           </div>

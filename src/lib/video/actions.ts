@@ -8,6 +8,7 @@ import { linksForEvent, pushDeletes, pushEventChange } from "@/lib/google/calend
 import { msPushDeletes, msPushEventChange } from "@/lib/microsoft/calendar-sync";
 import { siteUrl } from "@/lib/notify/senders";
 import { createClient } from "@/lib/supabase/server";
+import { matchContacts } from "./crm";
 import { sendCancellation, sendInvite, type InviteMeeting } from "./invites";
 import { liveKitConfig, roomService } from "./livekit";
 import { startAudioEgress, stopEgress, storageConfig } from "./recording";
@@ -79,15 +80,27 @@ export async function letGuestsIn(meetingId: string, participantIds: string[], a
   if (!g.ok) return { ok: false, error: g.error };
   const { data, error } = await g.supabase.from("video_participants")
     .update(admit ? { admitted: true } : { denied_at: "now", left_at: "now" })
-    .eq("meeting_id", meetingId).eq("role", "guest").in("id", ids).select("id");
+    .eq("meeting_id", meetingId).eq("role", "guest").in("id", ids).select("id, email, contact_id");
   if (error) return { ok: false, error: "Couldn't update the waiting room." };
   if (!data?.length) return { ok: false, error: "Only the host or a workspace admin can let guests in." };
+  // Guests who gave an email the host has as a contact: the meeting goes on that contact's timeline.
+  if (admit) {
+    const found = await matchContacts(g.supabase, data.filter((p) => p.email && !p.contact_id).map((p) => p.email!));
+    await Promise.all(data.filter((p) => p.email && found.has(p.email.toLowerCase())).map((p) =>
+      g.supabase.from("video_participants").update({ contact_id: found.get(p.email!.toLowerCase())! }).eq("id", p.id)));
+  }
   return { ok: true, data: null };
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-export type ScheduleInput = { title?: string; startsAt: string; minutes: number; guests: string[]; lobby: boolean; addToCalendar: boolean; timeZone: string };
+export type ScheduleInput = {
+  title?: string; startsAt: string; minutes: number; guests: string[]; lobby: boolean; addToCalendar: boolean; timeZone: string;
+  /** Start it now instead (no calendar entry; guests are emailed a link to join now). */
+  now?: boolean;
+  /** Started from a contact or deal: the meeting is linked to it. */
+  contactId?: string | null; dealId?: string | null;
+};
 
 /**
  * Schedules a meeting for later: invited guests each get their own link
@@ -98,7 +111,8 @@ export type ScheduleInput = { title?: string; startsAt: string; minutes: number;
 export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id: string; link: string; invited: number; failed: string[] }>> {
   const g = await guard();
   if (!g.ok) return { ok: false, error: g.error };
-  const start = new Date(input.startsAt);
+  const now = Boolean(input.now);
+  const start = now ? new Date() : new Date(input.startsAt);
   if (Number.isNaN(start.getTime())) return { ok: false, error: "Pick a date and time." };
   if (start.getTime() < Date.now() - 5 * 60_000) return { ok: false, error: "That time has already passed." };
   const minutes = Math.round(Number(input.minutes));
@@ -112,20 +126,32 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
   const ws = (await listWorkspaces()).find((w) => w.isPersonal);
   if (!ws) return { ok: false, error: "No workspace to hold the meeting in." };
   const title = (input.title ?? "").trim().slice(0, 200) || "Video call";
+
+  // A contact or deal it was started from, if this person can see it (RLS).
+  const [{ data: deal }, { data: contact }] = await Promise.all([
+    input.dealId && isUuid(input.dealId) ? g.supabase.from("crm_deals").select("id, contact_id").eq("id", input.dealId).maybeSingle() : Promise.resolve({ data: null }),
+    input.contactId && isUuid(input.contactId) ? g.supabase.from("crm_contacts").select("id").eq("id", input.contactId).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const contactId = contact?.id ?? deal?.contact_id ?? null;
+
   const { data: m, error } = await g.supabase.from("video_meetings")
-    .insert({ workspace_id: ws.id, host_id: g.user.id, title, status: "scheduled", lobby: Boolean(input.lobby), scheduled_start: start.toISOString(), scheduled_end: end.toISOString() })
+    .insert({
+      workspace_id: ws.id, host_id: g.user.id, title, lobby: Boolean(input.lobby), contact_id: contactId, deal_id: deal?.id ?? null,
+      ...(now ? { status: "live", started_at: "now" } : { status: "scheduled", scheduled_start: start.toISOString(), scheduled_end: end.toISOString() }),
+    })
     .select("id, join_code").single();
   if (error || !m) return { ok: false, error: "Couldn't schedule the meeting." };
   const link = siteUrl(`/m/${m.join_code}`);
 
   // Each guest's own link: their participant id plus a key only they get.
   const keys = new Map(guests.map((e) => [e, randomBytes(24).toString("hex")]));
+  const known = await matchContacts(g.supabase, guests, contactId);
   const { data: rows } = guests.length ? await g.supabase.from("video_participants").insert(guests.map((e) => ({
-    meeting_id: m.id, role: "guest", name: e.split("@")[0].slice(0, 120), email: e, admitted: true, invited_at: "now",
+    meeting_id: m.id, role: "guest", name: e.split("@")[0].slice(0, 120), email: e, admitted: true, invited_at: "now", contact_id: known.get(e) ?? null,
     guest_key_hash: createHash("sha256").update(keys.get(e)!).digest("hex"),
   }))).select("id, email") : { data: [] as { id: string; email: string | null }[] };
 
-  if (input.addToCalendar) {
+  if (input.addToCalendar && !now) {
     const { data: ev } = await g.supabase.from("calendar_events").insert({
       workspace_id: ws.id, kind: "appointment", title, starts_at: start.toISOString(), ends_at: end.toISOString(), all_day: false,
       location: siteUrl(`/video/${m.id}`), notes: `Redial video meeting.\nGuest link: ${link}`, attendees: guests.slice(0, 30),
@@ -138,7 +164,7 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
   }
 
   const profile = await getMyProfile();
-  const meeting: InviteMeeting = { id: m.id, title, start, end, timeZone: input.timeZone, host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null };
+  const meeting: InviteMeeting = { id: m.id, title, start, end, timeZone: input.timeZone, host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null, now };
   const failed: string[] = [];
   await Promise.all((rows ?? []).map(async (r) => {
     if (!r.email) return;

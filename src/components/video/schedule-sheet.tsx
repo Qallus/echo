@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, Check, Copy } from "lucide-react";
+import { CalendarPlus, Check, Copy, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -14,8 +14,12 @@ import { TimePicker } from "@/components/ui/time-picker";
 import { scheduleMeeting } from "@/lib/video/actions";
 import { cn } from "@/lib/utils";
 
-// Schedule a meeting for later: when, how long, who to invite. Invited guests
-// get their own link by email (with a calendar file) and skip the waiting room.
+// Start a meeting now or schedule it: when, how long, who to invite. Invited
+// guests get their own link by email (with a calendar file when it's later)
+// and skip the waiting room. From a contact or deal it opens filled in, and
+// the meeting is linked to that record.
+
+export type MeetingPreset = { title?: string; guests?: string; contactId?: string | null; dealId?: string | null };
 
 const LENGTHS = [15, 30, 45, 60, 90];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -29,9 +33,12 @@ function nextSlot() {
 
 type Done = { id: string; link: string; invited: number; failed: string[] };
 
-export function ScheduleButton() {
+export function ScheduleButton({ preset, label = "Schedule", startNow = false, variant = "outline" }: {
+  preset?: MeetingPreset; label?: string; startNow?: boolean; variant?: "outline" | "default";
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(startNow);
   const [title, setTitle] = useState("");
   const [slot, setSlot] = useState(nextSlot);
   const [minutes, setMinutes] = useState(30);
@@ -43,7 +50,7 @@ export function ScheduleButton() {
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
 
-  function reset() { setTitle(""); setSlot(nextSlot()); setMinutes(30); setGuests(""); setLobby(true); setCalendar(true); setError(null); setDone(null); setCopied(false); }
+  function reset() { setNow(startNow); setTitle(preset?.title ?? ""); setSlot(nextSlot()); setMinutes(30); setGuests(preset?.guests ?? ""); setLobby(true); setCalendar(true); setError(null); setDone(null); setCopied(false); }
 
   function submit() {
     setError(null);
@@ -51,10 +58,12 @@ export function ScheduleButton() {
     if (Number.isNaN(startsAt.getTime())) { setError("Pick a date and time."); return; }
     start(async () => {
       const r = await scheduleMeeting({
-        title, startsAt: startsAt.toISOString(), minutes, lobby, addToCalendar: calendar,
+        title, startsAt: startsAt.toISOString(), minutes, lobby, addToCalendar: calendar, now,
         guests: guests.split(/[\s,;]+/).filter(Boolean), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        contactId: preset?.contactId ?? null, dealId: preset?.dealId ?? null,
       });
       if (!r.ok) { setError(r.error); return; }
+      if (now) { router.push(`/video/${r.data.id}`); return; }
       setDone(r.data);
       router.refresh();
     });
@@ -62,11 +71,11 @@ export function ScheduleButton() {
 
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => { reset(); setOpen(true); }}><CalendarPlus /> Schedule</Button>
+      <Button size="sm" variant={variant} onClick={() => { reset(); setOpen(true); }}>{startNow ? <Video /> : <CalendarPlus />} {label}</Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-full overflow-y-auto p-5 sm:max-w-md">
           <SheetHeader className="p-0">
-            <SheetTitle>{done ? "Meeting scheduled" : "Schedule a meeting"}</SheetTitle>
+            <SheetTitle>{done ? "Meeting scheduled" : now ? "Start a video call" : "Schedule a meeting"}</SheetTitle>
             <SheetDescription>{done ? "Here's the link for anyone else you want to bring." : "Guests join from their browser. No app or account needed."}</SheetDescription>
           </SheetHeader>
 
@@ -91,10 +100,16 @@ export function ScheduleButton() {
             </div>
           ) : (
             <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm">
+                {[{ v: true, l: "Now" }, { v: false, l: "Later" }].map((o) => (
+                  <button key={o.l} type="button" onClick={() => setNow(o.v)} className={cn("rounded-md py-1.5 font-medium", now === o.v ? "bg-background shadow-sm" : "text-muted-foreground")}>{o.l}</button>
+                ))}
+              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="vm-title">Title</Label>
                 <Input id="vm-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Video call" maxLength={200} />
               </div>
+              {!now && <>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="vm-date">Date</Label>
@@ -116,21 +131,22 @@ export function ScheduleButton() {
                   ))}
                 </div>
               </div>
+              </>}
               <div className="space-y-1.5">
                 <Label htmlFor="vm-guests">Invite guests (optional)</Label>
                 <Textarea id="vm-guests" value={guests} onChange={(e) => setGuests(e.target.value)} rows={3} placeholder="Email addresses, separated by commas or new lines" />
-                <p className="text-xs text-muted-foreground">Each guest gets an email with their own link and a calendar file. Up to 20.</p>
+                <p className="text-xs text-muted-foreground">{now ? "Each guest gets an email with their own link to join now. Up to 20." : "Each guest gets an email with their own link and a calendar file. Up to 20."}</p>
               </div>
               <label className="flex items-start gap-3">
                 <Switch checked={lobby} onCheckedChange={setLobby} className="mt-0.5" />
                 <span className="text-sm"><span className="font-medium">Waiting room</span><br /><span className="text-muted-foreground">Anyone using the shared link waits until you let them in. Invited guests go straight in.</span></span>
               </label>
-              <label className="flex items-start gap-3">
+              {!now && <label className="flex items-start gap-3">
                 <Switch checked={calendar} onCheckedChange={setCalendar} className="mt-0.5" />
                 <span className="text-sm"><span className="font-medium">Add to my calendar</span><br /><span className="text-muted-foreground">Also shows in Google or Outlook if you&apos;ve connected them.</span></span>
-              </label>
+              </label>}
               {error && <p className="text-sm text-destructive">{error}</p>}
-              <Button disabled={pending} onClick={submit}>{pending ? "Scheduling…" : guests.trim() ? "Schedule and send invites" : "Schedule"}</Button>
+              <Button disabled={pending} onClick={submit}>{pending ? (now ? "Starting…" : "Scheduling…") : now ? (guests.trim() ? "Start and send link" : "Start now") : guests.trim() ? "Schedule and send invites" : "Schedule"}</Button>
             </div>
           )}
         </SheetContent>

@@ -3,13 +3,15 @@ import { EgressStatus, WebhookReceiver } from "livekit-server-sdk";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runTranscription } from "@/lib/transcription/run";
 import { liveKitConfig } from "@/lib/video/livekit";
+import { addSummaryToCrm, logMeetingToCrm } from "@/lib/video/crm";
 import { nameMeetingSpeakers } from "@/lib/video/recording";
 
 // POST /api/webhooks/livekit: events from our LiveKit server, signed with its
 // API key and secret (no user session, so the admin client is used, only for
 // the rows each event names).
 //   egress_ended      a recording's file is saved: create the Echo recording
-//                     (source video_call), transcribe it, name the speakers
+//                     (source video_call), log it on the CRM timelines of the
+//                     meeting's contacts and deal, transcribe it, name the speakers
 //   participant_left  mark when that person left
 // (An empty room isn't treated as the end of the meeting: LiveKit closes it
 // seconds after the last person leaves, e.g. while the host reloads.)
@@ -51,7 +53,12 @@ export async function POST(req: Request) {
       db.from("video_egresses").update({ status: "done", file_started_at: startedAt.toISOString() }).eq("egress_id", eg.egress_id),
       db.from("video_meetings").update({ recording_id: eg.recording_id }).eq("id", m.id),
     ]);
-    after(() => runTranscription(db, eg.recording_id, { afterTranscript: () => nameMeetingSpeakers(db, eg.recording_id, m.id, startedAt) }));
+    await logMeetingToCrm(db, { meetingId: m.id, recordingId: eg.recording_id, startedBy: eg.started_by, durationSec: Math.round(ns(file.duration) / 1e9), startedAt })
+      .catch((e) => console.error("[livekit webhook] crm:", e instanceof Error ? e.message : e));
+    after(() => runTranscription(db, eg.recording_id, {
+      afterTranscript: () => nameMeetingSpeakers(db, eg.recording_id, m.id, startedAt),
+      afterSummary: () => addSummaryToCrm(db, eg.recording_id),
+    }));
     return Response.json({ ok: true });
   }
 

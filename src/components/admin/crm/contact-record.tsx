@@ -16,6 +16,7 @@ import { DealRows } from "./crm-ui";
 import { ComposeDialog } from "@/components/admin/comms/compose-dialog";
 import { startCall } from "@/components/admin/comms/softphone";
 import { TextDialog } from "@/components/admin/comms/text-dialog";
+import { ScheduleButton } from "@/components/video/schedule-sheet";
 import { TimelinePanel } from "./timeline";
 
 const CATEGORIES: [string, RegExp][] = [
@@ -28,8 +29,8 @@ const categoryOf = (k: string) => CATEGORIES.find(([, re]) => re.test(k))?.[0] ?
 
 // One person: click-to-edit details, their deals, and the shared timeline
 // (Channel-Cast's Work Lead).
-export function ContactRecord({ contact, companies, deals, activities, staff, echoUserId, readOnly }: {
-  contact: Contact; companies: { id: string; name: string }[]; deals: Deal[]; activities: Activity[]; staff: StaffOption[]; echoUserId: string | null; readOnly: boolean;
+export function ContactRecord({ contact, companies, deals, activities, staff, echoUserId, readOnly, canVideo = false }: {
+  contact: Contact; companies: { id: string; name: string }[]; deals: Deal[]; activities: Activity[]; staff: StaffOption[]; echoUserId: string | null; readOnly: boolean; canVideo?: boolean;
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
@@ -74,6 +75,7 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
           {readOnly
             ? <Button variant="outline" size="sm" disabled={!contact.email} nativeButton={false} render={<a href={contact.email ? `mailto:${contact.email}` : undefined} />}><Mail /> Email</Button>
             : <Button variant="outline" size="sm" disabled={!contact.email} onClick={() => setComposing(true)}><Mail /> Email</Button>}
+          {canVideo && !readOnly && <ScheduleButton startNow label="Video call" preset={{ title: `Video call with ${contactName(contact)}`, guests: contact.email ?? "", contactId: contact.id }} />}
           {!readOnly && <Button size="sm" disabled={pending} onClick={() => start(async () => { const res = await addToPipeline([contact.id]); setMsg(res); if (res.id) router.push(`/admin/pipeline/${res.id}`); })}><GitBranchPlus /> Add to pipeline</Button>}
           {!readOnly && <Button variant="ghost" size="icon-sm" aria-label="Delete contact" disabled={pending}
             onClick={() => confirm(`Delete ${contactName(contact)}? Their activity is deleted too.`) && start(async () => { const res = await deleteContacts([contact.id]); if (res.error) setMsg(res); else router.push("/admin/contacts"); })}><Trash2 /></Button>}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, useTransition } from "react";
-import { CalendarClock, Check, CheckSquare, ChevronRight, Mail, MessageSquare, Phone, Plus, Square, StickyNote, Trash2, Voicemail } from "lucide-react";
+import Link from "next/link";
+import { CalendarClock, Check, CheckSquare, ChevronRight, FileAudio, Mail, MessageSquare, Phone, Plus, Square, StickyNote, Trash2, Voicemail } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -153,6 +154,7 @@ export function TimelinePanel({ activities, staff, target, readOnly, seenKey }: 
               <DetailRow label="Logged by">{ownerName(staff, openItem.created_by)}</DetailRow>
             </div>
             {openItem.subject && <p className="text-sm font-medium">{openItem.subject}</p>}
+            {openItem.recording_id && <Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/recordings/${openItem.recording_id}`} />}><FileAudio /> Open recording, transcript and summary</Button>}
             {openItem.ai_summary && <div className="rounded-lg border bg-muted/30 p-3 text-sm"><p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">AI summary</p>{openItem.ai_summary}</div>}
             {openItem.body && <p className="max-h-80 overflow-y-auto rounded-lg border p-3 text-sm whitespace-pre-wrap break-words">{openItem.body}</p>}
             {openItem.transcript && <div><p className="mb-1 text-xs font-semibold text-muted-foreground uppercase">Transcript</p><p className="max-h-64 overflow-y-auto rounded-lg border p-3 text-sm whitespace-pre-wrap">{openItem.transcript}</p></div>}

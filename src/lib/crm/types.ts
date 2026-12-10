@@ -123,6 +123,8 @@ export type Activity = {
   direction: "inbound" | "outbound" | null; subject: string | null; from_addr: string | null; to_addr: string | null;
   status: string | null; duration_seconds: number | null; recording_path: string | null; transcript: string | null;
   ai_summary: string | null; occurred_at: string;
+  /** A recorded video meeting's Echo recording. */
+  recording_id?: string | null;
 };
 
 export type DealHistory = { id: number; deal_id: string; kind: "stage" | "owner"; stage: DealStage | null; owner_id: string | null; actor: string | null; created_at: string };

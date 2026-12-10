@@ -29,8 +29,9 @@ export async function startTranscription(supabase: SupabaseClient, recordingId: 
 // Downloads the audio, transcribes it with the configured provider, and
 // replaces the transcript. Runs after the HTTP response (see /api/transcribe).
 // afterTranscript runs once the transcript is saved and before the summary
-// (video meetings use it to put real names on the speakers).
-export async function runTranscription(supabase: SupabaseClient, recordingId: string, opts: { afterTranscript?: () => Promise<void> } = {}): Promise<void> {
+// (video meetings use it to put real names on the speakers); afterSummary once
+// the summary is written (video meetings copy it to the CRM timeline).
+export async function runTranscription(supabase: SupabaseClient, recordingId: string, opts: { afterTranscript?: () => Promise<void>; afterSummary?: () => Promise<void> } = {}): Promise<void> {
   try {
     const { data: rec, error } = await supabase
       .from("recordings").select("storage_path, duration_sec, workspace_id, summary_template").eq("id", recordingId).single();
@@ -69,6 +70,7 @@ export async function runTranscription(supabase: SupabaseClient, recordingId: st
     // it can be generated from the page.
     const gen = await generateSummary(supabase, recordingId, { templateId: rec.summary_template ?? "adaptive" });
     if (gen.error) console.error(`[transcribe] summary for ${recordingId}:`, gen.error);
+    else if (opts.afterSummary) await opts.afterSummary().catch((e) => console.error(`[transcribe] after summary ${recordingId}:`, e));
 
     const { data: summary } = await supabase.from("summaries").select("recording_id").eq("recording_id", recordingId).maybeSingle();
     await supabase.from("recordings").update({
