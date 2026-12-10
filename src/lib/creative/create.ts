@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isUuid } from "@/lib/data";
 import { makeArt, writeBrief, type BriefInput } from "./generate";
 import { kitLook } from "./kit-look";
+import { checkDesign, designAccess } from "./limits";
 import { defaultKit, kitById, kitFor, type KitRow } from "./kits";
 import { STYLES, type Brief, type Layout } from "./layout";
 import { artShape, sizeById } from "./sizes";
@@ -84,6 +85,7 @@ async function business(db: SupabaseClient, key: string): Promise<Biz | null> {
 /** Writes the brief and saves the design (no pictures yet). */
 export async function createDesign(db: SupabaseClient, input: StartInput): Promise<Result<{ id: string; brief: Brief }>> {
   try {
+    await checkDesign(db, { newDesign: true });
     const type = CREATIVE_TYPES.some((t) => t.id === input.type) ? input.type : "ad";
     const sizes = [...new Set(input.sizes)].filter((s) => sizeById(s)).slice(0, 20);
     const prompt = input.prompt.trim().slice(0, 8000);
@@ -195,7 +197,9 @@ export async function listDesigns(db: SupabaseClient, opts: { query?: string; st
 export async function makeDesign(db: SupabaseClient, input: StartInput, count: number): Promise<Result<{ id: string; title: string; headline: string; variations: { index: number; versionId?: string; error?: string }[] }>> {
   const made = await createDesign(db, input);
   if (!made.ok) return made;
-  const n = Math.min(Math.max(Math.round(count), 0), made.data.brief.variations.length, 3);
+  // Only as many pictures as they have left (the rest can be painted later).
+  const left = count > 0 ? (await designAccess(db)).picturesLeft : null;
+  const n = Math.min(Math.max(Math.round(count), 0), made.data.brief.variations.length, 3, left ?? 3);
   const painted = await Promise.all(Array.from({ length: n }, (_, i) => paintVariation(db, made.data.id, i)));
   const variations = painted.map((r, i) => (r.ok ? { index: i + 1, versionId: r.data.versionId } : { index: i + 1, error: r.error }));
   const first = variations.find((v) => v.versionId);

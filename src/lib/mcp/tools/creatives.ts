@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { adminAudit } from "@/lib/admin/audit";
 import { listDesigns, makeDesign, paintVariation, pickVersion } from "@/lib/creative/create";
+import { checkDesign } from "@/lib/creative/limits";
 import { design, publicCopy } from "@/lib/creative/share";
 import { DEFAULT_SIZES, sizeById } from "@/lib/creative/sizes";
 import { STYLES } from "@/lib/creative/layout";
@@ -119,6 +120,8 @@ export function registerCreativeTools(server: McpServer, ctx: McpContext, perms:
     }
     if (!variations?.length) throw new ToolError("Pass variations to paint, or choose to pick a version.");
     const list = [...new Set(variations)];
+    try { await checkDesign(ctx.supabase, { pictures: list.length }); }
+    catch (e) { throw new ToolError(e instanceof Error ? e.message : "Not allowed."); }
     const out = await Promise.all(list.map((n) => paintVariation(ctx.supabase, design_id, n - 1)));
     const results = out.map((r, i) => (r.ok ? { variation: list[i], version_id: r.data.versionId } : { variation: list[i], error: r.error }));
     if (!results.some((r) => "version_id" in r)) throw new ToolError(results.map((r) => ("error" in r ? r.error : "")).join(" "));

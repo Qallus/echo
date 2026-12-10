@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateImage, generateText, Output, type ModelMessage } from "ai";
 import { z } from "zod";
+import { checkDesign } from "./limits";
 import { echoImageModel, logUsage, resolveCandidates, type ModelChoice, type Resolved } from "@/lib/ai/providers";
 import { getAiSettings } from "@/lib/ai/settings";
 import { secret } from "@/lib/secrets";
@@ -59,6 +60,7 @@ function context(input: BriefInput): string {
 /** Runs one structured AI call down the summary model order (first two that
  *  resolve), logging each try as Design usage. */
 async function structured<T>(db: SupabaseClient, ask: { system: string; prompt: string } | { system: string; messages: ModelMessage[] }, schema: z.ZodType<T>, failMsg: string): Promise<T> {
+  await checkDesign(db); // the monthly spend cap
   const settings = await getAiSettings(db);
   const attempts: Resolved[] = [];
   for (const choice of (settings.summaryOrder as ModelChoice[]).filter((m, i, a) => !!m && a.indexOf(m) === i)) {
@@ -153,6 +155,7 @@ export function imageryNote(i?: KitImagery | null): string {
 
 /** Paints one picture. OpenAI first, then Grok. Logs the cost per image. */
 export async function makeArt(db: SupabaseClient, art: string, shape: keyof typeof SHAPE, imagery?: KitImagery | null): Promise<{ bytes: Uint8Array; mime: string; provider: string; model: string }> {
+  await checkDesign(db, { pictures: 1 }); // their picture allowance and the spend cap
   const look = LOOKS[(imagery?.style || "photo") as keyof typeof LOOKS] ?? LOOKS.photo;
   const rules = [imagery?.mood && `Mood: ${imagery.mood}.`, imagery?.avoid?.length ? `Do not show: ${imagery.avoid.join(", ")}.` : ""].filter(Boolean).join(" ");
   const prompt = `${art} ${look}${rules ? ` ${rules}` : ""}${NO_TEXT}`;
