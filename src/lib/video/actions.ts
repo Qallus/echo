@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { saveContact } from "@/lib/admin/actions/crm";
-import { isStaff } from "@/lib/billing/features";
+import { videoAccess } from "./access";
 import { getMyProfile, isUuid, listWorkspaces, requireUser } from "@/lib/data";
 import { linksForEvent, pushDeletes, pushEventChange } from "@/lib/google/calendar-sync";
 import { msPushDeletes, msPushEventChange } from "@/lib/microsoft/calendar-sync";
@@ -16,15 +16,16 @@ import { startAudioEgress, stopEgress, storageConfig } from "./recording";
 
 // Video step 2: members start, end and chat in meetings. Every write goes
 // through the person's own client, so RLS decides (host or workspace
-// owner/admin may end a meeting). Staff only while video is being built.
+// owner/admin may end a meeting). Staff, and everyone once Video is opened.
 
 type Result<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
 async function guard() {
   const user = await requireUser();
   const supabase = await createClient();
-  if (!(await isStaff(supabase))) return { ok: false, error: "Video calls aren't open yet." } as const;
-  return { ok: true, user, supabase } as const;
+  const access = await videoAccess(supabase);
+  if (!access.allowed) return { ok: false, error: "Video calls aren't open yet." } as const;
+  return { ok: true, user, supabase, access } as const;
 }
 
 /** Starts a meeting now, in the person's Personal workspace unless they pick another. */
@@ -211,6 +212,7 @@ export async function startRecording(meetingId: string): Promise<Result> {
   if (!isUuid(meetingId)) return { ok: false, error: "Which meeting?" };
   const g = await guard();
   if (!g.ok) return { ok: false, error: g.error };
+  if (!g.access.staff && !g.access.limits.recording) return { ok: false, error: "Recording meetings isn't available on your plan yet." };
   const [cfg, store] = await Promise.all([liveKitConfig(), storageConfig()]);
   if (!cfg) return { ok: false, error: "The video server isn't connected." };
   if (!store) return { ok: false, error: "Recording isn't set up yet: add the storage key in Admin → Settings → Integrations → Video." };

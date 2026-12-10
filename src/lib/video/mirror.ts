@@ -4,7 +4,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { logUsage, resolveCandidates, type ModelChoice, type Resolved } from "@/lib/ai/providers";
 import { getAiSettings } from "@/lib/ai/settings";
-import { isStaff } from "@/lib/billing/features";
+import { canUseVideo } from "@/lib/video/access";
 import { getMyProfile, isUuid, requireUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,7 +26,7 @@ const schema = z.object({
 export async function mirrorSuggest(meetingId: string, input: { lines: { who: string; text: string }[]; before: string[] }): Promise<{ tips?: MirrorTip[]; error?: string }> {
   const user = await requireUser();
   const db = await createClient();
-  if (!isUuid(meetingId) || !(await isStaff(db))) return { error: "Mirror isn't available here." };
+  if (!isUuid(meetingId) || !(await canUseVideo(db))) return { error: "Mirror isn't available here." };
   const { data: m } = await db.from("video_meetings").select("id, title, host_id, workspace_id, contact_id, deal_id").eq("id", meetingId).maybeSingle();
   if (!m) return { error: "Meeting not found." };
   if (m.host_id !== user.id) {

@@ -14,13 +14,15 @@ import { hasLiveAgentProfile } from "@/lib/live-agents/agent-data";
 import { getStaff } from "@/lib/admin/guard";
 import { workspaceCrmReady } from "@/lib/crm/scope";
 import { designOpen } from "@/lib/creative/scope";
+import { canUseVideo } from "@/lib/video/access";
+import { createClient } from "@/lib/supabase/server";
 import { countUnreadNotifications, getMyProfile, isSuperAdmin, isSuspended, listFolders, listRecordings, listWorkspaces, requireUser } from "@/lib/data";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   if (await isSuspended()) redirect("/suspended");
-  const [workspaces, recordings, folders, superAdmin, profile, unread, catalog, callsUnread, line, liveAgent, staff, crmReady, designForAll] = await Promise.all([
-    listWorkspaces(), listRecordings(), listFolders(), isSuperAdmin(), getMyProfile(), countUnreadNotifications(), loadCatalog(), callsBadge(), lineNumber(), hasLiveAgentProfile(), getStaff(), workspaceCrmReady(), designOpen(),
+  const [workspaces, recordings, folders, superAdmin, profile, unread, catalog, callsUnread, line, liveAgent, staff, crmReady, designForAll, video] = await Promise.all([
+    listWorkspaces(), listRecordings(), listFolders(), isSuperAdmin(), getMyProfile(), countUnreadNotifications(), loadCatalog(), callsBadge(), lineNumber(), hasLiveAgentProfile(), getStaff(), workspaceCrmReady(), designOpen(), createClient().then(canUseVideo),
   ]);
   const me = { id: user.id, name: profile.fullName, email: user.email, avatarUrl: profile.avatarUrl, unread };
   // The top-bar search: pages for this person, plus their recent recordings by title.
@@ -33,7 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <RecorderProvider workspaces={workspaces} userId={user.id}>
     <CatalogSync products={catalog} />
     <SidebarProvider defaultOpen={(await cookies()).get("sidebar_state")?.value !== "false"}>
-      <AppSidebar me={me} workspaces={workspaces} recordings={recordings} folders={folders} superAdmin={superAdmin} callsUnread={callsUnread} phoneLine={Boolean(line)} liveAgent={liveAgent} crmReady={crmReady} designOpen={designForAll} />
+      <AppSidebar me={me} workspaces={workspaces} recordings={recordings} folders={folders} superAdmin={superAdmin} callsUnread={callsUnread} phoneLine={Boolean(line)} liveAgent={liveAgent} crmReady={crmReady} designOpen={designForAll} videoOpen={video} />
       {/* overflow-x-clip (not hidden): trims sub-pixel overflow without breaking the sticky header. */}
       <SidebarInset className="min-w-0 overflow-x-clip">
         <MobileHeader me={me} canAdmin={superAdmin} search={search} />

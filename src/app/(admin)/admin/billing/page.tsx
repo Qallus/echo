@@ -12,6 +12,8 @@ import { parseRates } from "@/lib/redial/costs";
 import { createClient } from "@/lib/supabase/server";
 import { BillingSettingsForm } from "./billing-settings-form";
 import { DesignLimitsForm } from "./design-limits";
+import { VideoLimitsForm } from "./video-limits";
+import { loadVideoLimits } from "@/lib/video/access";
 import { loadDesignLimits } from "@/lib/creative/limits";
 import { CatalogEditor } from "./catalog-editor";
 import { CostsView, PlanProfit, type CostRow, type PlanRow } from "./costs-view";
@@ -70,7 +72,7 @@ async function loadCallCosts(supabase: Awaited<ReturnType<typeof createClient>>,
 
 // Revenue, call costs, plan profit, the store catalog, orders and refunds, subscriptions, promotion
 // codes and billing settings.
-const TABS = ["overview", "costs", "profit", "catalog", "orders", "subscriptions", "codes", "sms", "design", "settings"];
+const TABS = ["overview", "costs", "profit", "catalog", "orders", "subscriptions", "codes", "sms", "design", "video", "settings"];
 
 export default async function AdminBillingPage({ searchParams }: { searchParams: Promise<{ tab?: string; call?: string; days?: string }> }) {
   const { tab, call, days: d } = await searchParams;
@@ -79,7 +81,7 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
   const manage = can(staff, "billing.manage");
   const supabase = await createClient();
   await loadCatalog();
-  const [costs, catalog, orders, subs, settings, codes, smsBilling, smsMonth, designLimits, designUsage] = await Promise.all([
+  const [costs, catalog, orders, subs, settings, codes, smsBilling, smsMonth, designLimits, designUsage, videoLimits] = await Promise.all([
     loadCallCosts(supabase, days, call),
     loadFullCatalog(supabase),
     supabase.rpc("admin_orders", { max_rows: 300 }),
@@ -90,6 +92,7 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
     supabase.rpc("admin_sms_month").then((r) => (r.error ? null : (r.data as SmsMonth))),
     loadDesignLimits(supabase),
     supabase.rpc("design_usage").then((r) => Number((r.data as { month_spend_cents?: number } | null)?.month_spend_cents ?? 0)),
+    loadVideoLimits(supabase),
   ]);
   const o = (orders.data ?? []) as OrderRow[];
   const s = (subs.data ?? []) as SubRow[];
@@ -113,6 +116,7 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
           <TabsTrigger value="codes">Promo codes</TabsTrigger>
           <TabsTrigger value="sms">SMS billing</TabsTrigger>
           <TabsTrigger value="design">Design</TabsTrigger>
+          <TabsTrigger value="video">Video</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
 
@@ -171,6 +175,10 @@ export default async function AdminBillingPage({ searchParams }: { searchParams:
 
         <TabsContent value="design" className="pt-6">
           <DesignLimitsForm initial={designLimits} spentCents={designUsage} hasBoltOn={catalog.some((p) => p.id === "design")} readOnly={!manage} />
+        </TabsContent>
+
+        <TabsContent value="video" className="pt-6">
+          <VideoLimitsForm initial={videoLimits} hasBoltOn={catalog.some((p) => p.id === "video")} readOnly={!manage} />
         </TabsContent>
 
         <TabsContent value="settings" className="pt-6">

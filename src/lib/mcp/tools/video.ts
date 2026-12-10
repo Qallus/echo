@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { isStaff } from "@/lib/billing/features";
+import { canUseVideo } from "@/lib/video/access";
 import { siteUrl } from "@/lib/notify/senders";
 import type { McpContext } from "../auth";
 import { ToolError, defineTool } from "../audit";
@@ -22,7 +22,7 @@ const withLinks = (m: Row) => {
 
 export function registerVideoTools(server: McpServer, ctx: McpContext) {
   const base = { prefix: "", domain: "bookings" } as const;
-  const gate = async () => { if (!(await isStaff(ctx.supabase))) throw new ToolError("Video meetings aren't open yet."); };
+  const gate = async () => { if (!(await canUseVideo(ctx.supabase))) throw new ToolError("Video meetings aren't open yet."); };
 
   defineTool(server, ctx, "video_meeting_create", {
     ...base, risk: "write", title: "Set up a video meeting",

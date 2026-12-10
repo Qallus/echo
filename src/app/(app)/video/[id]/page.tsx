@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, FileAudio, VideoOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LocalDate } from "@/components/local-date";
-import { isStaff } from "@/lib/billing/features";
+import { canUseVideo } from "@/lib/video/access";
 import { getMyProfile, isUuid, requireUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { GuestContacts } from "./guest-contacts";
@@ -17,7 +17,7 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   if (!isUuid(id)) notFound();
   const user = await requireUser();
   const supabase = await createClient();
-  if (!(await isStaff(supabase))) notFound();
+  if (!(await canUseVideo(supabase))) notFound();
   const { data: m } = await supabase.from("video_meetings").select("id, title, status, host_id, workspace_id, started_at, ended_at, join_code, scheduled_start, record").eq("id", id).maybeSingle();
   if (!m) notFound();
 

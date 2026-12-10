@@ -26,6 +26,8 @@ export type NavItem = {
   staff?: boolean;
   /** Design: staff, plus everyone once it's opened in Admin -> Billing -> Design. */
   design?: boolean;
+  /** Video: staff, plus everyone once it's opened in Admin -> Billing -> Video. */
+  video?: boolean;
 };
 export type NavGroup = { id: string; label?: string; items: NavItem[]; files?: boolean };
 
@@ -43,7 +45,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "library", href: "/studio?tab=library", label: "Greetings", icon: AudioWaveform, defaultTab: true },
       { key: "sms", href: "/sms", label: "SMS", icon: MessageSquareText, crm: true },
       { key: "email", href: "/email", label: "Emails", icon: Mail, crm: true },
-      { key: "video", href: "/video", label: "Video", icon: Video, staff: true },
+      { key: "video", href: "/video", label: "Video", icon: Video, video: true },
       { key: "notifications", href: "/notifications", label: "Notifications", icon: Bell },
     ],
   },
@@ -107,12 +109,13 @@ export const ALL_NAV: NavItem[] = [...NAV_TOP, ...NAV_GROUPS.flatMap((g) => g.it
 export const navItem = (key: string) => ALL_NAV.find((i) => i.key === key);
 
 /** Who sees an item. */
-export function showItem(i: NavItem, who: { line: boolean; liveAgent: boolean; staff?: boolean; design?: boolean }) {
+export function showItem(i: NavItem, who: { line: boolean; liveAgent: boolean; staff?: boolean; design?: boolean; video?: boolean }) {
   if (i.needsLine && !who.line) return false;
   if (i.noLine && who.line) return false;
   if (i.liveAgent && !who.liveAgent) return false;
   if (i.staff && !who.staff) return false;
   if (i.design && !who.staff && !who.design) return false;
+  if (i.video && !who.staff && !who.video) return false;
   return true;
 }
 

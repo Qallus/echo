@@ -8,7 +8,7 @@ import { loadCatalog } from "./catalog-server";
 // quantity counts (two of a bolt-on, twice the allowance). Staff always have
 // every feature. Reads with the caller's client, so RLS decides what it sees.
 
-export const FEATURE_PRODUCT = { design: "design" } as const;
+export const FEATURE_PRODUCT = { design: "design", video: "video" } as const;
 export type Feature = keyof typeof FEATURE_PRODUCT;
 
 /** How many of the feature's bolt-on the person has (0 = none). */

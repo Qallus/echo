@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageTitle } from "@/components/shell/page-title";
-import { isStaff } from "@/lib/billing/features";
+import { canUseVideo } from "@/lib/video/access";
 import { requireUser } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { liveKitConfig } from "@/lib/video/livekit";
@@ -13,7 +13,7 @@ export const metadata = { title: "Video · Redial" };
 export default async function VideoPage() {
   await requireUser();
   const supabase = await createClient();
-  if (!(await isStaff(supabase))) notFound();
+  if (!(await canUseVideo(supabase))) notFound();
   const [{ data }, cfg] = await Promise.all([
     supabase.from("video_meetings")
       .select("id, title, status, scheduled_start, scheduled_end, started_at, ended_at, created_at, recording_id, workspace:workspaces(name), people:video_participants(count)")

@@ -27,6 +27,16 @@ export async function joinToken(cfg: LiveKitConfig, who: JoinAs): Promise<string
   return at.toJwt();
 }
 
+/** Creates the room with its people limit before the first person joins
+ *  (LiveKit returns the existing room if it's already open). Never blocks a join. */
+export async function ensureRoom(cfg: LiveKitConfig, room: string, maxPeople: number) {
+  try {
+    await roomService(cfg).createRoom({ name: room, maxParticipants: maxPeople, emptyTimeout: 300 });
+  } catch (e) {
+    console.error("[video] room limit:", e instanceof Error ? e.message : e);
+  }
+}
+
 // Room controls (end a meeting for everyone). The server API is the same
 // address over https.
 export function roomService(cfg: LiveKitConfig) {

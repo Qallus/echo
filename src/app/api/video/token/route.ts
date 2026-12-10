@@ -1,17 +1,18 @@
 import { getUser } from "@/lib/data";
-import { isStaff } from "@/lib/billing/features";
+import { videoAccess } from "@/lib/video/access";
 import { createClient } from "@/lib/supabase/server";
-import { joinToken, liveKitConfig } from "@/lib/video/livekit";
+import { ensureRoom, joinToken, liveKitConfig } from "@/lib/video/livekit";
 
 // POST /api/video/token { meetingId, name? }: a signed-in workspace member's pass into
 // one meeting's room. The meeting is read with the person's own client, so RLS
 // decides who may join. Guests (no account) get theirs from a separate route
-// in a later step. Staff only while video is being built.
+// in a later step. Staff, and everyone once Video is opened (Admin -> Billing -> Video).
 export async function POST(req: Request) {
   const user = await getUser();
   if (!user) return Response.json({ error: "Sign in to join." }, { status: 401 });
   const supabase = await createClient();
-  if (!(await isStaff(supabase))) return Response.json({ error: "Video calls aren't open yet." }, { status: 403 });
+  const access = await videoAccess(supabase);
+  if (!access.allowed) return Response.json({ error: "Video calls aren't open yet." }, { status: 403 });
 
   const body = (await req.json().catch(() => null)) as { meetingId?: unknown; name?: unknown } | null;
   const meetingId = typeof body?.meetingId === "string" ? body.meetingId : "";
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   const cfg = await liveKitConfig();
   if (!cfg) return Response.json({ error: "The video server isn't connected yet (Admin -> Settings -> Integrations -> LiveKit)." }, { status: 503 });
 
-  const { data: meeting } = await supabase.from("video_meetings").select("id, workspace_id, host_id, room_name, status").eq("id", meetingId).maybeSingle();
+  const { data: meeting } = await supabase.from("video_meetings").select("id, workspace_id, host_id, room_name, status, max_people").eq("id", meetingId).maybeSingle();
   if (!meeting) return Response.json({ error: "Meeting not found." }, { status: 404 });
   if (meeting.status === "ended" || meeting.status === "canceled") return Response.json({ error: "This meeting has ended." }, { status: 409 });
 
@@ -48,6 +49,8 @@ export async function POST(req: Request) {
   // A scheduled meeting goes live when its host or an admin opens it.
   if (meeting.status === "scheduled" && runner) await supabase.from("video_meetings").update({ status: "live", started_at: "now" }).eq("id", meeting.id);
 
+  // The room holds at most this many people (LiveKit turns away the next one).
+  await ensureRoom(cfg, meeting.room_name, Math.min(meeting.max_people ?? 10, access.limits.maxPeople));
   const token = await joinToken(cfg, { identity: me.identity, name, room: meeting.room_name, runner, metadata: { participantId: me.id, role: host ? "host" : "member" } });
   return Response.json({ url: cfg.url, token });
 }
