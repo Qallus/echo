@@ -43,3 +43,6 @@ next-env.d.ts
 
 # Extracted copy of the Redial handoff kit (the zip in docs/ is the source)
 /docs/REDIAL_COMPLETE_PROJECT_HANDOFF_v1.1/
+
+# scroll-craft build workspace (generated pages, images and video; large files)
+/scrollcraft/
