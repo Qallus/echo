@@ -9,7 +9,7 @@ import { FEATURES } from "@/lib/redial/features";
 import { cn } from "@/lib/utils";
 import { AppScreen, CALLER } from "./app-screen";
 import { Plate, type Art } from "./art";
-import { PhoneScene, type StageBox } from "./phone-3d";
+import { PhoneScene, type ScreenState, type StageBox } from "./phone-3d";
 import { Pinned, seg } from "./pinned";
 
 // Acts 1-3 and 5-9 of the one-call homepage. Act 4 (the code word) is in
@@ -58,6 +58,13 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
   const in3d = !still && gl === true && p >= 0.12;
   const handoff = still ? 0 : seg(p, 0.55, 0.575); // drawn screen takes over
   const through = still ? 0 : seg(p, 0.87, 1) ** 2;
+  // On the way down the phone lights with Ara's notifications, then opens the app.
+  const screen: ScreenState = {
+    lit: seg(p, 0.12, 0.15),
+    notes: [seg(p, 0.13, 0.17), seg(p, 0.22, 0.26), seg(p, 0.31, 0.35)],
+    app: seg(p, 0.44, 0.48),
+    phase: p * 40,
+  };
   // Without 3D the photo just dims and the drawn phone fades in.
   const fallback = !still && gl !== true;
 
@@ -78,7 +85,7 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
         </div>
       </div>
       {!still && box && (
-        <PhoneScene box={box} t={flight} wake={seg(p, 0.38, 0.52)} visible={in3d ? 1 : 0} mobile={mobile}
+        <PhoneScene box={box} t={flight} screen={screen} visible={in3d ? 1 : 0} mobile={mobile}
           endHeight={mobile ? 0.68 : 0.78} endShift={mobile ? 0.14 : 0} onReady={setGl} />
       )}
       {/* Dims behind the drawn phone, and is all that's left once we're through it. */}

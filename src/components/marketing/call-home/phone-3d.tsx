@@ -43,8 +43,14 @@ type Scene3D = {
   setMat: THREE.ShaderMaterial;
   phone: THREE.Group;
   screen: THREE.MeshPhysicalMaterial;
+  app: THREE.MeshBasicMaterial;
+  lock: LockScreen;
   glare: THREE.MeshBasicMaterial;
 };
+
+// What the phone shows, from the hero's scroll: the screen lighting up, Ara's
+// notifications arriving (0 to 1 each), then the app's live call screen.
+export type ScreenState = { lit: number; notes: [number, number, number]; app: number; phase: number };
 
 // Point the camera's axis at its target but show that point at `shift` (NDC):
 // a shifted lens, which is how the photo frames the phone off centre.
@@ -115,17 +121,7 @@ function screenTexture(three: typeof THREE, font: string) {
   g.fillStyle = "#0a0a0a";
   g.fillRect(0, 0, W, H);
   // Positions measured from app-screen.tsx at desktop size.
-  // Status bar: Redial with its icon; the island; Wi-Fi, signal, battery.
-  g.fillStyle = fg; rr(20, 16.5, 16, 16, 3); g.fill();
-  g.fillStyle = "#0a0a0a";
-  [[23.5, 4], [26.5, 8], [29.5, 6], [32.5, 3]].forEach(([x, h]) => g.fillRect(x - 0.7, 24.5 - h / 2, 1.4, h));
-  g.fillStyle = fg; g.font = `600 11px ${font}`; g.fillText("Redial", 42, 28.5);
-  g.fillStyle = "#000"; rr(W / 2 - 40, 10, 80, 24, 12); g.fill();
-  g.strokeStyle = fg; g.lineWidth = 1.3;
-  [3, 6].forEach((r) => { g.beginPath(); g.arc(229, 29, r, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); }); // wifi
-  g.beginPath(); g.arc(229, 29, 0.9, 0, Math.PI * 2); g.fillStyle = fg; g.fill();
-  [[0, 3], [3.5, 5], [7, 7], [10.5, 9]].forEach(([x, h]) => g.fillRect(241 + x, 29 - h, 2, h)); // signal
-  rr(258, 20, 14, 8, 2); g.stroke(); g.fillRect(259.5, 21.5, 11, 5); g.fillRect(273, 22.5, 1.4, 3); // battery
+  statusBar(g, font);
   // App header.
   g.strokeStyle = fg; g.lineWidth = 1.2; rr(17, 58, 12, 12, 3); g.stroke();
   g.fillStyle = fg; g.font = `600 12px ${font}`; g.fillText("Calls", 36, 68);
@@ -164,6 +160,123 @@ function screenTexture(three: typeof THREE, font: string) {
   t.colorSpace = three.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
+}
+
+const SW = 294, SH = 640, SK = 3;
+const rrect = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+
+// Redial's equalizer mark (lucide AudioLines) in a small rounded tile.
+function appIcon(g: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  g.fillStyle = "#fafafa"; rrect(g, x, y, size, size, size * 0.22); g.fill();
+  g.fillStyle = "#0a0a0a";
+  const u = size / 16;
+  [[3.5, 4], [6.5, 8], [9.5, 6], [12.5, 3]].forEach(([bx, h]) => g.fillRect(x + (bx - 0.7) * u, y + 8 * u - (h * u) / 2, 1.4 * u, h * u));
+}
+
+// Status bar as app-screen.tsx draws it: Redial with its icon; the island; Wi-Fi, signal, battery.
+function statusBar(g: CanvasRenderingContext2D, font: string) {
+  const fg = "#fafafa";
+  appIcon(g, 20, 16.5, 16);
+  g.fillStyle = fg; g.font = `600 11px ${font}`; g.fillText("Redial", 42, 28.5);
+  g.fillStyle = "#000"; rrect(g, SW / 2 - 40, 10, 80, 24, 12); g.fill();
+  g.strokeStyle = fg; g.fillStyle = fg; g.lineWidth = 1.3;
+  [3, 6].forEach((r) => { g.beginPath(); g.arc(229, 29, r, Math.PI * 1.25, Math.PI * 1.75); g.stroke(); }); // wifi
+  g.beginPath(); g.arc(229, 29, 0.9, 0, Math.PI * 2); g.fill();
+  [[0, 3], [3.5, 5], [7, 7], [10.5, 9]].forEach(([x, h]) => g.fillRect(241 + x, 29 - h, 2, h)); // signal
+  rrect(g, 258, 20, 14, 8, 2); g.stroke(); g.fillRect(259.5, 21.5, 11, 5); g.fillRect(273, 22.5, 1.4, 3); // battery
+}
+
+function wrap(g: CanvasRenderingContext2D, text: string, width: number) {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && g.measureText(next).width > width) { lines.push(line); line = word; } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// Ara's notifications while the camera comes down: what she is doing with
+// this unknown call, newest on top, as Redial sends them to the lock screen.
+const NOTES = [
+  { title: "Ara answered an unknown number", body: "(480) 555-0126 · Scottsdale, AZ. Your phone stays quiet." },
+  { title: "Ara is asking who's calling and why", body: "You'll get the name and the reason before you decide." },
+  { title: "Ara is listening for scam signs", body: "Money, pressure, secrecy or a request for codes. You're told right away." },
+];
+
+type LockScreen = { tex: THREE.CanvasTexture; draw: (st: ScreenState) => void; key: string };
+
+function lockScreen(three: typeof THREE, font: string): LockScreen {
+  const c = document.createElement("canvas");
+  c.width = SW * SK;
+  c.height = SH * SK;
+  const g = c.getContext("2d")!;
+  const tex = new three.CanvasTexture(c);
+  tex.colorSpace = three.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const fg = "#fafafa", muted = "#a1a1a1";
+  const lock: LockScreen = {
+    tex,
+    key: "",
+    draw(st) {
+      const q = (n: number) => Math.round(n * 24) / 24;
+      const notes = st.notes.map(q);
+      const phase = Math.floor(st.phase * 6);
+      const key = `${notes.join()}|${phase}`;
+      if (key === lock.key) return;
+      lock.key = key;
+      g.setTransform(SK, 0, 0, SK, 0, 0);
+      const bg = g.createLinearGradient(0, 0, 0, SH);
+      bg.addColorStop(0, "#1c1b1a"); bg.addColorStop(1, "#0a0a0a");
+      g.fillStyle = bg; g.fillRect(0, 0, SW, SH);
+      statusBar(g, font);
+      // Time and date.
+      g.fillStyle = fg; g.font = `300 64px ${font}`;
+      g.fillText("2:14", SW / 2 - g.measureText("2:14").width / 2, 128);
+      g.fillStyle = "rgba(250,250,250,0.75)"; g.font = `500 13px ${font}`;
+      g.fillText("Tuesday, June 9", SW / 2 - g.measureText("Tuesday, June 9").width / 2, 66);
+      // Notifications: each slides in at the top and pushes the older ones down.
+      const laid = NOTES.map((n) => {
+        g.font = `600 13px ${font}`; const t = wrap(g, n.title, 238);
+        g.font = `400 12px ${font}`; const b = wrap(g, n.body, 238);
+        return { t, b, h: 38 + t.length * 17 + b.length * 16 };
+      });
+      NOTES.forEach((_, i) => {
+        const a = smooth(notes[i]);
+        if (a <= 0) return;
+        let y = 162;
+        for (let j = i + 1; j < NOTES.length; j++) y += smooth(notes[j]) * (laid[j].h + 8);
+        y -= (1 - a) * 18;
+        const { t, b, h } = laid[i];
+        g.globalAlpha = a;
+        g.fillStyle = "rgba(38,38,38,0.92)"; rrect(g, 12, y, 270, h, 16); g.fill();
+        g.strokeStyle = "rgba(255,255,255,0.1)"; g.lineWidth = 1; g.stroke();
+        appIcon(g, 24, y + 12, 18);
+        g.fillStyle = muted; g.font = `500 10px ${font}`;
+        g.fillText("REDIAL", 50, y + 25);
+        g.fillText("now", 270 - g.measureText("now").width, y + 25);
+        g.fillStyle = fg; g.font = `600 13px ${font}`;
+        t.forEach((line, k) => g.fillText(line, 24, y + 49 + k * 17));
+        g.fillStyle = muted; g.font = `400 12px ${font}`;
+        b.forEach((line, k) => g.fillText(line, 24, y + 49 + t.length * 17 + k * 16));
+        g.globalAlpha = 1;
+      });
+      // Ara on the call: a pill with the equalizer moving.
+      g.fillStyle = "#171717"; rrect(g, SW / 2 - 78, 540, 156, 34, 17); g.fill();
+      g.strokeStyle = "rgba(255,255,255,0.1)"; g.stroke();
+      g.fillStyle = "#e5e5e5";
+      for (let k = 0; k < 5; k++) {
+        const h = 4 + 9 * Math.abs(Math.sin(phase * 0.9 + k * 1.3));
+        g.fillRect(SW / 2 - 62 + k * 4, 557 - h / 2, 2, h);
+      }
+      g.fillStyle = fg; g.font = `500 12px ${font}`;
+      g.fillText("Ara is on the call", SW / 2 - 34, 561);
+      g.fillStyle = "rgba(250,250,250,0.8)"; rrect(g, SW / 2 - 48, 628, 96, 4, 2); g.fill();
+      tex.needsUpdate = true;
+    },
+  };
+  return lock;
 }
 
 // The window reflected in the glass at the photo's low angle.
@@ -291,13 +404,19 @@ async function build(canvas: HTMLCanvasElement, font: string): Promise<Scene3D> 
     new three.MeshPhysicalMaterial({ color: 0x050506, metalness: 0, roughness: 0.06, envMapIntensity: 0.15 }));
   front.position.z = PHONE.t + 0.00005;
   phone.add(front);
+  // The lock screen lights first; the app's live call screen fades in over it.
+  const lock = lockScreen(three, font);
   const screen = new three.MeshPhysicalMaterial({
     color: 0x0a0a0b, metalness: 0, roughness: 0.04, clearcoat: 0, envMapIntensity: 0.12,
-    emissive: 0xffffff, emissiveMap: screenTexture(three, font), emissiveIntensity: 0,
+    emissive: 0xffffff, emissiveMap: lock.tex, emissiveIntensity: 0,
   });
   const scr = new three.Mesh(plate(three, PHONE.w - 2 * PHONE.bezel, PHONE.h - 2 * PHONE.bezel, PHONE.screenR), screen);
   scr.position.z = PHONE.t + 0.0001;
   phone.add(scr);
+  const app = new three.MeshBasicMaterial({ map: screenTexture(three, font), transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  const appScr = new three.Mesh(plate(three, PHONE.w - 2 * PHONE.bezel, PHONE.h - 2 * PHONE.bezel, PHONE.screenR), app);
+  appScr.position.z = PHONE.t + 0.00012;
+  phone.add(appScr);
   const glare = new three.MeshBasicMaterial({ map: glareTexture(three), transparent: true, opacity: 1, depthWrite: false, toneMapped: false });
   const gl = new three.Mesh(plate(three, PHONE.w - 2 * PHONE.bezel, PHONE.h - 2 * PHONE.bezel, PHONE.screenR), glare);
   gl.position.z = PHONE.t + 0.00015;
@@ -326,12 +445,12 @@ async function build(canvas: HTMLCanvasElement, font: string): Promise<Scene3D> 
   scene.add(holder);
 
   const camera = new three.PerspectiveCamera(30, 1, 0.005, 50);
-  return { three, renderer, scene, camera, setMat, phone: holder, screen, glare };
+  return { three, renderer, scene, camera, setMat, phone: holder, screen, app, lock, glare };
 }
 
 // The camera move. t: 0 = the photo's camera, 1 = straight down onto the
 // screen, portrait, at the size of the drawn phone that takes over.
-function frame(s: Scene3D, box: StageBox, t: number, wake: number, mobile: boolean, endHeight: number, endShift: number) {
+function frame(s: Scene3D, box: StageBox, t: number, st: ScreenState, mobile: boolean, endHeight: number, endShift: number) {
   const { three, camera } = s;
   const fovRad = 2 * Math.atan(box.h / 2 / (FOCAL * box.stageH));
   camera.fov = (fovRad * 180) / Math.PI;
@@ -361,16 +480,19 @@ function frame(s: Scene3D, box: StageBox, t: number, wake: number, mobile: boole
 
   s.setMat.uniforms.uBlur.value = 4.5 * smooth(clamp01(t * 1.3));
   s.setMat.uniforms.uDim.value = 0.35 * k;
-  s.screen.emissiveIntensity = wake;
-  s.glare.opacity = 1 - smooth(clamp01(t * 2.2));
+  s.lock.draw(st);
+  s.screen.emissiveIntensity = st.lit;
+  s.app.opacity = st.app;
+  // A lit screen outshines the window's reflection.
+  s.glare.opacity = (1 - smooth(clamp01(t * 2.2))) * (1 - 0.75 * st.lit);
   // Looking straight down, the room's lights would bloom across the glass.
   s.scene.environmentIntensity = lerp(0.55, 0.04, smooth(clamp01(t * 1.6)));
   s.renderer.setSize(box.w, box.h, false);
   s.renderer.render(s.scene, camera);
 }
 
-export function PhoneScene({ box, t, wake, visible, mobile, endHeight, endShift, onReady }: {
-  box: StageBox; t: number; wake: number; visible: number; mobile: boolean; endHeight: number; endShift: number;
+export function PhoneScene({ box, t, screen, visible, mobile, endHeight, endShift, onReady }: {
+  box: StageBox; t: number; screen: ScreenState; visible: number; mobile: boolean; endHeight: number; endShift: number;
   onReady: (ok: boolean) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -390,8 +512,8 @@ export function PhoneScene({ box, t, wake, visible, mobile, endHeight, endShift,
   }, []);
 
   useEffect(() => {
-    if (s && visible > 0) frame(s, box, t, wake, mobile, endHeight, endShift);
-  }, [s, box, t, wake, visible, mobile, endHeight, endShift]);
+    if (s && visible > 0) frame(s, box, t, screen, mobile, endHeight, endShift);
+  }, [s, box, t, screen, visible, mobile, endHeight, endShift]);
 
   return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" style={{ opacity: visible }} />;
 }
