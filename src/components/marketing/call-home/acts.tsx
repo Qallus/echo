@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarCheck, Ear, MessageSquareText, PhoneForwarded, PhoneIncoming, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,54 +17,131 @@ export const START = { href: "/signup", label: "Start free" };
 const startClass = "ch-bg-ink ch-dark hover:bg-white";
 
 // ---------------------------------------------------------------- 1 Ring --
-// The kitchen and the phone on its counter share one 16:9 stage, so the phone
-// stays on the counter as the camera eases in. The caller card floats above
-// the phone (its flat screen is too foreshortened to read).
+// The kitchen and the phone on its counter share one 16:9 stage. The camera
+// eases in, then dives toward the phone and centres it. At the right size a
+// phone drawn in markup appears exactly on top of the photographed one (same
+// tilt, turn and perspective), the photo's phone fades out underneath, and the
+// drawn phone lifts and turns upright to face the visitor. Ara's next step
+// plays on its screen; then the camera flies through the screen, which is the
+// canvas colour of act 2.
+const CALLER = { number: "(480) 555-0126", place: "Scottsdale, AZ" };
+const REASON = "Confirming your cleaning on Thursday at 9:00 AM.";
+const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+// The photographed phone's pose, fitted to its four glass corners in
+// phone.webp. Lengths are in stage heights, measured from the zoom anchor
+// (65% across, 80% down the stage); angles in degrees.
+const POSE = { rotX: 81.27, rotZ: 28.95, scale: 0.2757, x: 0.0122, y: -0.0176, persp: 2.414, span: 0.248 };
+
+type Box = { aimX: number; aimY: number; w: number; h: number; stageH: number };
+
 export function RingAct({ art }: { art: Art }) {
   return (
-    <Pinned span={1.4} label="Your phone rings" status={(p) => (p < 0.6 ? "Incoming" : "Ara answering")}>
-      {(p, still) => {
-        const push = seg(p, 0.15, 0.6);
-        const answered = still || p >= 0.6;
-        const ringing = !still && !answered;
-        return (
-          <>
-            {/* Back to front: room with its phone, dust, copy, caller card, near objects. */}
-            <div className="absolute top-0 left-1/2 aspect-video h-full min-w-full ch-stage-x">
-              <div className="absolute inset-0 ch-o-phone will-change-transform" style={{ transform: `scale(${1.02 + 0.05 * push})` }}>
-                <Plate art={art} name="kitchen" priority />
-                <div className={cn("absolute inset-0", p < 0.15 && ringing && "ch-buzz")}>
-                  <Plate art={art} name="phone" priority />
-                </div>
-                <span className={cn("ch-glow bg-sky-100/40 blur-xl", ringing ? "animate-pulse" : "opacity-40")} />
-                <div className="ch-card-spot">
-                  <CallerCard answered={answered} />
-                </div>
-              </div>
-              <div className="absolute inset-0 opacity-70 will-change-transform" style={{ transform: `translate3d(${-2 * p}%, ${-3 * p}%, 0)` }}>
-                <Plate art={art} name="dust" />
-              </div>
-            </div>
-            <div className="absolute inset-y-0 left-0 hidden ch-w62 ch-scrim-hero md:block" />
-            <div className="absolute inset-x-0 top-0 ch-h58 ch-topfade md:hidden" />
-
-            <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pt-16 sm:px-6 md:justify-center md:pt-0">
-              <div className="max-w-xl">
-                <h1 className="ch-display text-4xl ch-lh105 font-medium text-balance sm:text-6xl">Your phone rings. Ara answers first.</h1>
-                <p className="mt-4 max-w-md text-base ch-ink85 sm:mt-5 sm:text-lg">
-                  Redial screens every call, stops likely scams, and puts through the people who matter.
-                </p>
-                <Button size="lg" nativeButton={false} render={<Link href={START.href} />} className={cn("mt-6 sm:mt-8", startClass)}>{START.label}</Button>
-              </div>
-            </div>
-
-            <div className="pointer-events-none absolute inset-0 z-30 will-change-transform" style={{ transform: `translate3d(${-4 * push}%, ${12 * push}%, 0) scale(${1 + 0.1 * push})`, opacity: 1 - push }}>
-              <Plate art={art} name="front" />
-            </div>
-          </>
-        );
-      }}
+    <Pinned span={3} label="Your phone rings" status={(p) => (p < 0.16 ? "Incoming" : "Ara answering")}>
+      {(p, still) => <RingStage art={art} p={p} still={still} />}
     </Pinned>
+  );
+}
+
+function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
+  // Where the phone sits relative to the centre of the screen, and how big
+  // things are, so the dive and the handoff line up on any screen size.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<Box | null>(null);
+  useEffect(() => {
+    const el = stageRef.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    const ro = new ResizeObserver(() => {
+      const s = el.getBoundingClientRect();
+      const b = parent.getBoundingClientRect();
+      setBox({
+        aimX: b.width / 2 - (s.left - b.left + 0.65 * s.width),
+        aimY: b.height / 2 - (s.top - b.top + 0.8 * s.height),
+        w: b.width, h: b.height, stageH: s.height,
+      });
+    });
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, []);
+
+  // With reduced motion: the answered hero, no dive.
+  const push = still ? 0.4 : seg(p, 0.04, 0.2);
+  const dive = still ? 0 : ease(seg(p, 0.2, 0.44));
+  const handoff = still ? 0 : seg(p, 0.44, 0.48); // drawn phone fades in on the photo's phone
+  const turn = still ? 0 : seg(p, 0.48, 0.62); // and turns upright
+  const through = still ? 0 : seg(p, 0.87, 1) ** 2;
+  const answered = still || p >= 0.16;
+  const ringing = !still && !answered;
+  const copy = still ? 1 : 1 - seg(p, 0.16, 0.26);
+
+  // Zoom until the phone spans most of the screen width.
+  const mobile = (box?.w ?? 1024) < 768;
+  const base = 1.02 + 0.3 * push;
+  const end = box ? Math.max(1.6, ((mobile ? 0.92 : 0.6) * box.w) / (POSE.span * box.stageH)) : 4;
+  const scale = lerp(base, end, dive);
+  const L = end * (box?.stageH ?? 800); // one stage height, zoomed, in px
+  // Centre the phone, unless that would lift the photo's bottom edge into view
+  // (phones): then it stops a little lower.
+  const lift = box ? Math.max(0, box.h / 2 - 0.2 * box.stageH * end + 2) : 0;
+
+  return (
+    <>
+      {/* Back to front: room with its phone, dust, copy, caller card, near objects. */}
+      <div ref={stageRef} className="absolute top-0 left-1/2 aspect-video h-full min-w-full ch-stage-x">
+        <div className="absolute inset-0 ch-o-phone will-change-transform"
+          style={{ transform: `translate(${(box?.aimX ?? 0) * dive}px, ${((box?.aimY ?? 0) + lift) * dive}px) scale(${scale})`, filter: turn ? `blur(${6 * turn}px)` : undefined }}>
+          <Plate art={art} name="kitchen" priority />
+          <div className={cn("absolute inset-0", p < 0.04 && ringing && "ch-buzz")} style={{ opacity: 1 - seg(p, 0.48, 0.5) }}>
+            <Plate art={art} name="phone" priority />
+          </div>
+          <span className={cn("ch-glow bg-sky-100/40 blur-xl", ringing ? "animate-pulse" : "opacity-40")} style={{ opacity: ringing ? undefined : 0.4 * (1 - dive) }} />
+          <div className="ch-card-spot" style={{ opacity: 1 - seg(p, 0.2, 0.28) }}>
+            <CallerCard answered={answered} />
+          </div>
+        </div>
+        <div className="absolute inset-0 opacity-70 will-change-transform" style={{ transform: `translate3d(${-2 * p}%, ${-3 * p}%, 0)` }}>
+          <Plate art={art} name="dust" />
+        </div>
+      </div>
+      {/* The room dims behind the phone, then is gone by the time we're through it. */}
+      <div className="pointer-events-none absolute inset-0 ch-canvas" style={{ opacity: 0.55 * turn + 0.45 * seg(p, 0.87, 0.94) }} />
+      <div className="absolute inset-y-0 left-0 hidden ch-w62 ch-scrim-hero md:block" style={{ opacity: copy }} />
+      <div className="absolute inset-x-0 top-0 ch-h58 ch-topfade md:hidden" style={{ opacity: copy }} />
+
+      <div className={cn("relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pt-16 sm:px-6 md:justify-center md:pt-0", copy < 0.05 && "pointer-events-none")}
+        style={{ opacity: copy, transform: `translateY(${-24 * (1 - copy)}px)` }}>
+        <div className="max-w-xl">
+          <h1 className="ch-display text-4xl ch-lh105 font-medium text-balance sm:text-6xl">Your phone rings. Ara answers first.</h1>
+          <p className="mt-4 max-w-md text-base ch-ink85 sm:mt-5 sm:text-lg">
+            Redial screens every call, stops likely scams, and puts through the people who matter.
+          </p>
+          <Button size="lg" nativeButton={false} render={<Link href={START.href} />} className={cn("mt-6 sm:mt-8", startClass)}>{START.label}</Button>
+        </div>
+      </div>
+
+      {!still && box && handoff > 0 && (() => {
+        // From the photo's pose to upright: the tilt comes up first, the turn follows.
+        const oh = box.h * (mobile ? 0.68 : 0.78);
+        const tx = ease(seg(turn, 0, 0.85));
+        const tz = ease(seg(turn, 0.15, 1));
+        const ts = ease(turn);
+        const pose = [
+          `translate(-50%, -50%)`,
+          `translate(${lerp(POSE.x * L, 0, ts)}px, ${lerp(POSE.y * L + lift, mobile ? 0.07 * box.h : 0, ts)}px)`,
+          `perspective(${lerp(POSE.persp * L, 1600, ts)}px)`,
+          `rotateX(${lerp(POSE.rotX, 0, tx)}deg)`,
+          `rotateZ(${lerp(POSE.rotZ, 0, tz)}deg)`,
+          `scale(${lerp((POSE.scale * L) / oh, 1, ts) * (1 + 9 * through)})`,
+        ].join(" ");
+        return <PhoneScreen p={p} pose={pose} shown={handoff} glass={1 - seg(turn, 0.15, 0.55)} />;
+      })()}
+
+      <div className="pointer-events-none absolute inset-0 z-30 will-change-transform" style={{ transform: `translate3d(${-4 * push}%, ${12 * push}%, 0) scale(${1 + 0.1 * push})`, opacity: 1 - push }}>
+        <Plate art={art} name="front" />
+      </div>
+    </>
   );
 }
 
@@ -76,7 +153,7 @@ function CallerCard({ answered }: { answered: boolean }) {
         <>
           <p className="ch-t11 font-medium ch-blue3">Redial picked up</p>
           <p className="mt-1 text-base font-semibold">Ara is answering</p>
-          <p className="text-xs text-white/60">Unknown · Phoenix, AZ</p>
+          <p className="text-xs text-white/60">Unknown · {CALLER.place}</p>
           <Wave className="mt-3 h-6 w-full ch-blue" />
           <p className="mt-2 ch-t11 text-white/50">Your phone stays quiet</p>
         </>
@@ -84,10 +161,95 @@ function CallerCard({ answered }: { answered: boolean }) {
         <>
           <p className="flex items-center gap-1.5 ch-t11 font-medium text-white/60"><PhoneIncoming className="size-3.5" /> Incoming call</p>
           <p className="mt-1 text-base font-semibold">Unknown</p>
-          <p className="text-xs text-white/60">(602) 555-0118 · Phoenix, AZ</p>
+          <p className="text-xs text-white/60">{CALLER.number} · {CALLER.place}</p>
         </>
       )}
     </div>
+  );
+}
+
+// The drawn phone. RingStage poses it; here its screen wakes, shows Ara's
+// next step, swipes to the result, and dissolves as the camera goes through.
+function PhoneScreen({ p, pose, shown, glass }: { p: number; pose: string; shown: number; glass: number }) {
+  const heard = seg(p, 0.6, 0.64);
+  const who = seg(p, 0.64, 0.68);
+  const reason = REASON.slice(0, Math.round(REASON.length * seg(p, 0.67, 0.74)));
+  const controls = seg(p, 0.73, 0.76);
+  const pressed = seg(p, 0.77, 0.79) * (1 - seg(p, 0.8, 0.81));
+  const swipe = ease(seg(p, 0.8, 0.85)); // slide 1 out, slide 2 in
+  const fade = 1 - seg(p, 0.93, 0.97); // slide 2 dissolves as we pass through
+  const capA = seg(p, 0.64, 0.68) * (1 - seg(p, 0.77, 0.79));
+  const capB = seg(p, 0.83, 0.86) * (1 - seg(p, 0.89, 0.91));
+  return (
+    <>
+      <div className="pointer-events-none absolute inset-x-0 top-16 z-20 px-5 text-center ch-cap">
+        <div className="grid">
+          <div className="col-start-1 row-start-1" style={{ opacity: capA }} aria-hidden={capA < 0.5}>
+            <p className="ch-display text-2xl leading-tight font-medium sm:text-4xl">Ara tells you who it is, and why.</p>
+            <p className="mt-2 hidden text-base ch-soft md:block">Listen in, take over, or let her handle it.</p>
+          </div>
+          <div className="col-start-1 row-start-1" style={{ opacity: capB }} aria-hidden={capB < 0.5}>
+            <p className="ch-display text-2xl leading-tight font-medium sm:text-4xl">Or let her handle it.</p>
+            <p className="mt-2 hidden text-base ch-soft md:block">The message is saved and the date goes on your calendar.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Starts exactly on the photo's phone, then turns up to face you. */}
+      <div className="pointer-events-none absolute z-20 ch-phone will-change-transform" style={{ opacity: shown, transform: pose }}>
+        <div className="relative h-full ch-phone-screen ch-canvas text-white">
+          <span className="absolute top-3 left-1/2 z-10 h-5 w-20 -translate-x-1/2 rounded-full bg-black" />
+          {/* The glass as it looks in the photo (screen off), until the screen wakes. */}
+          <div className="absolute inset-0 z-20 ch-glass" style={{ opacity: glass }} />
+
+          {/* Slide 1: Ara on the call. */}
+          <div className="absolute inset-0 flex flex-col px-4 pt-11 pb-5" style={{ transform: `translateX(${-100 * swipe}%)`, opacity: 1 - swipe }}>
+            <p className="flex items-center gap-2 ch-t11 font-medium ch-blue3"><span className="size-2 animate-pulse rounded-full ch-bg-blue" /> Ara is on the call · 0:24</p>
+            <p className="mt-1 ch-t11 text-white/50">{CALLER.number} · {CALLER.place}</p>
+
+            <div className="mt-4 space-y-1.5 text-xs leading-snug" style={{ opacity: heard }}>
+              <p><span className="ch-blue2">Ara:</span> <span className="text-white/80">Who&apos;s calling?</span></p>
+              <p><span className="text-white/50">Caller:</span> <span className="text-white/80">Hi, it&apos;s Dana from Desert Sky Dental.</span></p>
+            </div>
+
+            <div className="mt-4" style={{ opacity: who, transform: `translateY(${8 * (1 - who)}px)` }}>
+              <p className="ch-t11 text-white/50">Ara says it&apos;s</p>
+              <p className="text-2xl font-semibold">Dana</p>
+              <p className="text-sm text-white/70">Desert Sky Dental</p>
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3" style={{ minHeight: "5.25rem" }}>
+              <p className="ch-t11 text-white/50">Why she&apos;s calling</p>
+              <p className="mt-1 text-sm leading-snug">{reason}</p>
+            </div>
+
+            <div className="mt-auto grid grid-cols-3 gap-2 pt-4 text-center ch-t11 text-white/80" style={{ opacity: controls }}>
+              {[FEATURES.insider.action, FEATURES.gavel.action, FEATURES.directory.action].map((a) => (
+                <span key={a} className="rounded-xl border border-white/10 bg-white/5 px-1 py-2.5">{a}</span>
+              ))}
+              <span className="col-span-3 rounded-xl ch-bg-blue py-2.5 text-sm font-semibold text-white" style={{ transform: `scale(${1 - 0.05 * pressed})`, filter: `brightness(${1 - 0.2 * pressed})` }}>
+                Let Ara handle it
+              </span>
+            </div>
+          </div>
+
+          {/* Slide 2: Ara handled it. The camera flies through this one. */}
+          <div className="absolute inset-0 flex flex-col px-4 pt-11 pb-5" style={{ transform: `translateX(${100 * (1 - swipe)}%)`, opacity: swipe * fade }}>
+            <p className="flex items-center gap-2 ch-t11 font-medium text-emerald-300"><CalendarCheck className="size-3.5" /> Ara handled it · 0:48</p>
+            <p className="mt-4 text-2xl font-semibold">Message saved</p>
+            <p className="text-sm text-white/70">Dana · Desert Sky Dental</p>
+            <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3">
+              <p className="ch-t11 text-white/50">Summary</p>
+              <p className="mt-1 text-sm leading-snug">Dana confirmed your cleaning for Thursday at 9:00 AM.</p>
+            </div>
+            <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+              <CalendarCheck className="size-4 shrink-0" /> Cleaning, Thursday 9:00 AM · added to calendar
+            </div>
+            <p className="mt-auto text-center ch-t11 text-white/50">Your phone stayed quiet.</p>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 

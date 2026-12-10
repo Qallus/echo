@@ -52,6 +52,13 @@ const STYLES = `
 .ch-card-spot { position: absolute; top: 73%; left: 57.5%; width: 14rem; translate: 0 -100%; }
 .ch-padtrack { padding-left: max(1.25rem, calc((100vw - 72rem) / 2 + 1.5rem)); }
 .ch-cols-a, .ch-cols-b, .ch-cols-2 { grid-template-columns: minmax(0, 1fr); }
+.ch-phone { left: 50%; top: 50%; height: 68%; aspect-ratio: 9 / 19; max-width: 86vw; padding: 0.55rem; border-radius: 2.6rem; background: #1d1b19; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 40px 80px -20px rgb(0 0 0 / 0.7); }
+.ch-phone-screen { border-radius: 2.1rem; overflow: hidden; }
+.ch-glass { background: linear-gradient(160deg, #e9edf1 0%, #c9d1da 45%, #dfe4ea 70%, #b9c2cc 100%); }
+@media (min-width: 48rem) { .ch-phone { height: 78%; } .ch-cap { top: auto; bottom: 1.5rem; } }
+@media (min-width: 64rem) {
+  .ch-cap { inset: 50% auto auto calc(50% - (100svh - 3.5rem) * 0.19 - 2.5rem - 16rem); width: 16rem; padding: 0; text-align: left; translate: 0 -50%; }
+}
 @media (min-width: 48rem) {
   .ch-stage-x { translate: -50% 0; }
   .ch-md-h78 { height: 78%; }

@@ -117,7 +117,7 @@ Pinned stage, split: left a cordless home phone in Ruth's living room (layered s
 4. Caller dodges, guesses wrong, pushes for gift cards. Each guess appears struck through next to the visitor's word.
 5. Side panel ticks: code word ✗ · call-back to Tyler's saved number ✓ he's in class · script matches a known scam.
 6. Hard cut: **Call ended. Number blocked.** Status bar: `Blocked`. Everything stops moving.
-7. A text slides in on a second small phone: "Karen, Redial stopped a likely scam call to Mom. She's fine."
+7. A text slides in on a second small phone: "Katie, Redial stopped a likely scam call to Mom. She's fine."
 8. Line: **"AI can copy a voice. It can't copy your family's secret."**
 
 Guardrails (from your marketing notes): say "stops likely scams," never 100%; don't show synthetic-voice or linked-call detection as live; stats only with FBI IC3 / FTC citations, as text, not animated counters.
