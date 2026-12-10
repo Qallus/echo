@@ -62,7 +62,7 @@ export function CodeWordAct({ art }: { art: Art }) {
           <div className="mx-auto grid h-full max-w-6xl gap-6 px-5 pt-14 pb-5 sm:px-6 md:grid-cols-[0.9fr_1.1fr] md:items-center md:py-10">
             {/* Ruth's living room, where the phone is ringing. */}
             <div className="relative hidden h-[78%] overflow-hidden rounded-3xl md:block">
-              <Plate art={art} name="living" focus="40% 50%" />
+              <Plate art={art} name="living" focus="62% 50%" />
               <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(14,12,10,0.85),transparent_55%)]" />
               <div className="absolute inset-x-6 bottom-6">
                 <p className="ch-display text-3xl leading-tight font-medium">

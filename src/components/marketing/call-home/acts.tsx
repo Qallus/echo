@@ -17,42 +17,48 @@ export const START = { href: "/signup", label: "Start free" };
 const startClass = "bg-[#f4ece1] text-[#15110f] hover:bg-white";
 
 // ---------------------------------------------------------------- 1 Ring --
+// The kitchen and the phone on its counter share one 16:9 stage, so the phone
+// stays on the counter as the camera eases in. The caller card floats above
+// the phone (its flat screen is too foreshortened to read).
 export function RingAct({ art }: { art: Art }) {
   return (
     <Pinned span={1.4} label="Your phone rings" status={(p) => (p < 0.6 ? "Incoming" : "Ara answering")}>
       {(p, still) => {
         const push = seg(p, 0.15, 0.6);
         const answered = still || p >= 0.6;
+        const ringing = !still && !answered;
         return (
           <>
-            {/* Back to front: room, dust, copy, phone, near objects. */}
-            <div className="absolute inset-0 will-change-transform" style={{ transform: `scale(${1.02 + 0.03 * push}) translateY(${-1 * push}%)` }}>
-              <Plate art={art} name="kitchen" priority focus="65% 50%" />
+            {/* Back to front: room with its phone, dust, copy, caller card, near objects. */}
+            <div className="absolute top-0 left-1/2 aspect-video h-full min-w-full -translate-x-[62%] md:-translate-x-1/2">
+              <div className="absolute inset-0 origin-[65%_80%] will-change-transform" style={{ transform: `scale(${1.02 + 0.05 * push})` }}>
+                <Plate art={art} name="kitchen" priority />
+                <div className={cn("absolute inset-0", p < 0.15 && ringing && "ch-buzz")}>
+                  <Plate art={art} name="phone" priority />
+                </div>
+                <span className={cn("absolute top-[79%] left-[65%] h-[6%] w-[9%] -translate-1/2 rounded-[50%] bg-sky-100/40 blur-xl", ringing ? "animate-pulse" : "opacity-40")} />
+                <div className="absolute top-[73%] left-[57.5%] w-56 -translate-y-full">
+                  <CallerCard answered={answered} />
+                </div>
+              </div>
+              <div className="absolute inset-0 opacity-70 will-change-transform" style={{ transform: `translate3d(${-2 * p}%, ${-3 * p}%, 0)` }}>
+                <Plate art={art} name="dust" />
+              </div>
             </div>
-            <div className="absolute inset-0 opacity-70 will-change-transform" style={{ transform: `translate3d(${-2 * p}%, ${-3 * p}%, 0)` }}>
-              <Plate art={art} name="dust" />
-            </div>
-            <div className="absolute inset-y-0 left-0 hidden w-[60%] bg-[linear-gradient(90deg,rgba(14,12,10,0.85),rgba(14,12,10,0.5)_55%,transparent)] md:block" />
-            <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-[#0e0c0a] to-transparent md:hidden" />
+            <div className="absolute inset-y-0 left-0 hidden w-[62%] bg-[linear-gradient(90deg,rgba(14,12,10,0.88),rgba(14,12,10,0.6)_50%,transparent)] md:block" />
+            <div className="absolute inset-x-0 top-0 h-[58%] bg-gradient-to-b from-[#0e0c0a] from-50% to-transparent md:hidden" />
 
             <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pt-16 sm:px-6 md:justify-center md:pt-0">
               <div className="max-w-xl">
                 <h1 className="ch-display text-4xl leading-[1.05] font-medium text-balance sm:text-6xl">Your phone rings. Ara answers first.</h1>
-                <p className="mt-4 max-w-md text-base text-[#f4ece1]/80 sm:mt-5 sm:text-lg">
+                <p className="mt-4 max-w-md text-base text-[#f4ece1]/85 sm:mt-5 sm:text-lg">
                   Redial screens every call, stops likely scams, and puts through the people who matter.
                 </p>
                 <Button size="lg" nativeButton={false} render={<Link href={START.href} />} className={cn("mt-6 sm:mt-8", startClass)}>{START.label}</Button>
               </div>
             </div>
 
-            <div className="absolute right-1/2 bottom-[6%] z-20 w-[min(15rem,52vw)] translate-x-1/2 md:right-[13%] md:bottom-[12%] md:w-[17rem] md:translate-x-0"
-              style={{ transform: `scale(${1 + 0.06 * push})` }}>
-              <LyingPhone buzzing={!still && p < 0.15}>
-                {answered ? <AnsweredScreen /> : <RingingScreen />}
-              </LyingPhone>
-            </div>
-
-            <div className="pointer-events-none absolute inset-0 z-30 will-change-transform" style={{ transform: `translate3d(${-6 * push}%, ${10 * push}%, 0)`, opacity: 1 - push }}>
+            <div className="pointer-events-none absolute inset-0 z-30 will-change-transform" style={{ transform: `translate3d(${-4 * push}%, ${12 * push}%, 0) scale(${1 + 0.1 * push})`, opacity: 1 - push }}>
               <Plate art={art} name="front" />
             </div>
           </>
@@ -62,43 +68,25 @@ export function RingAct({ art }: { art: Art }) {
   );
 }
 
-// A phone lying on the counter, screen up. Its screen is real markup.
-function LyingPhone({ buzzing, children }: { buzzing: boolean; children: React.ReactNode }) {
+// What the phone on the counter is showing, as real markup.
+function CallerCard({ answered }: { answered: boolean }) {
   return (
-    <div className="[perspective:1100px]">
-      <div className={cn("relative origin-bottom [transform:rotateX(38deg)_rotateZ(-10deg)]", buzzing && "ch-buzz")}>
-        <div className="absolute inset-x-[6%] -bottom-[4%] h-[10%] rounded-[50%] bg-black/60 blur-xl" />
-        <div className="relative aspect-[9/19] rounded-[2.2rem] bg-[#0b0b0c] p-[5%] shadow-[0_30px_60px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/15">
-          <div className="relative h-full overflow-hidden rounded-[1.7rem] bg-[#11131a]">{children}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RingingScreen() {
-  return (
-    <div className="flex h-full flex-col items-center px-4 pt-[22%] text-center text-white">
-      <p className="text-xs text-white/60">Incoming call</p>
-      <p className="mt-2 text-xl font-semibold">Unknown</p>
-      <p className="mt-1 text-sm text-white/70">(602) 555-0118</p>
-      <p className="text-xs text-white/50">Phoenix, AZ</p>
-      <div className="mt-auto mb-[18%] flex w-full justify-around">
-        <span className="flex size-11 items-center justify-center rounded-full bg-red-500"><PhoneIncoming className="size-5 rotate-[135deg]" /></span>
-        <span className="flex size-11 animate-pulse items-center justify-center rounded-full bg-emerald-500"><PhoneIncoming className="size-5" /></span>
-      </div>
-    </div>
-  );
-}
-
-function AnsweredScreen() {
-  return (
-    <div className="flex h-full flex-col items-center px-4 pt-[22%] text-center text-white">
-      <p className="text-xs text-[#9db0ff]">Redial picked up</p>
-      <p className="mt-2 text-xl font-semibold">Ara is answering</p>
-      <p className="mt-1 text-xs text-white/60">Unknown · Phoenix, AZ</p>
-      <Wave className="mt-6 h-10 w-full text-[#6f8cff]" />
-      <p className="mt-auto mb-[16%] text-[11px] text-white/50">Your phone stays quiet</p>
+    <div className="rounded-2xl border border-white/10 bg-[#11131a]/90 p-3.5 text-white shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] backdrop-blur">
+      {answered ? (
+        <>
+          <p className="text-[11px] font-medium text-[#9db0ff]">Redial picked up</p>
+          <p className="mt-1 text-base font-semibold">Ara is answering</p>
+          <p className="text-xs text-white/60">Unknown · Phoenix, AZ</p>
+          <Wave className="mt-3 h-6 w-full text-[#6f8cff]" />
+          <p className="mt-2 text-[11px] text-white/50">Your phone stays quiet</p>
+        </>
+      ) : (
+        <>
+          <p className="flex items-center gap-1.5 text-[11px] font-medium text-white/60"><PhoneIncoming className="size-3.5" /> Incoming call</p>
+          <p className="mt-1 text-base font-semibold">Unknown</p>
+          <p className="text-xs text-white/60">(602) 555-0118 · Phoenix, AZ</p>
+        </>
+      )}
     </div>
   );
 }
@@ -371,7 +359,7 @@ export function OrderAct() {
 export function CloseAct({ art }: { art: Art }) {
   return (
     <section aria-label="Start free" data-call-status="Quiet" className="relative flex min-h-[calc(100svh-3.5rem)] items-center overflow-hidden">
-      <Plate art={art} name="kitchen-night" focus="65% 50%" />
+      <Plate art={art} name="kitchen-night" focus="70% 50%" />
       <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(14,12,10,0.85),rgba(14,12,10,0.35)_70%)]" />
       <div className="relative mx-auto w-full max-w-6xl px-5 py-24 sm:px-6">
         <h2 className="ch-display max-w-2xl text-5xl leading-[1.05] font-medium sm:text-7xl">Let Ara take the next call.</h2>
