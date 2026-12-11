@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, PhoneIncoming, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARRIERS } from "@/lib/redial/carriers";
+import { CARRIER_MARKS } from "./carrier-marks";
 import { cn } from "@/lib/utils";
 import { AnswerScene, useBox } from "./answer-scene";
 import { AppScreen, CALLER } from "./app-screen";
@@ -282,7 +283,7 @@ export function Transcript({ lines, p, end = 0.88, render }: {
 
 // ---------------------------------------------------------------- 7 Ease --
 export function EaseAct() {
-  const names = CARRIERS.filter((c) => c.id !== "other").map((c) => c.label);
+  const carriers = CARRIERS.filter((c) => c.id !== "other");
   return (
     <Pinned span={0.9} label="Keep your number" status="Quiet" className="ch-canvas">
       {(p, still) => (
@@ -298,9 +299,19 @@ export function EaseAct() {
           <div className={cn("relative", still ? "flex flex-wrap gap-3 px-5" : "overflow-hidden")}>
             <ul className={cn("flex gap-3", still ? "flex-wrap" : "w-max ch-padtrack will-change-transform")}
               style={still ? undefined : { transform: `translateX(calc(${-p} * (100% - 100vw + 3rem)))` }}>
-              {names.map((n) => (
-                <li key={n} className="rounded-2xl border border-white/10 ch-surface px-6 py-5 text-lg font-medium whitespace-nowrap">{n}</li>
-              ))}
+              {carriers.map((c) => {
+                const mark = CARRIER_MARKS[c.id];
+                return (
+                  <li key={c.id} className="flex items-center gap-3 rounded-2xl border border-white/10 ch-surface px-6 py-5 text-lg font-medium whitespace-nowrap">
+                    {mark && (
+                      <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden>
+                        <path d={mark.d} fill={mark.color} />
+                      </svg>
+                    )}
+                    {c.label}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </div>
