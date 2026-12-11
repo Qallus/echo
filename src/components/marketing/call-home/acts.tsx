@@ -6,6 +6,7 @@ import { Check, PhoneIncoming, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARRIERS } from "@/lib/redial/carriers";
 import { CARRIER_MARKS } from "./carrier-marks";
+import { DemoPhone } from "./demo-phone";
 import { cn } from "@/lib/utils";
 import { AnswerScene, useBox } from "./answer-scene";
 import { AppScreen, CALLER } from "./app-screen";
@@ -156,7 +157,8 @@ function Wave({ className }: { className?: string }) {
 // --------------------------------------------------------------- 2 Noise --
 // The calls arrive in a pile, then spread into rows as you scroll. Each one
 // is a guess: pick up or ignore. Choosing shows who it really was and what
-// Ara would have done. By the end every card shows its answer.
+// Ara would have done. By the end every card shows its answer. Then the
+// cards shrink into a phone and become the demo call form (demo-phone.tsx).
 type Caller = { name: string; number: string; place: string; was: string; wanted: boolean; ara: string };
 const CALLERS: Caller[] = [
   { name: "Unknown", number: "(602) 555-0118", place: "Phoenix, AZ", was: "Spam", wanted: false, ara: "Ara ends it. Your phone never rings." },
@@ -170,13 +172,14 @@ type Choice = "pick" | "ignore";
 export function NoiseAct() {
   const [picks, setPicks] = useState<Record<number, Choice>>({});
   return (
-    <Pinned span={2} label="Every call rings the same" status="Incoming" className="ch-canvas">
-      {(p, still) => <NoiseStage p={still ? 1 : p} still={still} picks={picks} pick={(i, c) => setPicks((x) => ({ ...x, [i]: c }))} />}
+    <Pinned span={3} label="Every call rings the same" status="Incoming" className="ch-canvas">
+      {(p, still) => <NoiseStage p={still ? 1 : seg(p, 0, 0.66)} z={still ? 0 : seg(p, 0.7, 0.86)} still={still}
+        picks={picks} pick={(i, c) => setPicks((x) => ({ ...x, [i]: c }))} />}
     </Pinned>
   );
 }
 
-function NoiseStage({ p, still, picks, pick }: { p: number; still: boolean; picks: Record<number, Choice>; pick: (i: number, c: Choice) => void }) {
+function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still: boolean; picks: Record<number, Choice>; pick: (i: number, c: Choice) => void }) {
   const spread = still ? 1 : seg(p, 0.3, 0.48);
   const open = spread > 0.95;
   const reveal = still ? 0 : seg(p, 0.86, 0.94); // shows the answers they skipped
@@ -184,20 +187,30 @@ function NoiseStage({ p, still, picks, pick }: { p: number; still: boolean; pick
   const wrong = CALLERS.filter((c, i) => picks[i] && (picks[i] === "pick") !== c.wanted).length;
   const done = chosen === CALLERS.length || reveal > 0.5;
   return (
-    <div className="mx-auto grid h-full max-w-6xl content-center gap-5 px-5 sm:px-6 ch-cols-2 md:items-center md:gap-8">
-      <div className="pt-12 md:pt-0">
-        <h2 className="ch-display text-3xl leading-tight font-medium sm:text-5xl">Every call rings the same.</h2>
-        <p className="mt-3 max-w-md ch-soft sm:text-lg">
-          Spam? A new client? Your kid&apos;s school? You can&apos;t tell until you pick up.
-          <span className="ch-ink" style={{ opacity: spread }}> Try it: pick up or ignore each one.</span>
-        </p>
-        <p className="mt-4 hidden max-w-md text-lg font-medium md:block" style={{ opacity: done ? 1 : 0 }} aria-live="polite">
-          {done && (chosen === 0 ? "Ara knew every one of them before your phone rang."
-            : wrong === 0 && chosen === CALLERS.length ? "All five right. Ara gets them right too, and your phone stays quiet while she does."
-            : "Guessing means missed clients and answered spam. Ara asks first, so you don't have to guess.")}
-        </p>
+    <div className="relative mx-auto grid h-full max-w-6xl content-center gap-5 px-5 sm:px-6 ch-cols-2 md:items-center md:gap-8">
+      <div className="relative pt-12 md:pt-0">
+        <div className="md:absolute md:inset-x-0 md:top-1/2 md:-translate-y-1/2" style={{ opacity: 1 - seg(z, 0, 0.4), visibility: z > 0.4 ? "hidden" : undefined }}>
+          <h2 className="ch-display text-3xl leading-tight font-medium sm:text-5xl">Every call rings the same.</h2>
+          <p className="mt-3 max-w-md ch-soft sm:text-lg">
+            Spam? A new client? Your kid&apos;s school? You can&apos;t tell until you pick up.
+            <span className="ch-ink" style={{ opacity: spread }}> Try it: pick up or ignore each one.</span>
+          </p>
+          <p className="mt-4 hidden max-w-md text-lg font-medium md:block" style={{ opacity: done ? 1 : 0 }} aria-live="polite">
+            {done && (chosen === 0 ? "Ara knew every one of them before your phone rang."
+              : wrong === 0 && chosen === CALLERS.length ? "All five right. Ara gets them right too, and your phone stays quiet while she does."
+              : "Guessing means missed clients and answered spam. Ara asks first, so you don't have to guess.")}
+          </p>
+        </div>
+        <div className="hidden md:block" style={{ opacity: seg(z, 0.5, 0.9), visibility: z < 0.5 ? "hidden" : undefined }}>
+          <h2 className="ch-display text-5xl leading-tight font-medium">Now let Ara call you.</h2>
+          <p className="mt-3 max-w-md text-lg ch-soft">
+            Leave your name and number. Ara calls, says she&apos;s an AI, and talks with you for about a minute, just like she would with your callers.
+          </p>
+        </div>
       </div>
-      <ol className="dark relative mx-auto w-full max-w-md text-foreground" style={{ height: `calc(${CALLERS.length} * var(--ch-row) + ${CALLERS.length - 1} * 0.5rem)` }}>
+      <ol className="dark relative mx-auto w-full max-w-md text-foreground will-change-transform"
+        style={{ height: `calc(${CALLERS.length} * var(--ch-row) + ${CALLERS.length - 1} * 0.5rem)`,
+          transform: `scale(${1 - 0.35 * z})`, opacity: 1 - seg(z, 0.3, 0.75), visibility: z > 0.75 ? "hidden" : undefined }}>
         {CALLERS.map((c, i) => {
           const t = still ? 1 : seg(p, 0.03 + i * 0.05, 0.1 + i * 0.05);
           const choice = picks[i];
@@ -233,9 +246,13 @@ function NoiseStage({ p, still, picks, pick }: { p: number; still: boolean; pick
           );
         })}
       </ol>
-      <p className="text-sm font-medium md:hidden" style={{ opacity: done ? 1 : 0 }}>
+      <p className="text-sm font-medium md:hidden" style={{ opacity: done ? 1 - z : 0 }}>
         {done && "Ara asks first, so you never have to guess."}
       </p>
+      {!still && z > 0 && (
+        <DemoPhone active={z > 0.95} className="z-10 md:left-3/4"
+          style={{ opacity: seg(z, 0.1, 0.5), transform: `translate(-50%, -50%) scale(${1.3 - 0.3 * z})` }} />
+      )}
     </div>
   );
 }
@@ -320,23 +337,32 @@ export function EaseAct() {
   );
 }
 
-// The edge glow a phone shows while its assistant is listening: soft colour
-// around the inside of the frame, turning as you scroll, in Redial's neon
-// yellow. It sits above the carrier chips, so they slide under it. A mask
-// keeps only the edges, so nothing behind it is covered.
-const EDGE = "clamp(1.25rem, 5vmin, 3.5rem)";
+// The edge glow a phone shows while its assistant is listening: one rounded
+// ring of colour around the whole frame, turning as you scroll, in Redial's
+// neon yellow. It sits above the carrier chips, so they slide under it. The
+// ring is masked (only its band is drawn), so nothing behind it is covered,
+// and the gradient's angle turns rather than the layer, so corners never gap.
+const COLORS = "#c3ff00, #6dff3a, #00e5ff, #c3ff00, #fff200, #c3ff00, #6dff3a, #00e5ff, #c3ff00";
+const RING = "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)";
+function Ring({ angle, width, blur, opacity = 1 }: { angle: number; width: string; blur: number; opacity?: number }) {
+  return (
+    <div className="absolute inset-0" style={{ filter: `blur(${blur}px) saturate(1.2)`, opacity }}>
+      <div className="absolute inset-0 rounded-[clamp(1.5rem,4vmin,2.75rem)]" style={{
+        padding: width,
+        background: `conic-gradient(from ${angle}deg, ${COLORS})`,
+        mask: RING, WebkitMask: RING, maskComposite: "exclude", WebkitMaskComposite: "xor",
+      }} />
+    </div>
+  );
+}
+
 function SiriGlow({ p }: { p: number }) {
   const on = seg(p, 0, 0.15) * (1 - seg(p, 0.9, 1) * 0.5);
-  const fade = (dir: string) => `linear-gradient(${dir}, #000, transparent ${EDGE}, transparent calc(100% - ${EDGE}), #000)`;
-  const mask = `${fade("to right")}, ${fade("to bottom")}`;
+  const angle = p * 300;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
-      style={{ opacity: on, maskImage: mask, WebkitMaskImage: mask, maskComposite: "add", WebkitMaskComposite: "source-over" }}>
-      <div className="absolute -inset-1/4" style={{
-        background: "conic-gradient(from 0deg, #c3ff00, #6dff3a, #00e5ff, #c3ff00, #fff200, #c3ff00, #6dff3a, #00e5ff, #c3ff00)",
-        transform: `rotate(${p * 300}deg)`,
-        filter: "blur(24px) saturate(1.2)",
-      }} />
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden" style={{ opacity: on }}>
+      <Ring angle={angle} width="clamp(1.25rem, 4vmin, 2.75rem)" blur={22} />
+      <Ring angle={angle} width="clamp(0.35rem, 1vmin, 0.6rem)" blur={3} opacity={0.9} />
     </div>
   );
 }
