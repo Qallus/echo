@@ -13,7 +13,9 @@ export const CARRIER_MARKS: Record<string, { d: string; color: string }> = {
 };
 
 // Logo files in /public/carriers, from Wikimedia Commons (public domain or
-// CC0; the marks remain their owners' trademarks). An "icon" sits beside the
+// CC0; the marks remain their owners' trademarks; Cricket, Visible and
+// Straight Talk have their black parts lightened for the dark chips; the
+// originals are in docs/mobile-providers/logos). An "icon" sits beside the
 // carrier's name; a "wordmark" already spells the name, so it stands alone.
 export const CARRIER_LOGOS: Record<string, { kind: "icon" | "wordmark"; ratio: number; h?: number }> = {
   att: { kind: "icon", ratio: 1 },
@@ -23,4 +25,9 @@ export const CARRIER_LOGOS: Record<string, { kind: "icon" | "wordmark"; ratio: n
   consumer: { kind: "wordmark", ratio: 77.498 / 11.354 },
   mint: { kind: "wordmark", ratio: 160 / 30 },
   xfinity: { kind: "wordmark", ratio: 1000 / 326.546 },
+  cricket: { kind: "wordmark", ratio: 52.07 / 18.004, h: 36 },
+  metro: { kind: "wordmark", ratio: 211.667 / 87.048, h: 36 },
+  visible: { kind: "wordmark", ratio: 124 / 56, h: 40 },
+  straighttalk: { kind: "wordmark", ratio: 218 / 158, h: 52 },
+  tracfone: { kind: "wordmark", ratio: 452.27 / 162.705, h: 30 },
 };

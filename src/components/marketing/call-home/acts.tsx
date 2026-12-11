@@ -9,7 +9,7 @@ import { CARRIERS } from "@/lib/redial/carriers";
 import { CARRIER_LOGOS, CARRIER_MARKS } from "./carrier-marks";
 import { DemoPhone } from "./demo-phone";
 import { cn } from "@/lib/utils";
-import { AnswerScene, useBox } from "./answer-scene";
+import { AnswerScene, ease, useBox } from "./answer-scene";
 import { AppScreen, CALLER } from "./app-screen";
 import { Plate, type Art } from "./art";
 import { PhoneScene, type ScreenState, type StageBox } from "./phone-3d";
@@ -158,8 +158,10 @@ function Wave({ className }: { className?: string }) {
 // --------------------------------------------------------------- 2 Noise --
 // The calls arrive in a pile, then spread into rows as you scroll. Each one
 // is a guess: pick up or ignore. Choosing shows who it really was and what
-// Ara would have done. By the end every card shows its answer. Then the
-// cards shrink into a phone and become the demo call form (demo-phone.tsx).
+// Ara would have done. By the end every card shows its answer. Then a phone
+// fades in with the cards on its screen, the camera pulls back until the
+// whole phone shows, and the cards give way to the demo call form
+// (demo-phone.tsx).
 type Caller = { name: string; number: string; place: string; was: string; wanted: boolean; ara: string };
 const CALLERS: Caller[] = [
   { name: "Unknown", number: "(602) 555-0118", place: "Phoenix, AZ", was: "Spam", wanted: false, ara: "Ara ends it. Your phone never rings." },
@@ -173,14 +175,42 @@ type Choice = "pick" | "ignore";
 export function NoiseAct() {
   const [picks, setPicks] = useState<Record<number, Choice>>({});
   return (
-    <Pinned span={3} label="Every call rings the same" status="Incoming" className="ch-canvas">
-      {(p, still) => <NoiseStage p={still ? 1 : seg(p, 0, 0.66)} z={still ? 0 : seg(p, 0.7, 0.86)} still={still}
+    <Pinned span={3.6} label="Every call rings the same" status="Incoming" className="ch-canvas">
+      {(p, still) => <NoiseStage p={still ? 1 : seg(p, 0, 0.58)} z={still ? 0 : seg(p, 0.62, 0.94)} still={still}
         picks={picks} pick={(i, c) => setPicks((x) => ({ ...x, [i]: c }))} />}
     </Pinned>
   );
 }
 
+// The phone's fit around the cards: how much bigger it starts (so its glass
+// is as wide as the cards) and how far to move it to end up centred.
+function usePhoneFit(stage: React.RefObject<HTMLDivElement | null>, slot: React.RefObject<HTMLDivElement | null>, glass: React.RefObject<HTMLDivElement | null>, on: boolean) {
+  const [fit, setFit] = useState({ big: 1.6, dy: 0 });
+  useEffect(() => {
+    if (!on) return;
+    const measure = () => {
+      const st = stage.current?.getBoundingClientRect(), sl = slot.current?.getBoundingClientRect(), g = glass.current?.offsetWidth;
+      if (!st || !sl || !slot.current || !g) return;
+      setFit({ big: Math.max(1, slot.current.offsetWidth / (g - 20)), dy: st.top + st.height / 2 - (sl.top + sl.height / 2) });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [stage, slot, glass, on]);
+  return fit;
+}
+
 function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still: boolean; picks: Record<number, Choice>; pick: (i: number, c: Choice) => void }) {
+  const stage = useRef<HTMLDivElement>(null), slot = useRef<HTMLDivElement>(null), glass = useRef<HTMLDivElement>(null);
+  const phoneOn = !still && z > 0;
+  const fit = usePhoneFit(stage, slot, glass, phoneOn);
+  // The phone appears around the cards, then the camera pulls back.
+  const appear = seg(z, 0, 0.22);
+  const back = ease(seg(z, 0.15, 0.85));
+  const scale = fit.big + (1 - fit.big) * back; // the phone's size, 1 = whole phone
+  const tilt = appear * (1 - back);
+  const cards = 1 - seg(z, 0.4, 0.62);
+  const form = seg(z, 0.58, 0.82);
   const spread = still ? 1 : seg(p, 0.3, 0.48);
   const open = spread > 0.95;
   const reveal = still ? 0 : seg(p, 0.86, 0.94); // shows the answers they skipped
@@ -188,9 +218,9 @@ function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still:
   const wrong = CALLERS.filter((c, i) => picks[i] && (picks[i] === "pick") !== c.wanted).length;
   const done = chosen === CALLERS.length || reveal > 0.5;
   return (
-    <div className="relative mx-auto grid h-full max-w-6xl content-center gap-5 px-5 sm:px-6 ch-cols-2 md:items-center md:gap-8">
+    <div ref={stage} className="relative mx-auto grid h-full max-w-6xl content-center gap-5 px-5 sm:px-6 ch-cols-2 md:items-center md:gap-8">
       <div className="relative pt-12 md:pt-0">
-        <div className="md:absolute md:inset-x-0 md:top-1/2 md:-translate-y-1/2" style={{ opacity: 1 - seg(z, 0, 0.4), visibility: z > 0.4 ? "hidden" : undefined }}>
+        <div className="md:absolute md:inset-x-0 md:top-1/2 md:-translate-y-1/2" style={{ opacity: 1 - seg(z, 0, 0.18), visibility: z > 0.18 ? "hidden" : undefined }}>
           <h2 className="ch-display text-3xl leading-tight font-medium sm:text-5xl">Every call rings the same.</h2>
           <p className="mt-3 max-w-md ch-soft sm:text-lg">
             Spam? A new client? Your kid&apos;s school? You can&apos;t tell until you pick up.
@@ -203,15 +233,23 @@ function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still:
           </p>
         </div>
         <div className="hidden md:block" style={{ opacity: seg(z, 0.5, 0.9), visibility: z < 0.5 ? "hidden" : undefined }}>
-          <h2 className="ch-display text-5xl leading-tight font-medium">Now let Ara call you.</h2>
+          <h2 className="ch-display text-5xl leading-tight font-medium">Try the Redial call demo.</h2>
           <p className="mt-3 max-w-md text-lg ch-soft">
-            Leave your name and number. Ara calls, says she&apos;s an AI, and talks with you for about a minute, just like she would with your callers.
+            Leave your name and number. Redial&apos;s AI assistant calls, says it&apos;s an AI, and talks with you for about a minute, just like it would with your callers.
           </p>
         </div>
       </div>
-      <ol className="dark relative mx-auto w-full max-w-md text-foreground will-change-transform"
+      <div ref={slot} className="relative mx-auto w-full max-w-md">
+      {/* Phone and cards move together: the cards are what's on its glass. */}
+      <div className="relative will-change-transform" style={phoneOn ? {
+        transform: `translateY(${fit.dy * back}px) perspective(1800px) rotateX(${7 * tilt}deg) rotateY(${-11 * tilt}deg) scale(${scale / fit.big})` } : undefined}>
+      {phoneOn && (
+        <DemoPhone active={z > 0.95} frame={appear} content={form} screenRef={glass} className="top-1/2 left-1/2"
+          style={{ transform: `translate(-50%, -50%) scale(${fit.big})` }} />
+      )}
+      <ol className="dark relative w-full text-foreground"
         style={{ height: `calc(${CALLERS.length} * var(--ch-row) + ${CALLERS.length - 1} * 0.5rem)`,
-          transform: `scale(${1 - 0.35 * z})`, opacity: 1 - seg(z, 0.3, 0.75), visibility: z > 0.75 ? "hidden" : undefined }}>
+          opacity: cards, visibility: cards < 0.02 ? "hidden" : undefined }}>
         {CALLERS.map((c, i) => {
           const t = still ? 1 : seg(p, 0.03 + i * 0.05, 0.1 + i * 0.05);
           const choice = picks[i];
@@ -247,13 +285,11 @@ function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still:
           );
         })}
       </ol>
-      <p className="text-sm font-medium md:hidden" style={{ opacity: done ? 1 - z : 0 }}>
+      </div>
+      </div>
+      <p className="text-sm font-medium md:hidden" style={{ opacity: done ? 1 - seg(z, 0, 0.18) : 0 }}>
         {done && "Ara asks first, so you never have to guess."}
       </p>
-      {!still && z > 0 && (
-        <DemoPhone active={z > 0.95} className="z-10 md:left-3/4"
-          style={{ opacity: seg(z, 0.1, 0.5), transform: `translate(-50%, -50%) scale(${1.3 - 0.3 * z})` }} />
-      )}
     </div>
   );
 }
@@ -344,32 +380,50 @@ export function EaseAct() {
   );
 }
 
-// The edge glow a phone shows while its assistant is listening: one rounded
-// ring of colour around the whole frame, turning as you scroll, in Redial's
-// neon yellow. It sits above the carrier chips, so they slide under it. The
-// ring is masked (only its band is drawn), so nothing behind it is covered,
-// and the gradient's angle turns rather than the layer, so corners never gap.
+// The edge glow a phone shows while its assistant is listening: one band
+// of colour around the whole frame (square outside, rounded inside), turning
+// as you scroll, in Redial's neon yellow. It sits above the carrier chips,
+// so they slide under it. Only the band is drawn, so nothing behind it is
+// covered, and the gradient's angle turns rather than the layer, so corners
+// never gap.
 const COLORS = "#c3ff00, #6dff3a, #00e5ff, #c3ff00, #fff200, #c3ff00, #6dff3a, #00e5ff, #c3ff00";
-const RING = "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)";
-function Ring({ angle, width, blur, opacity = 1 }: { angle: number; width: string; blur: number; opacity?: number }) {
+const clampPx = (min: number, v: number, max: number) => Math.min(max, Math.max(min, v));
+
+// The band's shape: square on the outside (it runs past the screen's edges,
+// so the blur never fades them), a rounded hole on the inside. `pad` is how
+// far it runs past the edges; `inset` is the band's width on screen.
+function bandPath(w: number, h: number, pad: number, inset: number, r: number) {
+  const W = w + pad * 2, H = h + pad * 2, a = pad + inset, x2 = W - a, y2 = H - a;
+  const rr = Math.max(0, Math.min(r, (x2 - a) / 2, (y2 - a) / 2));
+  return `path(evenodd, "M0 0H${W}V${H}H0Z M${a + rr} ${a}H${x2 - rr}A${rr} ${rr} 0 0 1 ${x2} ${a + rr}V${y2 - rr}A${rr} ${rr} 0 0 1 ${x2 - rr} ${y2}H${a + rr}A${rr} ${rr} 0 0 1 ${a} ${y2 - rr}V${a + rr}A${rr} ${rr} 0 0 1 ${a + rr} ${a}Z")`;
+}
+
+function Ring({ box, angle, inset, radius, blur, opacity = 1 }: { box: { w: number; h: number }; angle: number; inset: number; radius: number; blur: number; opacity?: number }) {
+  const pad = blur * 3;
   return (
-    <div className="absolute inset-0" style={{ filter: `blur(${blur}px) saturate(1.2)`, opacity }}>
-      <div className="absolute inset-0 rounded-[clamp(1.5rem,4vmin,2.75rem)]" style={{
-        padding: width,
+    <div className="absolute" style={{ inset: -pad, filter: `blur(${blur}px) saturate(1.2)`, opacity }}>
+      <div className="absolute inset-0" style={{
         background: `conic-gradient(from ${angle}deg, ${COLORS})`,
-        mask: RING, WebkitMask: RING, maskComposite: "exclude", WebkitMaskComposite: "xor",
+        clipPath: bandPath(box.w, box.h, pad, inset, radius),
       }} />
     </div>
   );
 }
 
 function SiriGlow({ p }: { p: number }) {
+  const [ref, box] = useBox();
   const on = seg(p, 0, 0.15) * (1 - seg(p, 0.9, 1) * 0.5);
   const angle = p * 300;
+  const vmin = box ? Math.min(box.w, box.h) / 100 : 0;
+  const radius = clampPx(24, 4 * vmin, 44);
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden" style={{ opacity: on }}>
-      <Ring angle={angle} width="clamp(1.25rem, 4vmin, 2.75rem)" blur={22} />
-      <Ring angle={angle} width="clamp(0.35rem, 1vmin, 0.6rem)" blur={3} opacity={0.9} />
+    <div ref={ref} aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden" style={{ opacity: on }}>
+      {box && (
+        <>
+          <Ring box={box} angle={angle} inset={clampPx(20, 4 * vmin, 44)} radius={radius} blur={22} />
+          <Ring box={box} angle={angle} inset={clampPx(6, vmin, 10)} radius={radius} blur={3} opacity={0.9} />
+        </>
+      )}
     </div>
   );
 }

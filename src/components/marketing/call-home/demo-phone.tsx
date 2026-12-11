@@ -20,7 +20,12 @@ async function post(body: Record<string, unknown>) {
   return (await res.json().catch(() => ({ error: "Something went wrong. Try again." }))) as { id?: string; ok?: boolean; error?: string };
 }
 
-export function DemoPhone({ active, className, style }: { active: boolean; className?: string; style?: React.CSSProperties }) {
+// `frame`: how much of the phone itself shows (0 to 1); `content`: the screen's
+// contents. The homepage fades the phone in around the call cards first, then
+// the form in once the cards have gone. `screenRef` measures the glass.
+export function DemoPhone({ active, className, style, frame = 1, content = 1, screenRef }: {
+  active: boolean; className?: string; style?: React.CSSProperties; frame?: number; content?: number; screenRef?: React.Ref<HTMLDivElement>;
+}) {
   const [step, setStep] = useState<Step>("form");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,29 +55,39 @@ export function DemoPhone({ active, className, style }: { active: boolean; class
   }
 
   return (
-    <div className={cn("dark absolute top-1/2 left-1/2 aspect-[9/19.5] h-[min(36rem,72svh)] rounded-[2.75rem] border border-white/15 bg-[#0b0b0c] p-2.5 text-foreground ch-sh", className)}
-      style={style} aria-hidden={!active} inert={!active}>
-      <div className="flex h-full flex-col overflow-hidden rounded-[2.25rem] bg-[#121214] px-4 pt-3 pb-4">
-        <div className="flex items-center justify-between text-[0.6875rem] font-medium text-white/70">
+    <div className={cn("dark absolute aspect-[9/19.5] h-[min(36rem,72svh)] text-foreground", className)} style={style} aria-hidden={!active} inert={!active}>
+      {/* The body: a brushed titanium rim, side buttons, a black bezel. */}
+      <div className="absolute inset-0 rounded-[3rem] p-[3px]" style={{ opacity: frame,
+        background: "linear-gradient(150deg, #9a9da3 0%, #45474c 18%, #1c1d20 45%, #2c2d31 70%, #7c7f85 100%)",
+        boxShadow: "0 40px 80px -20px rgb(0 0 0 / 0.75), 0 18px 30px -12px rgb(0 0 0 / 0.6), inset 0 0 0 1px rgb(255 255 255 / 0.08)" }} aria-hidden>
+        {[["left", "18%", "2.25rem"], ["left", "27%", "3.5rem"], ["left", "38%", "3.5rem"], ["right", "30%", "5rem"]].map(([side, top, h]) => (
+          <span key={`${side}${top}`} className="absolute w-[3px] rounded-full"
+            style={{ [side]: "-3px", top, height: h, background: "linear-gradient(90deg, #2a2b2e, #8d9096 50%, #3a3b3f)" }} />
+        ))}
+        <div className="h-full w-full rounded-[2.85rem] bg-black p-[7px]">
+          <div className="h-full w-full rounded-[2.45rem] bg-[#121214]" />
+        </div>
+      </div>
+      <div ref={screenRef} className="absolute inset-[10px] flex flex-col overflow-hidden rounded-[2.45rem] px-4 pt-3 pb-4">
+        <div className="flex items-center justify-between text-[0.6875rem] font-medium text-white/70" style={{ opacity: frame }}>
           <span>9:41</span>
-          <span className="h-5 w-20 rounded-full bg-black" aria-hidden />
+          <span className="h-[1.375rem] w-[5.5rem] rounded-full bg-black" aria-hidden />
           <span>Redial</span>
         </div>
+        <div className="flex flex-1 flex-col" style={{ opacity: content, visibility: content < 0.02 ? "hidden" : undefined }}>
 
         <div className="mt-5 flex items-center gap-2">
           <span className="flex size-8 items-center justify-center rounded-full bg-[#c3ff00] text-black"><Phone className="size-4" /></span>
           <div>
-            <p className="text-sm font-semibold leading-tight">Get a call from Ara</p>
+            <p className="text-sm font-semibold leading-tight">Redial call demo</p>
             <p className="text-[0.6875rem] text-white/55">About a minute. US numbers.</p>
           </div>
         </div>
 
         {step === "form" && (
           <form onSubmit={start} className="mt-4 flex flex-1 flex-col gap-2.5">
-            <div className="grid grid-cols-2 gap-2">
-              <Input aria-label="First name" placeholder="First name" autoComplete="given-name" required maxLength={60} tabIndex={tab} value={f.firstName} onChange={set("firstName")} className="h-9 text-sm" />
-              <Input aria-label="Last name" placeholder="Last name" autoComplete="family-name" required maxLength={60} tabIndex={tab} value={f.lastName} onChange={set("lastName")} className="h-9 text-sm" />
-            </div>
+            <Input aria-label="First name" placeholder="First name" autoComplete="given-name" required maxLength={60} tabIndex={tab} value={f.firstName} onChange={set("firstName")} className="h-9 text-sm" />
+            <Input aria-label="Last name" placeholder="Last name" autoComplete="family-name" required maxLength={60} tabIndex={tab} value={f.lastName} onChange={set("lastName")} className="h-9 text-sm" />
             <Input aria-label="Email" type="email" placeholder="Email" autoComplete="email" required maxLength={254} tabIndex={tab} value={f.email} onChange={set("email")} className="h-9 text-sm" />
             <Input aria-label="Mobile number" type="tel" placeholder="Mobile number" autoComplete="tel-national" required maxLength={20} tabIndex={tab} value={f.phone} onChange={set("phone")} className="h-9 text-sm" />
             {/* Honeypot: hidden from people and screen readers. */}
@@ -90,7 +105,7 @@ export function DemoPhone({ active, className, style }: { active: boolean; class
 
         {step === "code" && (
           <form onSubmit={verify} className="mt-4 flex flex-1 flex-col gap-3">
-            <p className="text-sm text-white/75">We texted a 6-digit code to {f.phone}. Enter it so Ara knows it&apos;s really you.</p>
+            <p className="text-sm text-white/75">We texted a 6-digit code to {f.phone}. Enter it to get your demo call.</p>
             <Input aria-label="6-digit code" inputMode="numeric" autoComplete="one-time-code" placeholder="123456" maxLength={6} required tabIndex={tab}
               value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className="h-11 text-center text-lg tracking-[0.4em]" />
             {error && <p className="text-xs text-red-300" role="alert">{error}</p>}
@@ -109,10 +124,14 @@ export function DemoPhone({ active, className, style }: { active: boolean; class
         {step === "done" && (
           <div className="mt-6 flex flex-1 flex-col items-center text-center" aria-live="polite">
             <BadgeCheck className="size-10 text-[#c3ff00]" />
-            <p className="mt-3 text-base font-semibold">Ara is calling you</p>
-            <p className="mt-1 text-sm text-white/65">Pick up, {f.firstName}. Ara will tell you she&apos;s an AI and that the call is recorded, then talk with you for about a minute.</p>
+            <p className="mt-3 text-base font-semibold">Redial is calling you</p>
+            <p className="mt-1 text-sm text-white/65">Pick up, {f.firstName}. Redial&apos;s AI assistant will tell you it&apos;s an AI and that the call is recorded, then talk with you for about a minute.</p>
           </div>
         )}
+        </div>
+        {/* Glass: a soft highlight across the screen. */}
+        <div className="pointer-events-none absolute inset-0 rounded-[2.45rem]" style={{ opacity: frame,
+          background: "linear-gradient(115deg, rgb(255 255 255 / 0.07) 0%, rgb(255 255 255 / 0.02) 35%, transparent 55%)" }} aria-hidden />
       </div>
     </div>
   );

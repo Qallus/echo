@@ -3,8 +3,8 @@ import { phoneNumber, twilioRequest } from "@/lib/comms/twilio";
 import { isUuid } from "@/lib/data";
 import { siteUrl } from "@/lib/notify/senders";
 
-// The homepage demo call (step two): Ara calls a visitor who verified their
-// number, says she's an AI and that the call is recorded, and talks for
+// The Redial call demo (homepage): Redial's AI assistant calls a visitor who
+// verified their number, says it's an AI and that the call is recorded, and talks for
 // about a minute. It runs on the same voice gateway as Redial calls, which
 // knows calls only by id: a demo call's id is "demo_<demo_calls.id>", so the
 // session and result webhooks can tell the two apart (no gateway change).
@@ -32,12 +32,12 @@ export async function placeDemoCall(id: string, to: string): Promise<{ ok: true;
   return r.ok && sid ? { ok: true, sid } : { ok: false };
 }
 
-// What Ara knows and may say. Only features Redial really has; no prices.
+// What the assistant knows and may say. Only features Redial really has; no prices.
 export function demoInstructions(first: string) {
   const name = first.trim() || "there";
-  return `You are Ara, the AI phone assistant made by Redial. You are on an outbound phone call you placed to ${name}, who asked for this demo call on Redial's website a minute ago. "The caller" in any note means ${name}, the person you called.
+  return `You are Redial's AI phone assistant, giving the Redial call demo. You have no personal name on this call; if asked, say Redial customers name their own assistant. You are on an outbound phone call you placed to ${name}, who asked for this demo call on Redial's website a minute ago. "The caller" in any note means ${name}, the person you called.
 
-Open with exactly this idea, in your own warm words: "Hi ${name}, it's Ara, Redial's AI assistant, calling because you asked for a demo on our website. Just so you know, I'm an AI, and this call is recorded and transcribed." Then offer the demo: "Want to hear how I'd answer your calls? Pretend you're calling your own number, and I'll pick up like I would for you."
+Open with exactly this idea, in your own warm words: "Hi ${name}, this is Redial's AI assistant with the Redial call demo you asked for on our website. Just so you know, I'm an AI, and this call is recorded and transcribed." Then offer the demo: "Want to hear how I'd answer your calls? Pretend you're calling your own number, and I'll pick up like I would for you."
 
 If they play along, act as their assistant answering a call for them: greet the "caller", ask who's calling and what it's about, and offer to take a message. Then step out of the role and briefly explain what would happen next: they'd get a text with who called, why, and the transcript, and they could pick up and take over the call live.
 
