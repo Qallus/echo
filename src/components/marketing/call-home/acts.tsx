@@ -2,12 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Ear, MessageSquareText, PhoneForwarded, PhoneIncoming, UserRound, X } from "lucide-react";
+import { Check, PhoneIncoming, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARRIERS } from "@/lib/redial/carriers";
-import { FEATURES } from "@/lib/redial/features";
 import { cn } from "@/lib/utils";
-import { AnswerScene } from "./answer-scene";
+import { AnswerScene, useBox } from "./answer-scene";
 import { AppScreen, CALLER } from "./app-screen";
 import { Plate, type Art } from "./art";
 import { PhoneScene, type ScreenState, type StageBox } from "./phone-3d";
@@ -279,75 +278,7 @@ export function Transcript({ lines, p, end = 0.88, render }: {
   );
 }
 
-// ------------------------------------------------------------- 5 Silence --
-// Authored silence: a wipe to the quiet room and one line. Not dead scroll.
-export function SilenceAct({ art }: { art: Art }) {
-  return (
-    <Pinned span={0.8} label="Her phone never rang" status="Quiet" className="ch-canvas">
-      {(p, still) => {
-        const wipe = still ? 1 : seg(p, 0, 0.55);
-        return (
-          <>
-            <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - wipe * 100}% 0 0)` }}>
-              <Plate art={art} name="living-night" focus="35% 50%" />
-              <div className="absolute inset-0 ch-scrim-silence" />
-            </div>
-            <div className="relative mx-auto flex h-full max-w-6xl items-end px-5 ch-pb14 sm:px-6">
-              <p className="ch-display text-4xl font-medium sm:text-6xl" style={{ opacity: still ? 1 : seg(p, 0.5, 0.75) }}>
-                Ruth&apos;s phone never rang.
-              </p>
-            </div>
-          </>
-        );
-      }}
-    </Pinned>
-  );
-}
-
-// ------------------------------------------------------------- 6 Control --
-const CONTROLS = [
-  { key: "insider", icon: Ear, say: "You're listening. The caller can't hear you.", line: "Caller: \"…and we'd need it by Friday.\"" },
-  { key: "audible", icon: MessageSquareText, say: "You typed: \"Ask if Monday works instead.\"", line: "Ara: \"Would Monday work for you?\"" },
-  { key: "gavel", icon: UserRound, say: "Ara steps out. You're talking to the caller now.", line: "You: \"Hi, it's Ruth. Monday's perfect.\"" },
-  { key: "directory", icon: PhoneForwarded, say: "Ara connects the caller to Mike's line.", line: "Ara: \"I'll put you through to Mike now.\"" },
-] as const;
-
-export function ControlAct() {
-  const [on, setOn] = useState(0);
-  const c = CONTROLS[on];
-  const f = FEATURES[c.key];
-  return (
-    <section aria-label="You're in control" data-call-status="Ara answering" className="ch-canvas2 py-24 sm:py-32">
-      <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 sm:px-6 ch-cols-2">
-        <div>
-          <h2 className="ch-display text-4xl leading-tight font-medium sm:text-5xl">Step in whenever you want.</h2>
-          <p className="mt-4 max-w-md text-lg ch-soft">Every call Ara takes is live on your phone and on the web. Try it.</p>
-          <div className="mt-8 grid grid-cols-2 gap-2 sm:max-w-md" role="group" aria-label="Live call controls">
-            {CONTROLS.map((x, i) => {
-              const Icon = x.icon;
-              return (
-                <button key={x.key} type="button" aria-pressed={on === i} onClick={() => setOn(i)}
-                  className={cn("flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition-colors",
-                    on === i ? "ch-btn-on" : "border-white/10 ch-btn-off")}>
-                  <Icon className="size-4 shrink-0" /> {FEATURES[x.key].action}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="rounded-3xl border border-white/10 ch-surface p-6" aria-live="polite">
-          <div className="flex items-center gap-2 text-xs ch-soft"><Wave className="h-4 w-14 ch-blue" /> Ara is on a call · 1:42</div>
-          <p className="mt-5 text-sm ch-soft">{f.action}</p>
-          <p className="mt-1 text-lg font-medium">{f.detail}</p>
-          <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4 text-sm">
-            <p className="ch-ink2">{c.line}</p>
-            <p className="mt-2 text-xs ch-soft">{c.say}</p>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
+// Acts 5 and 6 (Silence, Control) are in office-scene.tsx.
 
 // ---------------------------------------------------------------- 7 Ease --
 export function EaseAct() {
@@ -470,11 +401,25 @@ const TIMES = [
 ];
 
 function CloseStage({ art, p }: { art: Art; p: number }) {
+  const [ref, box] = useBox();
   const day = seg(p, 0.16, 0.32), evening = seg(p, 0.42, 0.58), night = seg(p, 0.62, 0.78);
   const done = p >= 0.86;
   const word = [...TIMES].reverse().find((x) => p >= x.at)!.word;
+  // The phone's screen on the counter, where the photos are cover-fitted with
+  // their focus at 70% across. It glows as Ara works, brighter after dark.
+  let glow: React.CSSProperties | undefined;
+  if (box) {
+    const k = Math.max(box.w / 16, box.h / 9), W = 16 * k, H = 9 * k;
+    const x = (box.w - W) * 0.7 + 0.652 * W, y = (box.h - H) * 0.5 + 0.792 * H;
+    const pulse = 0.5 + 0.5 * Math.sin(p * 46);
+    glow = {
+      left: x - 0.09 * W, top: y - 0.05 * H, width: 0.18 * W, height: 0.1 * H,
+      opacity: (0.35 + 0.45 * night) * (0.6 + 0.4 * pulse),
+      background: "radial-gradient(closest-side, rgb(205 225 255 / 0.85), rgb(160 190 255 / 0.35) 50%, transparent)",
+    };
+  }
   return (
-    <div className="absolute inset-0 flex items-center">
+    <div ref={ref} className="absolute inset-0 flex items-center">
       <Plate art={art} name="kitchen-morning" focus="70% 50%" />
       <div className="absolute inset-0" style={{ opacity: day }}>
         <Plate art={art} name="kitchen-day" focus="70% 50%" />
@@ -483,11 +428,13 @@ function CloseStage({ art, p }: { art: Art; p: number }) {
         <Plate art={art} name="kitchen" focus="70% 50%" />
       </div>
       <div className="absolute inset-0" style={{ opacity: night }}>
-        <Plate art={art} name="kitchen-night" focus="70% 50%" />
+        <Plate art={art} name="kitchen-night2" focus="70% 50%" />
       </div>
-      <div className="absolute inset-0" style={{ opacity: 1 - night }}>
+      {/* The same phone in the same spot all day; dimmer at night. */}
+      <div className="absolute inset-0" style={{ filter: `brightness(${1 - 0.55 * night})` }}>
         <Plate art={art} name="phone" focus="70% 50%" />
       </div>
+      {glow && <div aria-hidden className="pointer-events-none absolute mix-blend-screen" style={glow} />}
       <div className="absolute inset-0 ch-scrim-close" />
       <div className="relative mx-auto w-full max-w-6xl px-5 py-24 sm:px-6">
         <h2 className="ch-display max-w-2xl text-5xl ch-lh105 font-medium sm:text-7xl">

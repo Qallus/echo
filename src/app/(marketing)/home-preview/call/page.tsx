@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { Fraunces } from "next/font/google";
 import { ART, type Art } from "@/components/marketing/call-home/art";
-import { AnswerAct, CloseAct, ControlAct, EaseAct, NoiseAct, OrderAct, RingAct, SilenceAct } from "@/components/marketing/call-home/acts";
+import { AnswerAct, CloseAct, EaseAct, NoiseAct, OrderAct, RingAct } from "@/components/marketing/call-home/acts";
+import { ControlAct, SilenceAct } from "@/components/marketing/call-home/office-scene";
 import { CodeWordAct } from "@/components/marketing/call-home/code-word";
 import { StatusBar } from "@/components/marketing/call-home/status-bar";
 
@@ -88,7 +89,7 @@ export default function CallHomePreview() {
       <AnswerAct art={art} />
       <CodeWordAct art={art} />
       <SilenceAct art={art} />
-      <ControlAct />
+      <ControlAct art={art} />
       <EaseAct />
       <OrderAct />
       <CloseAct art={art} />
