@@ -355,15 +355,16 @@ export function EaseAct() {
   return (
     <Pinned span={0.9} label="Keep your number" status="Quiet" className="ch-canvas">
       {(p, still) => (
-        <div className="flex h-full flex-col justify-center gap-10">
-          <div className="mx-auto w-full max-w-6xl px-5 sm:px-6">
+        <div className="relative flex h-full flex-col justify-center gap-10">
+          <SiriGlow p={still ? 0.5 : p} />
+          <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-6">
             <h2 className="ch-display text-4xl leading-tight font-medium sm:text-5xl">Keep your number.</h2>
             <p className="mt-4 max-w-lg text-lg ch-soft">
               Redial works with the phone and carrier you already have. Calls forward to Ara when you don&apos;t pick up, or before your phone rings at all.
             </p>
             <Link href="/compatibility" className="mt-4 inline-block text-sm ch-ink underline underline-offset-4 hover:text-white">Check your carrier</Link>
           </div>
-          <div className={cn(still ? "flex flex-wrap gap-3 px-5" : "overflow-hidden")}>
+          <div className={cn("relative", still ? "flex flex-wrap gap-3 px-5" : "overflow-hidden")}>
             <ul className={cn("flex gap-3", still ? "flex-wrap" : "w-max ch-padtrack will-change-transform")}
               style={still ? undefined : { transform: `translateX(calc(${-p} * (100% - 100vw + 3rem)))` }}>
               {names.map((n) => (
@@ -374,6 +375,23 @@ export function EaseAct() {
         </div>
       )}
     </Pinned>
+  );
+}
+
+// The edge glow a phone shows while its assistant is listening: soft colour
+// around the inside of the frame, turning as you scroll. Drawn with CSS.
+function SiriGlow({ p }: { p: number }) {
+  const on = seg(p, 0, 0.15) * (1 - seg(p, 0.9, 1) * 0.5);
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: on }}>
+      <div className="absolute -inset-1/4" style={{
+        background: "conic-gradient(from 0deg, #3b5bff, #8a3dff, #ff3dbb, #ff3b30, #ff9f0a, #ff3dbb, #8a3dff, #3b5bff)",
+        transform: `rotate(${p * 300}deg)`,
+        filter: "blur(30px) saturate(1.3)",
+      }} />
+      {/* The dark centre, feathered, so only the edges glow. */}
+      <div className="absolute ch-canvas" style={{ inset: "clamp(0.6rem, 2.2vmin, 1.4rem)", borderRadius: "clamp(1.5rem, 5vmin, 3rem)", filter: "blur(clamp(10px, 2.5vmin, 22px))" }} />
+    </div>
   );
 }
 
