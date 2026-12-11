@@ -4,7 +4,8 @@ import { useState } from "react";
 import { AudioLines, Ear, MessageSquareText, PhoneForwarded, ShieldCheck, UserRound } from "lucide-react";
 import { FEATURES } from "@/lib/redial/features";
 import { cn } from "@/lib/utils";
-import { onStage, onto, stage, useBox, type Box } from "./answer-scene";
+import { ease, onStage, onto, stage, useBox, type Box } from "./answer-scene";
+import { LAPTOP, LaptopScreen } from "./laptop-screen";
 import { Plate, type Art } from "./art";
 import { Pinned, seg } from "./pinned";
 
@@ -19,21 +20,42 @@ const RUTH = { x: 0.44, y: 0.6 }; // where the camera drifts toward
 // bottom right, bottom left, as fractions of the image.
 const DESK_PHONE = [[0.5974, 0.785], [0.6743, 0.8327], [0.6393, 0.8595], [0.5651, 0.8085]] as const;
 const LOCK = { w: 320, h: 148 };
+// The laptop's lid as measured (the black glass and its bezel), and the
+// screen inside it, found by insetting the lid.
+const LID = [[0.4926, 0.4007], [0.5985, 0.4085], [0.5908, 0.5562], [0.4809, 0.5379]] as const;
+function inLid(u: number, v: number) {
+  const [a, b, c, d] = LID;
+  const top = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], bot = [d[0] + (c[0] - d[0]) * u, d[1] + (c[1] - d[1]) * u];
+  return [top[0] + (bot[0] - top[0]) * v, top[1] + (bot[1] - top[1]) * v];
+}
+const SCREEN = [inLid(0.025, 0.035), inLid(0.975, 0.035), inLid(0.975, 0.93), inLid(0.025, 0.93)];
+const LAP = { x: SCREEN.reduce((a, q) => a + q[0], 0) / 4, y: SCREEN.reduce((a, q) => a + q[1], 0) / 4 };
+const roomScale = (k: number) => 1.03 + 0.07 * k;
 
-function Office({ art, box, k, blur = 0, phone }: { art: Art; box: Box; k: number; blur?: number; phone?: React.ReactNode }) {
+function Office({ art, box, k, blur = 0, phone, screen }: { art: Art; box: Box; k: number; blur?: number; phone?: React.ReactNode; screen?: React.ReactNode }) {
   const s = stage(box, 0.56); // on phones: Ruth and her phone both in view
   const quad = DESK_PHONE.map(([x, y]) => [x * s.W, y * s.H]);
   const f = blur ? `blur(${blur}px)` : undefined;
   return (
     <>
-      <div className="absolute will-change-transform" style={{ ...onStage(s, 1.03 + 0.07 * k, RUTH), filter: f }}>
+      <div className="absolute will-change-transform" style={{ ...onStage(s, roomScale(k), RUTH), filter: f }}>
         <Plate art={art} name="office-room" eager />
-        {phone && (
-          <div aria-hidden className="absolute top-0 left-0 overflow-hidden" style={{ width: LOCK.w, height: LOCK.h, transformOrigin: "0 0", transform: onto(LOCK.w, LOCK.h, quad), borderRadius: 14 }}>
-            {phone}
-          </div>
-        )}
       </div>
+      {/* The screens stay sharp while the photo blurs. */}
+      {(phone || screen) && (
+        <div className="absolute will-change-transform" style={onStage(s, roomScale(k), RUTH)}>
+          {phone && (
+            <div aria-hidden className="absolute top-0 left-0 overflow-hidden" style={{ width: LOCK.w, height: LOCK.h, transformOrigin: "0 0", transform: onto(LOCK.w, LOCK.h, quad), borderRadius: 14 }}>
+              {phone}
+            </div>
+          )}
+          {screen && (
+            <div aria-hidden className="absolute top-0 left-0 overflow-hidden" style={{ width: LAPTOP.w, height: LAPTOP.h, transformOrigin: "0 0", transform: onto(LAPTOP.w, LAPTOP.h, SCREEN.map(([x, y]) => [x * s.W, y * s.H])), borderRadius: 6 }}>
+              {screen}
+            </div>
+          )}
+        </div>
+      )}
       <div className="absolute will-change-transform" style={{ ...onStage(s, 1.03 + 0.11 * k, RUTH), filter: f }}>
         <Plate art={art} name="office-ruth" eager />
       </div>
@@ -45,37 +67,61 @@ function Office({ art, box, k, blur = 0, phone }: { art: Art; box: Box; k: numbe
 }
 
 // ------------------------------------------------------------- 5 Silence --
-// The scam call from act 4 is over. Ruth is writing at her desk; her phone
-// never rang. A quiet note lights it up, and she can read it when she likes.
+// The scam call from act 4, from Ruth's side. She's writing at her desk. Her
+// laptop shows the Redial dashboard, and the camera moves in to it: Ara is
+// on the call, and the transcript arrives live. The call ends, the camera
+// pulls back, and a quiet note lights her phone. It never rang.
 export function SilenceAct({ art }: { art: Art }) {
   return (
-    <Pinned span={1.6} label="Her phone never rang" status="Quiet" className="ch-canvas">
-      {(p, still) => <SilenceStage art={art} p={still ? 0.8 : p} still={still} />}
+    <Pinned span={2.4} label="Her phone never rang" status={(p) => (p > 0.24 && p < 0.57 ? "Ara answering" : "Quiet")} className="ch-canvas">
+      {(p, still) => <SilenceStage art={art} p={still ? 0.95 : p} still={still} />}
     </Pinned>
   );
 }
 
 function SilenceStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
   const [ref, box] = useBox();
-  const k = seg(p, 0, 1);
-  const lit = seg(p, 0.42, 0.5);
-  const line = still ? 1 : seg(p, 0.12, 0.3), more = still ? 1 : seg(p, 0.55, 0.7);
+  const power = still ? 1 : seg(p, 0.06, 0.14); // the laptop wakes
+  const e = still ? 0 : ease(seg(p, 0.12, 0.3)) - ease(seg(p, 0.62, 0.76)); // camera in, then out
+  const t = still ? 1 : seg(p, 0.24, 0.56);
+  const ended = still || p >= 0.57;
+  const lit = still ? 1 : seg(p, 0.74, 0.8);
+  const line = still ? 1 : seg(p, 0.02, 0.1) * (1 - seg(p, 0.12, 0.2)) + seg(p, 0.78, 0.86);
+  const more = still ? 1 : seg(p, 0.84, 0.92);
+
+  // The camera: scale toward the laptop and bring it to the middle.
+  let cam = "none";
+  if (box && e > 0) {
+    const s = stage(box, 0.56), r = roomScale(p);
+    const Lx = s.x + s.W * (RUTH.x + (LAP.x - RUTH.x) * r), Ly = s.y + s.H * (RUTH.y + (LAP.y - RUTH.y) * r);
+    const bw = (SCREEN[1][0] - SCREEN[0][0]) * s.W * r, bh = (SCREEN[3][1] - SCREEN[0][1]) * s.H * r;
+    const zMax = Math.min(3.2, (box.w * 0.8) / bw, (box.h * 0.6) / bh);
+    const z = 1 + (zMax - 1) * e;
+    const tx = Lx * (1 - z) + (box.w / 2 - Lx) * e, ty = Ly * (1 - z) + (box.h * 0.53 - Ly) * e;
+    cam = `translate(${tx}px, ${ty}px) scale(${z})`;
+  }
+
   return (
     <div ref={ref} className="absolute inset-0 overflow-hidden" style={{ opacity: still ? 1 : seg(p, 0, 0.1) }}>
       {box && (
-        <Office art={art} box={box} k={k} phone={
-          <div className="flex h-full items-center gap-3 bg-black px-4 text-white" style={{ opacity: lit }}>
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-black"><AudioLines className="size-5" /></span>
-            <span className="min-w-0 leading-tight">
-              <span className="block text-[13px] font-semibold">Redial</span>
-              <span className="block text-[13px]">Ara ended a likely scam call. Katie knows you&apos;re safe.</span>
-            </span>
-          </div>
-        } />
+        <div className="absolute inset-0 will-change-transform" style={{ transform: cam, transformOrigin: "0 0" }}>
+          <Office art={art} box={box} k={p} blur={1.5 * e}
+            screen={<div className="h-full" style={{ opacity: power }}><LaptopScreen t={t} ended={ended} /></div>}
+            phone={
+              <div className="flex h-full items-center gap-3 bg-black px-4 text-white" style={{ opacity: lit }}>
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-black"><AudioLines className="size-5" /></span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[13px] font-semibold">Redial</span>
+                  <span className="block text-[13px]">Ara ended a likely scam call. Katie knows you&apos;re safe.</span>
+                </span>
+              </div>
+            } />
+          {/* The light of the screens on the room. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-screen" style={{ opacity: 0.35 * power, background: `radial-gradient(14% 16% at ${LAP.x * 100}% ${LAP.y * 100}%, rgb(210 225 255 / 0.5), transparent)` }} />
+          <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-screen" style={{ opacity: 0.5 * lit, background: "radial-gradient(18% 10% at 62% 82%, rgb(200 220 255 / 0.6), transparent)" }} />
+        </div>
       )}
-      {/* The screen's light on the desk. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 mix-blend-screen" style={{ opacity: 0.5 * lit, background: "radial-gradient(18% 10% at 62% 82%, rgb(200 220 255 / 0.6), transparent)" }} />
-      <div className="absolute inset-x-0 top-0 h-1/2" style={{ background: "linear-gradient(to bottom, rgb(14 12 10 / 0.85), rgb(14 12 10 / 0.5) 45%, transparent)" }} />
+      <div className="absolute inset-x-0 top-0 h-1/2" style={{ opacity: 1 - e, background: "linear-gradient(to bottom, rgb(14 12 10 / 0.85), rgb(14 12 10 / 0.5) 45%, transparent)" }} />
       <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pt-16 sm:px-6 md:pt-20">
         <p className="ch-display text-4xl font-medium sm:text-6xl" style={{ opacity: line, transform: `translateY(${(1 - line) * 16}px)` }}>
           Ruth&apos;s phone never rang.

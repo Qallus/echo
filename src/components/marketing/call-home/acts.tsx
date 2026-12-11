@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Check, PhoneIncoming, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CARRIERS } from "@/lib/redial/carriers";
-import { CARRIER_MARKS } from "./carrier-marks";
+import { CARRIER_LOGOS, CARRIER_MARKS } from "./carrier-marks";
 import { DemoPhone } from "./demo-phone";
 import { cn } from "@/lib/utils";
 import { AnswerScene, useBox } from "./answer-scene";
@@ -318,14 +319,20 @@ export function EaseAct() {
               style={still ? undefined : { transform: `translateX(calc(${-p} * (100% - 100vw + 3rem)))` }}>
               {carriers.map((c) => {
                 const mark = CARRIER_MARKS[c.id];
+                const logo = CARRIER_LOGOS[c.id];
+                const h = logo?.h ?? (logo?.kind === "wordmark" ? 28 : 24);
                 return (
-                  <li key={c.id} className="flex items-center gap-3 rounded-2xl border border-white/10 ch-surface px-6 py-5 text-lg font-medium whitespace-nowrap">
+                  <li key={c.id} className="flex h-[4.25rem] items-center gap-3 rounded-2xl border border-white/10 ch-surface px-6 text-lg font-medium whitespace-nowrap">
                     {mark && (
                       <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden>
                         <path d={mark.d} fill={mark.color} />
                       </svg>
                     )}
-                    {c.label}
+                    {logo && (
+                      <Image src={`/carriers/${c.id}.svg`} alt={logo.kind === "wordmark" ? c.label : ""} unoptimized loading="eager"
+                        width={Math.round(h * logo.ratio)} height={h} className="shrink-0" style={{ height: h, width: "auto" }} />
+                    )}
+                    {logo?.kind !== "wordmark" && c.label}
                   </li>
                 );
               })}

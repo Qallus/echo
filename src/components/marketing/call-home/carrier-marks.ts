@@ -1,5 +1,5 @@
 // Carrier marks from Simple Icons (simpleicons.org, CC0), drawn on a 24×24
-// grid. Only these three carriers are in the set; the others show their name.
+// grid. Only these three carriers are in that set; see CARRIER_LOGOS below.
 export const CARRIER_MARKS: Record<string, { d: string; color: string }> = {
   tmobile: {
     color: "#E20074",
@@ -10,4 +10,17 @@ export const CARRIER_MARKS: Record<string, { d: string; color: string }> = {
     color: "#0099D8",
     d: "M0 10.2A1.8 1.8 0 001.8 12h1.8a8.4 8.4 0 018.4 8.4v1.8a1.8 1.8 0 001.8 1.8h8.4a1.8 1.8 0 001.8-1.8v-1.8C24 9.133 14.867 0 3.6 0H1.8A1.8 1.8 0 000 1.8v8.4z",
   },
+};
+
+// Logo files in /public/carriers, from Wikimedia Commons (public domain or
+// CC0; the marks remain their owners' trademarks). An "icon" sits beside the
+// carrier's name; a "wordmark" already spells the name, so it stands alone.
+export const CARRIER_LOGOS: Record<string, { kind: "icon" | "wordmark"; ratio: number; h?: number }> = {
+  att: { kind: "icon", ratio: 1 },
+  googlefi: { kind: "icon", ratio: 22.3 / 24.26 },
+  usmobile: { kind: "icon", ratio: 2396 / 1476 },
+  boost: { kind: "wordmark", ratio: 65 / 26, h: 36 },
+  consumer: { kind: "wordmark", ratio: 77.498 / 11.354 },
+  mint: { kind: "wordmark", ratio: 160 / 30 },
+  xfinity: { kind: "wordmark", ratio: 1000 / 326.546 },
 };
