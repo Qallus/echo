@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/data";
 import { verifyGateway } from "@/lib/redial/gateway";
 import { alertScam } from "@/lib/redial/alerts";
+import { demoRowId } from "@/lib/redial/demo-ara";
 import { reviewCall } from "@/lib/redial/protection";
 import type { Category, Turn } from "@/lib/redial/types";
 import { redialUsage } from "@/lib/redial/usage";
@@ -25,6 +26,8 @@ const clip = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.t
 
 export async function POST(req: Request) {
   const body = (await verifyGateway(req)) as Body | null;
+  const demo = body?.callId ? demoRowId(body.callId) : null;
+  if (body && demo) return demoResult(demo, body);
   if (!body?.callId || !isUuid(body.callId)) return Response.json({ error: "Not allowed." }, { status: 403 });
   const db = createAdminClient();
   if (body.turn) return liveTurn(db, body.callId, body.turn);
@@ -98,4 +101,17 @@ async function recordAiTime(db: ReturnType<typeof createAdminClient>, callId: st
       : `${usage.used_minutes} of ${usage.allowance} minutes used this month.`,
     data: { period, level: String(level) },
   });
+}
+
+// The homepage demo call: keep the final transcript; the end report (with
+// aiSeconds) marks it completed. Live lines and decisions aren't used.
+async function demoResult(id: string, body: Body) {
+  const patch: Record<string, unknown> = {};
+  if (Array.isArray(body.transcript)) {
+    patch.transcript = body.transcript.filter((t) => (t.role === "caller" || t.role === "assistant") && typeof t.text === "string")
+      .slice(-100).map((t) => ({ role: t.role, text: t.text.slice(0, 2000) }));
+  }
+  if (typeof body.aiSeconds === "number") patch.status = "completed";
+  if (Object.keys(patch).length) await createAdminClient().from("demo_calls").update(patch).eq("id", id).eq("status", "calling");
+  return Response.json({ ok: true });
 }

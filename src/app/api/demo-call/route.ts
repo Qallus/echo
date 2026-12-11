@@ -1,13 +1,16 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { requestIp } from "@/lib/mcp/agents";
 import { codeHash, sendSms, toE164 } from "@/lib/notify/senders";
+import { gatewayConfig } from "@/lib/redial/gateway";
+import { placeDemoCall } from "@/lib/redial/demo-ara";
 import { createClient } from "@/lib/supabase/server";
 import { DEMO_CONSENT, DEMO_ERRORS } from "@/lib/demo-call";
 
 // The homepage demo call, step one: a visitor proves their US mobile number
 // with a texted code. No account, so the database functions hold the real
 // limits (per number, per visitor, per day); this route adds a quick
-// per-instance burst limit and a honeypot. Placing the call comes next.
+// per-instance burst limit and a honeypot. Once the code checks out, Ara
+// calls (src/lib/redial/demo-ara.ts).
 
 const hits = new Map<string, number[]>();
 function allowed(ip: string) {
@@ -33,7 +36,8 @@ export async function POST(req: Request) {
     if (!id || code.length !== 6) return fail("Enter the 6-digit code.");
     const { data, error } = await supabase.rpc("demo_call_verify", { demo: id, code });
     if (error) return fail("Couldn't check the code. Try again.", 500);
-    return data === "verified" ? Response.json({ ok: true }) : fail(DEMO_ERRORS[data as string] ?? "Couldn't check the code.");
+    if (data !== "verified") return fail(DEMO_ERRORS[data as string] ?? "Couldn't check the code.");
+    return callNow(supabase, id);
   }
 
   // Bots fill every field; people never see this one.
@@ -55,4 +59,22 @@ export async function POST(req: Request) {
   const sent = await sendSms(phone, `Your Redial code is ${code}. Enter it to get your call from Ara. Msg & data rates may apply. Reply STOP to opt out.`);
   if (!sent.ok) return fail("Couldn't text that number. Check it and try again.", 502);
   return Response.json({ id });
+}
+
+// Ara calls once per verified request. Asking again after the call was placed
+// changes nothing; if Twilio refuses the call, the request is put back so the
+// visitor can try again.
+async function callNow(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
+  if (!(await gatewayConfig()).ready) return fail("Ara's demo calls aren't switched on yet. Try again later.", 503);
+  const { data: rows, error } = await supabase.rpc("demo_call_dial", { demo: id });
+  if (error) return fail("Couldn't start the call. Try again.", 500);
+  const row = (rows as { phone: string }[] | null)?.[0];
+  if (!row) return Response.json({ ok: true });
+  const call = await placeDemoCall(id, row.phone);
+  if (!call.ok) {
+    await supabase.rpc("demo_call_undial", { demo: id });
+    return fail("Ara couldn't call right now. Try again in a minute.", 502);
+  }
+  await supabase.rpc("demo_call_dialed", { demo: id, sid: call.sid });
+  return Response.json({ ok: true });
 }

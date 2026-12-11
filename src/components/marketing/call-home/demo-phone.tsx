@@ -109,8 +109,8 @@ export function DemoPhone({ active, className, style }: { active: boolean; class
         {step === "done" && (
           <div className="mt-6 flex flex-1 flex-col items-center text-center" aria-live="polite">
             <BadgeCheck className="size-10 text-[#c3ff00]" />
-            <p className="mt-3 text-base font-semibold">Number verified</p>
-            <p className="mt-1 text-sm text-white/65">Thanks, {f.firstName}. Ara&apos;s call is the next piece we&apos;re building.</p>
+            <p className="mt-3 text-base font-semibold">Ara is calling you</p>
+            <p className="mt-1 text-sm text-white/65">Pick up, {f.firstName}. Ara will tell you she&apos;s an AI and that the call is recorded, then talk with you for about a minute.</p>
           </div>
         )}
       </div>

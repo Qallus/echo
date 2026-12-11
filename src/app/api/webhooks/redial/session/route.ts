@@ -1,4 +1,5 @@
 import { instructions, tools } from "@/lib/redial/assistant";
+import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
 import { gatewayConfig, readCallToken, verifyGateway } from "@/lib/redial/gateway";
 import { callFacts, protectBrief, type Signal } from "@/lib/redial/protection";
 import type { Line } from "@/lib/redial/types";
@@ -16,6 +17,16 @@ export async function POST(req: Request) {
   if (!id || !xaiKey) return Response.json({ error: "Not allowed." }, { status: 403 });
 
   const db = createAdminClient();
+  const demo = demoRowId(id);
+  if (demo) {
+    // The homepage demo call: Ara, about a minute, no tools but hanging up.
+    const { data: row } = await db.from("demo_calls").select("first_name, status").eq("id", demo).maybeSingle();
+    if (row?.status !== "calling") return Response.json({ error: "Call isn't active." }, { status: 409 });
+    return Response.json({
+      callId: id, xaiKey, model: "grok-voice-latest", voice: "ara", maxSeconds: DEMO_SECONDS,
+      instructions: demoInstructions(row.first_name ?? ""), tools: demoTools,
+    });
+  }
   const { data: call } = await db.from("redial_calls").select("id, status, from_number, owner_id, stir_verstat, line_type, risk_signals, line:redial_lines(*)").eq("id", id).maybeSingle();
   const line = call?.line as unknown as Line | null;
   if (!call || !line || call.status !== "screening") return Response.json({ error: "Call isn't screening." }, { status: 409 });
