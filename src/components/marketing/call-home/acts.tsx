@@ -379,18 +379,22 @@ export function EaseAct() {
 }
 
 // The edge glow a phone shows while its assistant is listening: soft colour
-// around the inside of the frame, turning as you scroll. Drawn with CSS.
+// around the inside of the frame, turning as you scroll, in Redial's neon
+// yellow. It sits above the carrier chips, so they slide under it. A mask
+// keeps only the edges, so nothing behind it is covered.
+const EDGE = "clamp(1.25rem, 5vmin, 3.5rem)";
 function SiriGlow({ p }: { p: number }) {
   const on = seg(p, 0, 0.15) * (1 - seg(p, 0.9, 1) * 0.5);
+  const fade = (dir: string) => `linear-gradient(${dir}, #000, transparent ${EDGE}, transparent calc(100% - ${EDGE}), #000)`;
+  const mask = `${fade("to right")}, ${fade("to bottom")}`;
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: on }}>
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      style={{ opacity: on, maskImage: mask, WebkitMaskImage: mask, maskComposite: "add", WebkitMaskComposite: "source-over" }}>
       <div className="absolute -inset-1/4" style={{
-        background: "conic-gradient(from 0deg, #3b5bff, #8a3dff, #ff3dbb, #ff3b30, #ff9f0a, #ff3dbb, #8a3dff, #3b5bff)",
+        background: "conic-gradient(from 0deg, #c3ff00, #6dff3a, #00e5ff, #c3ff00, #fff200, #c3ff00, #6dff3a, #00e5ff, #c3ff00)",
         transform: `rotate(${p * 300}deg)`,
-        filter: "blur(30px) saturate(1.3)",
+        filter: "blur(24px) saturate(1.2)",
       }} />
-      {/* The dark centre, feathered, so only the edges glow. */}
-      <div className="absolute ch-canvas" style={{ inset: "clamp(0.6rem, 2.2vmin, 1.4rem)", borderRadius: "clamp(1.5rem, 5vmin, 3rem)", filter: "blur(clamp(10px, 2.5vmin, 22px))" }} />
     </div>
   );
 }
