@@ -108,6 +108,8 @@ wss.on("connection", (tw) => {
   const toXai = (m) => { if (xai?.readyState === WebSocket.OPEN) xai.send(JSON.stringify(m)); };
   const addTurn = (role, text) => {
     transcript.push({ role, text });
+    // "Try it live" in the dashboard: the browser shows the transcript as it happens.
+    if (session?.browser) toTwilio({ event: "transcript", role, text });
     if (callId) echo("result", { callId, turn: { role, text } }).catch((e) => log(callId, "turn failed:", e.message));
   };
   const report = (extra = {}) => callId && echo("result", { callId, transcript, ...extra }).catch((e) => log(callId, "result failed:", e.message));
@@ -294,6 +296,7 @@ wss.on("connection", (tw) => {
     log(callId, "tool", item.name);
     const reply = (output) => toXai({ type: "conversation.item.create", item: { type: "function_call_output", call_id: item.call_id, output: JSON.stringify(output) } });
     if (item.name === "save_call_details") {
+      if (session?.browser) toTwilio({ event: "details", details: args });
       await report({ details: args });
       reply({ saved: true });
       toXai({ type: "response.create" });

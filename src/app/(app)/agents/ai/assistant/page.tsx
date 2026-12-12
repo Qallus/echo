@@ -4,6 +4,7 @@ import { ArrowLeft, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AssistantForm } from "@/components/redial/assistant/assistant-form";
 import { GuidedSetup } from "@/components/redial/assistant/guided-setup";
+import { TryItLive } from "@/components/redial/assistant/try-it-live";
 import { LinkTabs } from "@/components/shell/link-tabs";
 import { PageTitle } from "@/components/shell/page-title";
 import { getMyProfile, requireUser } from "@/lib/data";
@@ -60,6 +61,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
               ))}
             </nav>
           )}
+          {line?.access.owner && <TryItLive lineId={line.id} name={line.assistant_name} />}
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={line ? `/calls?line=${line.id}` : "/calls"} />}><Phone /> Open Dialpad</Button>
         </div>
       </div>

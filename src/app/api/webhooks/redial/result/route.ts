@@ -3,6 +3,7 @@ import { isUuid } from "@/lib/data";
 import { verifyGateway } from "@/lib/redial/gateway";
 import { alertScam } from "@/lib/redial/alerts";
 import { demoRowId } from "@/lib/redial/demo-ara";
+import { tryLineId } from "@/lib/redial/try-live";
 import { reviewCall } from "@/lib/redial/protection";
 import type { Category, Turn } from "@/lib/redial/types";
 import { redialUsage } from "@/lib/redial/usage";
@@ -28,6 +29,8 @@ export async function POST(req: Request) {
   const body = (await verifyGateway(req)) as Body | null;
   const demo = body?.callId ? demoRowId(body.callId) : null;
   if (body && demo) return demoResult(demo, body);
+  // A practice call from the dashboard: nothing is kept.
+  if (body?.callId && tryLineId(body.callId)) return Response.json({ ok: true });
   if (!body?.callId || !isUuid(body.callId)) return Response.json({ error: "Not allowed." }, { status: 403 });
   const db = createAdminClient();
   if (body.turn) return liveTurn(db, body.callId, body.turn);

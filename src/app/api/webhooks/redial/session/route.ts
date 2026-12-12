@@ -2,6 +2,7 @@ import { instructions, tools } from "@/lib/redial/assistant";
 import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
 import { gatewayConfig, readCallToken, verifyGateway } from "@/lib/redial/gateway";
 import { callFacts, protectBrief, type Signal } from "@/lib/redial/protection";
+import { TRY_SECONDS, tryLineId } from "@/lib/redial/try-live";
 import type { Line } from "@/lib/redial/types";
 import { MIN_SECONDS_TO_SCREEN, redialUsage } from "@/lib/redial/usage";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,6 +26,19 @@ export async function POST(req: Request) {
     return Response.json({
       callId: id, xaiKey, model: "grok-voice-latest", voice: "ara", maxSeconds: DEMO_SECONDS,
       instructions: demoInstructions(row.first_name ?? ""), tools: demoTools,
+    });
+  }
+  const practice = tryLineId(id);
+  if (practice) {
+    // "Try it live": the owner practicing with their own assistant in the browser.
+    const { data: line } = await db.from("redial_lines").select("*").eq("id", practice).maybeSingle();
+    if (!line) return Response.json({ error: "Line not found." }, { status: 404 });
+    const { data: owner } = await db.from("profiles").select("full_name").eq("id", line.owner_id).maybeSingle();
+    const first = owner?.full_name?.trim().split(/\s+/)[0] || "the person you answer for";
+    return Response.json({
+      callId: id, xaiKey, model: "grok-voice-latest", voice: line.voice, maxSeconds: TRY_SECONDS, browser: true,
+      instructions: `${instructions(line as Line, first, null, false)}\n\nThis is a practice call: ${first} is testing you from the Redial dashboard and may pretend to be any kind of caller. Treat them exactly like a real caller.`,
+      tools: tools(false), interruptGreeting: line.interrupt_greeting !== false, silenceFollowup: line.silence_followup === true,
     });
   }
   const { data: call } = await db.from("redial_calls").select("id, status, from_number, owner_id, stir_verstat, line_type, risk_signals, line:redial_lines(*)").eq("id", id).maybeSingle();
