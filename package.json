@@ -36,7 +36,7 @@
     "@tiptap/pm": "^3.31.4",
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
-    "@twilio/voice-sdk": "^2.18.5",
+    "@twilio/voice-sdk": "^2.19.1",
     "@uiw/react-codemirror": "^4.25.12",
     "@xyflow/react": "^12.12.1",
     "ai": "^7.0.157",
