@@ -100,7 +100,7 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
       <div className={cn("relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pt-16 sm:px-6 md:justify-center md:pt-0", copy < 0.05 && "pointer-events-none")}
         style={{ opacity: copy, transform: `translateY(${-24 * (1 - copy)}px)` }}>
         <div className="max-w-xl">
-          <h1 className="ch-display text-4xl ch-lh105 font-medium text-balance sm:text-6xl">Your phone rings. Ara answers first.</h1>
+          <h1 className="ch-display text-4xl ch-lh105 font-medium text-balance sm:text-6xl">Your phone rings. Redial answers first.</h1>
           <p className="mt-4 max-w-md text-base ch-ink85 sm:mt-5 sm:text-lg">
             Redial screens every call, stops likely scams, and puts through the people who matter.
           </p>
@@ -305,7 +305,7 @@ const ANSWER: Line[] = [
 
 export function AnswerAct({ art }: { art: Art }) {
   return (
-    <Pinned span={2.4} label="Ara answers first" status={(p) => (p < 0.4 ? "Ara answering" : "Handled")} className="ch-canvas">
+    <Pinned span={2.4} label="Redial answers your call" status={(p) => (p < 0.16 ? "Incoming" : p < 0.4 ? "Redial answering" : "Handled")} className="ch-canvas">
       {(p, still) => <AnswerScene art={art} p={p} still={still} />}
     </Pinned>
   );

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 const TONE: Record<string, string> = {
   Incoming: "bg-amber-400",
   "Ara answering": "ch-bg-blue",
+  "Redial answering": "ch-bg-blue",
   Verifying: "bg-amber-400",
   Blocked: "bg-red-500",
   Quiet: "bg-emerald-400",

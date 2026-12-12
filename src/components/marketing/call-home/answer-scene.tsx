@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, CalendarCheck, PhoneForwarded, PhoneOff, Pill, User } from "lucide-react";
+import { Bot, CalendarCheck, Phone, PhoneForwarded, PhoneIncoming, PhoneOff, Pill, User } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { StatusBar, TabBar } from "./app-screen";
@@ -83,9 +83,9 @@ export function AnswerScene({ art, p, still }: { art: Art; p: number; still: boo
       <div className="absolute inset-x-0 bottom-0 z-10 mx-auto max-w-6xl px-5 pb-8 sm:px-6 md:pb-14">
         <div className="grid max-w-md">
           <div className="col-start-1 row-start-1" style={{ opacity: 1 - capB }} aria-hidden={capB > 0.5}>
-            <h2 className="ch-display text-4xl leading-tight font-medium sm:text-5xl">Ara answers first.</h2>
+            <h2 className="ch-display text-4xl leading-tight font-medium sm:text-5xl">Redial answers your call.</h2>
             <p className="mt-3 text-base ch-soft sm:text-lg">
-              She finds out who&apos;s calling and why, puts the important ones through and takes a message for the rest.
+              It finds out who&apos;s calling and why, puts the important ones through and takes a message for the rest.
             </p>
           </div>
           <div className="col-start-1 row-start-1" style={{ opacity: capB }} aria-hidden={capB <= 0.5}>
@@ -119,6 +119,36 @@ function Layers({ art, box, q, z, k }: { art: Art; box: Box; q: number; z: numbe
   );
 }
 
+// The phone first shows a call ringing in, then Redial picking it up, before
+// it settles into the list of calls handled.
+function IncomingCall({ q, style }: { q: number; style: React.CSSProperties }) {
+  const picked = seg(q, 0.16, 0.22); // Redial answers
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col items-center bg-gradient-to-b from-zinc-800 to-zinc-950 px-6 pt-16 pb-12 text-white" style={style}>
+      <p className="flex items-center gap-1.5 text-xs text-white/60">
+        {picked < 0.5 ? <><PhoneIncoming className="size-3.5" /> Incoming call</> : <><Bot className="size-3.5" /> Redial answered</>}
+      </p>
+      <p className="mt-3 text-2xl font-semibold">Desert Sky Dental</p>
+      <p className="text-sm text-white/60">(480) 555-0142 · Phoenix, AZ</p>
+      <div className="relative mt-10 grid size-24 place-items-center">
+        <span className="absolute inset-0 animate-ping rounded-full bg-sky-400/30" style={{ opacity: 1 - picked }} />
+        <span className="grid size-20 place-items-center rounded-full bg-sky-500/20 ring-1 ring-sky-300/40">
+          <span className="flex h-8 items-end gap-1" aria-hidden>
+            {[0.5, 0.9, 0.6, 1, 0.7].map((h, i) => (
+              <span key={i} className="w-1.5 rounded-full bg-sky-300" style={{ height: `${(0.35 + h * 0.65 * picked) * 100}%` }} />
+            ))}
+          </span>
+        </span>
+      </div>
+      <p className="mt-5 text-center text-sm text-white/80" style={{ opacity: picked }}>Redial is finding out why they&apos;re calling.<br />Your phone stays quiet.</p>
+      <div className="mt-auto flex w-full justify-around" style={{ opacity: 1 - picked }}>
+        <span className="grid size-14 place-items-center rounded-full bg-red-500"><PhoneOff className="size-6" /></span>
+        <span className="grid size-14 place-items-center rounded-full bg-emerald-500"><Phone className="size-6" /></span>
+      </div>
+    </div>
+  );
+}
+
 // What Ruth sees: the calls Ara handled while she was busy, then Ask.
 const LOG = [
   { at: 0.42, who: "Dana, Desert Sky Dental", tag: "Message", Icon: CalendarCheck, note: "Cleaning Thursday 9:00 AM · added to calendar" },
@@ -130,8 +160,10 @@ const LOG = [
 function Screen({ q }: { q: number }) {
   const ask = seg(q, 0.66, 0.7), reply = seg(q, 0.72, 0.84);
   const answer = "Pick up your refill. Your cleaning is Thursday at 9:00, already on your calendar.";
+  const call = 1 - seg(q, 0.34, 0.4); // the incoming call, until the log takes over
   return (
-    <div className="dark flex h-full flex-col bg-background text-foreground">
+    <div className="dark relative flex h-full flex-col bg-background text-foreground">
+      {call > 0 && <IncomingCall q={q} style={{ opacity: call }} />}
       <StatusBar />
       <div className="flex shrink-0 items-center gap-1.5 border-b px-4 py-2.5">
         <span className="text-xs font-semibold">Today</span>

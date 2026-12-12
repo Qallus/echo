@@ -11,7 +11,7 @@ import { StatusBar } from "@/components/marketing/call-home/status-bar";
 // visitor's scroll, from first ring to "her phone never rang". Script:
 // .claude/skills/scroll-craft/redial_scrollcraft_script.md. Not indexed.
 export const metadata = {
-  title: "Redial · Your phone rings. Ara answers first.",
+  title: "Redial · Your phone rings. Redial answers first.",
   robots: { index: false, follow: false },
 };
 
