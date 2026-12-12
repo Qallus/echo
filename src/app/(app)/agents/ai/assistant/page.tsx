@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { AssistantForm } from "@/components/redial/assistant/assistant-form";
 import { GuidedSetup } from "@/components/redial/assistant/guided-setup";
 import { TryItLive } from "@/components/redial/assistant/try-it-live";
+import { Insights } from "@/components/redial/assistant/insights";
 import { LinkTabs } from "@/components/shell/link-tabs";
 import { PageTitle } from "@/components/shell/page-title";
 import { getMyProfile, requireUser } from "@/lib/data";
-import { lineDetail, lineProtectionData, myLines } from "@/lib/redial/data";
-import { CATEGORY_LABEL, STATUS_LABEL, allows, type Call } from "@/lib/redial/types";
+import { assistantInsights, lineDetail, lineProtectionData, myLines } from "@/lib/redial/data";
+import { STATUS_LABEL, allows, type Call } from "@/lib/redial/types";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Your AI Call Assistant · Redial" };
@@ -30,9 +31,9 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "sh
 const length = (s: number | null | undefined) => (s ? (s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`) : "");
 
 // Your AI Call Assistant: its own space, apart from the Dialpad (linked up top).
-export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ line?: string; tab?: string }> }) {
+export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ line?: string; tab?: string; days?: string }> }) {
   await requireUser();
-  const [{ line: lineId, tab }, lines, profile] = await Promise.all([searchParams, myLines(), getMyProfile()]);
+  const [{ line: lineId, tab, days: daysParam }, lines, profile] = await Promise.all([searchParams, myLines(), getMyProfile()]);
   if (!lines.length) redirect("/setup");
   const managed = lines.filter((l) => allows(l.access, "manage_rules"));
   const line = managed.find((l) => l.id === lineId) ?? managed[0];
@@ -42,7 +43,9 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const current: Tab = TABS.find((t) => t.id === tab)?.id ?? start;
   const ownerFirst = profile.fullName?.trim().split(/\s+/)[0] ?? "you";
   const lineQuery = lineId && line ? `&line=${line.id}` : "";
-  const calls = line && (current === "calls" || current === "insights") ? (await lineDetail(line.id, line.access)).calls.filter(handled) : [];
+  const calls = line && current === "calls" ? (await lineDetail(line.id, line.access)).calls.filter(handled) : [];
+  const days = [7, 30, 90].includes(Number(daysParam)) ? Number(daysParam) : 30;
+  const insight = line && current === "insights" ? await assistantInsights(line.id, days) : [];
   const protection = line?.access.owner && current === "configuration" ? (await lineProtectionData(line.id)).settings.enabled : false;
 
   return (
@@ -74,7 +77,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
           {current === "setup" && <GuidedSetup key={line.id} line={line} ownerFirst={ownerFirst} dialpad={`/calls?line=${line.id}`} allSettings={`/agents/ai/assistant?tab=configuration${lineQuery}`} />}
           {(current === "configuration" || current === "speech") && <AssistantForm key={`${line.id}-${current}`} line={line} ownerFirst={ownerFirst} section={current} protection={protection} />}
           {current === "calls" && <CallLog calls={calls} lineId={line.id} />}
-          {current === "insights" && <Insights calls={calls} />}
+          {current === "insights" && <Insights calls={insight} days={days} now={currentTime()} base={`/agents/ai/assistant?tab=insights${lineQuery}`} />}
         </>
       )}
     </div>
@@ -101,42 +104,6 @@ function CallLog({ calls, lineId }: { calls: Call[]; lineId: string }) {
   );
 }
 
-function lastDays(calls: Call[], days: number) {
-  const since = Date.now() - days * 86400_000;
-  return calls.filter((c) => new Date(c.started_at).getTime() >= since);
-}
-
-function Insights({ calls }: { calls: Call[] }) {
-  const recent = lastDays(calls, 30);
-  const timed = recent.filter((c) => c.duration_seconds);
-  const avg = timed.length ? Math.round(timed.reduce((a, c) => a + (c.duration_seconds ?? 0), 0) / timed.length) : 0;
-  const stats = [
-    { label: "Calls answered", value: recent.length },
-    { label: "Messages taken", value: recent.filter((c) => c.status === "message").length },
-    { label: "Put through to you", value: recent.filter((c) => c.status === "connected").length },
-    { label: "Likely spam", value: recent.filter((c) => c.category === "spam").length },
-    { label: "Average call", value: avg ? length(avg) : "–" },
-  ];
-  const kinds = Object.entries(CATEGORY_LABEL).map(([k, label]) => ({ label, n: recent.filter((c) => c.category === k).length })).filter((k) => k.n);
-  return (
-    <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">The last 30 days.</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border bg-card p-4">
-            <p className="text-sm text-muted-foreground">{s.label}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{s.value}</p>
-          </div>
-        ))}
-      </div>
-      {kinds.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-base font-semibold">Who called</h2>
-          <ul className="flex flex-wrap gap-2">
-            {kinds.map((k) => <li key={k.label} className="rounded-full border px-3 py-1 text-sm">{k.label} <span className="text-muted-foreground tabular-nums">{k.n}</span></li>)}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
+function currentTime() {
+  return Date.now();
 }

@@ -135,3 +135,15 @@ export async function lineProtectionData(lineId: string): Promise<ProtectionData
 
 export type DirectoryEntry = { id: string; label: string; number: string; note: string | null; sort: number };
 export type LinePerson = { grant_id: string; user_id: string; email: string; full_name: string | null; capabilities: string[]; created_at: string };
+
+// Insights for the AI Call Assistant: a line's incoming calls over the last
+// `days` and the period before it (for the change), with just what the
+// numbers need. RLS limits it to lines the member can see.
+export type InsightCall = Pick<Call, "status" | "category" | "urgency" | "purpose" | "duration_seconds" | "started_at" | "ai_seconds" | "verdict" | "direction">;
+export async function assistantInsights(lineId: string, days: number): Promise<InsightCall[]> {
+  const supabase = await createClient();
+  const since = new Date(Date.now() - 2 * days * 86400_000).toISOString();
+  const { data } = await supabase.from("redial_calls").select("status, category, urgency, purpose, duration_seconds, started_at, ai_seconds, verdict, direction")
+    .eq("line_id", lineId).gte("started_at", since).order("started_at", { ascending: false }).limit(5000);
+  return ((data ?? []) as InsightCall[]).filter((c) => c.direction !== "outbound");
+}
