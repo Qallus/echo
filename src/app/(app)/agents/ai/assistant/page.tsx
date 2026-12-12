@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AssistantForm } from "@/components/redial/assistant/assistant-form";
+import { GuidedSetup } from "@/components/redial/assistant/guided-setup";
 import { LinkTabs } from "@/components/shell/link-tabs";
 import { PageTitle } from "@/components/shell/page-title";
 import { getMyProfile, requireUser } from "@/lib/data";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Your AI Call Assistant · Redial" };
 
 const TABS = [
+  { id: "setup", label: "Setup" },
   { id: "configuration", label: "Configuration" },
   { id: "speech", label: "Speech" },
   { id: "calls", label: "Call logs" },
@@ -33,7 +35,10 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   if (!lines.length) redirect("/setup");
   const managed = lines.filter((l) => allows(l.access, "manage_rules"));
   const line = managed.find((l) => l.id === lineId) ?? managed[0];
-  const current: Tab = TABS.find((t) => t.id === tab)?.id ?? "configuration";
+  // New assistants start on guided setup; set-up ones on their settings.
+  const fresh = !line?.greeting?.trim() && !line?.about?.trim();
+  const start: Tab = fresh ? "setup" : "configuration";
+  const current: Tab = TABS.find((t) => t.id === tab)?.id ?? start;
   const ownerFirst = profile.fullName?.trim().split(/\s+/)[0] ?? "you";
   const lineQuery = lineId && line ? `&line=${line.id}` : "";
   const calls = line && (current === "calls" || current === "insights") ? (await lineDetail(line.id, line.access)).calls.filter(handled) : [];
@@ -62,7 +67,8 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <p className="rounded-2xl border p-4 text-sm text-muted-foreground">Only a line&apos;s owner can change its assistant. You can still see its calls in the Dialpad.</p>
       ) : (
         <>
-          <LinkTabs label="Assistant" tabs={TABS.map((t) => ({ href: `/agents/ai/assistant?tab=${t.id}${lineQuery}`, label: t.label, defaultTab: t.id === "configuration" }))} />
+          <LinkTabs label="Assistant" tabs={TABS.map((t) => ({ href: `/agents/ai/assistant?tab=${t.id}${lineQuery}`, label: t.label, defaultTab: t.id === start }))} />
+          {current === "setup" && <GuidedSetup key={line.id} line={line} ownerFirst={ownerFirst} dialpad={`/calls?line=${line.id}`} allSettings={`/agents/ai/assistant?tab=configuration${lineQuery}`} />}
           {(current === "configuration" || current === "speech") && <AssistantForm key={`${line.id}-${current}`} line={line} ownerFirst={ownerFirst} section={current} />}
           {current === "calls" && <CallLog calls={calls} lineId={line.id} />}
           {current === "insights" && <Insights calls={calls} />}

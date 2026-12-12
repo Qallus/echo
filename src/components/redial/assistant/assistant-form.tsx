@@ -25,14 +25,14 @@ export function AssistantForm({ line, ownerFirst, section }: { line: Line; owner
         {section === "configuration" ? (
           <>
             <Field id="as-name" label="Assistant's name" help="Callers hear this name. Pick anything you like.">
-              <Input id="as-name" className="h-11 max-w-md text-base" maxLength={40} value={s.assistant_name} onChange={(e) => set({ assistant_name: e.target.value })} />
+              <Input id="as-name" className="h-11 max-w-md text-base md:text-base" maxLength={40} value={s.assistant_name} onChange={(e) => set({ assistant_name: e.target.value })} />
             </Field>
             <Field id="as-greeting" label="Welcome message" help="The first thing callers hear. Leave it blank to use the one shown. Your assistant always says it's an AI if asked.">
-              <Textarea id="as-greeting" rows={3} maxLength={500} className="text-base" value={s.greeting}
+              <Textarea id="as-greeting" rows={3} maxLength={500} className="text-base md:text-base" value={s.greeting}
                 placeholder={defaultGreeting({ assistant_name: name }, ownerFirst)} onChange={(e) => set({ greeting: e.target.value })} />
             </Field>
             <Field id="as-about" label="What your assistant should know" help="Used only to decide what's important. Your assistant won't share it with callers.">
-              <Textarea id="as-about" rows={6} maxLength={4000} className="text-base" value={s.about} onChange={(e) => set({ about: e.target.value })}
+              <Textarea id="as-about" rows={6} maxLength={4000} className="text-base md:text-base" value={s.about} onChange={(e) => set({ about: e.target.value })}
                 placeholder={"e.g. I run a roofing company. Always put through calls about active jobs or storm damage. I'm not interested in solar, insurance or marketing offers. My wife is Sarah."} />
             </Field>
             <Field id="as-max" label="Longest call" help="Your assistant wraps up politely when the time is almost up.">
