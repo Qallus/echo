@@ -235,7 +235,7 @@ function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still:
         <div className="hidden md:block" style={{ opacity: seg(z, 0.5, 0.9), visibility: z < 0.5 ? "hidden" : undefined }}>
           <h2 className="ch-display text-5xl leading-tight font-medium">Try the Redial call demo.</h2>
           <p className="mt-3 max-w-md text-lg ch-soft">
-            Leave your name and number. Redial&apos;s AI assistant calls, says it&apos;s an AI, and talks with you for about a minute, just like it would with your callers.
+            Leave your name and number. Redial&apos;s AI assistant calls, says it&apos;s an AI, and lets you play a caller (spam, unknown, blocked or someone you know) to see how it would handle your calls.
           </p>
         </div>
       </div>

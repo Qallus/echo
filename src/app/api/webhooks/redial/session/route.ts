@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   const db = createAdminClient();
   const demo = demoRowId(id);
   if (demo) {
-    // The homepage demo call: Ara, about a minute, no tools but hanging up.
+    // The homepage demo call: Ara, a minute or two, no tools but hanging up.
     const { data: row } = await db.from("demo_calls").select("first_name, status").eq("id", demo).maybeSingle();
     if (row?.status !== "calling") return Response.json({ error: "Call isn't active." }, { status: 409 });
     return Response.json({

@@ -125,7 +125,7 @@ export function DemoPhone({ active, className, style, frame = 1, content = 1, sc
           <div className="mt-6 flex flex-1 flex-col items-center text-center" aria-live="polite">
             <BadgeCheck className="size-10 text-[#c3ff00]" />
             <p className="mt-3 text-base font-semibold">Redial is calling you</p>
-            <p className="mt-1 text-sm text-white/65">Pick up, {f.firstName}. Redial&apos;s AI assistant will tell you it&apos;s an AI and that the call is recorded, then talk with you for about a minute.</p>
+            <p className="mt-1 text-sm text-white/65">Pick up, {f.firstName}. Redial&apos;s AI assistant will tell you it&apos;s an AI and that the call is recorded, then let you play a caller to see how it handles your calls.</p>
           </div>
         )}
         </div>
