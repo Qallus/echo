@@ -253,6 +253,7 @@ function CallBody({ call: c, line, entries, manage, canCrm, canDial, onCall, sho
       </div>
 
       {c.verdict && <Verdict call={c} />}
+      {c.text_back_note && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MessageSquare className="size-3.5" /> {c.text_back_note}</p>}
       {c.summary && <p className="rounded-lg bg-muted/60 p-3 text-sm">{c.summary}</p>}
       {c.purpose && <p className="text-sm"><span className="text-xs text-muted-foreground">Why they called: </span>{c.purpose}</p>}
       <EchoSection call={c} line={line} />

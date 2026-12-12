@@ -11,7 +11,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { saveAssistant } from "@/lib/redial/actions";
 import { defaultGreeting } from "@/lib/redial/assistant";
-import { GUARDRAILS, LANGUAGES, PACES, type AssistantSettings } from "@/lib/redial/assistant-options";
+import { GUARDRAILS, LANGUAGES, PACES, defaultTextBack, textBackBody, type AssistantSettings } from "@/lib/redial/assistant-options";
+import { segmentsOf } from "@/lib/sms/pricing";
 import { VOICES, type Line } from "@/lib/redial/types";
 import { cn } from "@/lib/utils";
 import { VoicePicker } from "./voice-picker";
@@ -22,13 +23,14 @@ function fromLine(line: Line): AssistantSettings {
     guardrails: line.guardrails ?? [], own_rules: line.own_rules ?? "", know_caller_number: line.know_caller_number !== false,
     interrupt_greeting: line.interrupt_greeting !== false, silence_followup: line.silence_followup === true,
     language: line.language ?? "auto", speech_pace: line.speech_pace ?? "normal", keyterms: line.keyterms ?? "", pronunciations: line.pronunciations ?? [],
+    text_back: line.text_back === true, text_back_message: line.text_back_message ?? "",
   };
 }
 
 // The AI Call Assistant's settings, one tab at a time: Configuration (who it
 // is, what it says and the rules it follows) and Speech (how it sounds).
 // Plain words and roomy controls: anyone should be able to set this up.
-export function AssistantForm({ line, ownerFirst, section, protection }: { line: Line; ownerFirst: string; section: "configuration" | "speech"; protection: boolean }) {
+export function AssistantForm({ line, ownerFirst, textFrom, section, protection }: { line: Line; ownerFirst: string; textFrom: string; section: "configuration" | "speech"; protection: boolean }) {
   const [s, setS] = useState(() => fromLine(line));
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
@@ -38,6 +40,7 @@ export function AssistantForm({ line, ownerFirst, section, protection }: { line:
   const greeting = s.greeting.trim() || defaultGreeting({ assistant_name: name }, ownerFirst);
   const voice = VOICES.find((v) => v.id === s.voice);
   const pace = PACES.find((p) => p.id === s.speech_pace);
+  const textBack = textBackBody(s.text_back_message, textFrom);
   const toggleRail = (id: string) => set({ guardrails: s.guardrails.includes(id) ? s.guardrails.filter((g) => g !== id) : [...s.guardrails, id] });
 
   return (
@@ -104,6 +107,25 @@ export function AssistantForm({ line, ownerFirst, section, protection }: { line:
                   manage={<Link href={`/calls?line=${line.id}&tab=protection`} className="underline underline-offset-4">Change in Protection</Link>} />
                 <ToolRow title="Hang up" detail="Ends the call politely when it's done." on />
               </ul>
+            </section>
+
+            <section className="space-y-3">
+              <Heading title="When you miss a call" help="If nobody answers, or the caller leaves a voicemail, Redial can text them right away from this number so you don't lose them." />
+              <Toggle label="Text back missed calls" help="One text per caller per day. Never to blocked numbers, scam calls, landlines, or anyone who replied STOP."
+                checked={s.text_back} onChange={(v) => set({ text_back: v })} />
+              {s.text_back && (
+                <div className="space-y-3 rounded-2xl border p-4">
+                  <Label htmlFor="as-textback" className="text-base font-semibold">Your text</Label>
+                  <Textarea id="as-textback" rows={3} maxLength={320} className="text-base md:text-base" value={s.text_back_message}
+                    placeholder={defaultTextBack(textFrom)} onChange={(e) => set({ text_back_message: e.target.value })} />
+                  <p className="text-sm text-muted-foreground">Leave it blank to use the one shown. If they reply CALL, you get a call back reminder. Replies show up in Texts.</p>
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-muted-foreground">What they get</p>
+                    <div className="w-fit max-w-md rounded-2xl rounded-bl-sm bg-muted px-4 py-3 text-base">{textBack}</div>
+                    <p className="text-xs text-muted-foreground">{segmentsOf(textBack) === 1 ? "Uses 1 text" : `Uses ${segmentsOf(textBack)} texts`} from your monthly texts each time.</p>
+                  </div>
+                </div>
+              )}
             </section>
 
             <section className="space-y-3">

@@ -11,7 +11,7 @@ import type { Access, Call, Callback, EchoCall, Line, ListEntry, Turn } from "./
 
 const CALL_COLS = "id, line_id, from_number, caller_id_name, status, reason, caller_name, purpose, callback_number, message, summary, category, urgency, duration_seconds, recording_path, started_at, ended_at, read_at, archived_at";
 // The call log's columns (migration 20261116150000); used when they exist.
-const LOG_COLS = `${CALL_COLS}, direction, to_number, recording_id, ai_seconds, notes, verdict, risk_signals`;
+const LOG_COLS = `${CALL_COLS}, direction, to_number, recording_id, ai_seconds, notes, verdict, risk_signals, text_back_at, text_back_note`;
 
 // Staff with billing.view: what each recent call cost Redial (the database
 // checks). Null for everyone else.

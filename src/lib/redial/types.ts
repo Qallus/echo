@@ -15,6 +15,8 @@ export type Line = {
   // The assistant's Configuration and Speech settings (migration 20261217130000).
   guardrails?: string[]; own_rules?: string | null; know_caller_number?: boolean; interrupt_greeting?: boolean; silence_followup?: boolean;
   language?: string; speech_pace?: string; keyterms?: string | null; pronunciations?: { word: string; say: string }[];
+  // Missed-call text back (migration 20261218090000).
+  text_back?: boolean; text_back_message?: string | null;
 };
 export type ListEntry = { id: string; line_id: string; number: string; kind: ListKind; label: string | null; created_at: string };
 export type Turn = { role: "caller" | "assistant"; text: string };
@@ -26,6 +28,7 @@ export type Call = {
   // The call log (migration 20261116150000); absent before it runs.
   direction?: "inbound" | "outbound"; to_number?: string | null; recording_id?: string | null; ai_seconds?: number | null; notes?: string | null;
   verdict?: "legit" | "unverified" | "likely_scam" | null;
+  text_back_at?: string | null; text_back_note?: string | null; // migration 20261218090000
   risk_signals?: { code: string; detail: string }[] | null;
   echo?: EchoCall | null;
 };

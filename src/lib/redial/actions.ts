@@ -71,6 +71,7 @@ export async function saveAssistant(lineId: string, a: AssistantSettings): Promi
     pronunciations: a.pronunciations
       .map((p) => ({ word: String(p.word ?? "").trim().slice(0, 60), say: String(p.say ?? "").trim().slice(0, 80) }))
       .filter((p) => p.word && p.say).slice(0, 30),
+    text_back: Boolean(a.text_back), text_back_message: a.text_back_message.trim().slice(0, 320) || null,
   }, { count: "exact" }).eq("id", lineId);
   if (error) return { error: error.message };
   if (!count) return { error: "Line not found." };

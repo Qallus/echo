@@ -28,10 +28,26 @@ export type Pace = (typeof PACES)[number]["id"];
 
 export type Pronunciation = { word: string; say: string };
 
+// Missed-call text back: who the text says it's from, the default wording,
+// and the opt-out line every text ends with.
+// (The line's label is for the owner, e.g. "Main Work Line", so it's not used.)
+export function textBackFrom(company: string | null | undefined, ownerFirst: string) {
+  return (company ?? "").trim() || ownerFirst || "us";
+}
+export function defaultTextBack(from: string) {
+  return `Sorry we missed your call! This is ${from}. Reply here and we'll get back to you, or reply CALL for a call back.`;
+}
+export const TEXT_BACK_STOP = "Reply STOP to opt out.";
+export function textBackBody(message: string | null | undefined, from: string) {
+  const m = (message ?? "").trim() || defaultTextBack(from);
+  return /\bSTOP\b/i.test(m) ? m : `${m} ${TEXT_BACK_STOP}`;
+}
+
 export type AssistantSettings = {
   assistant_name: string; voice: string; greeting: string; about: string; max_seconds: number;
   guardrails: string[]; own_rules: string; know_caller_number: boolean; interrupt_greeting: boolean; silence_followup: boolean;
   language: string; speech_pace: string; keyterms: string; pronunciations: Pronunciation[];
+  text_back: boolean; text_back_message: string;
 };
 
 // The assistant's own rules and speech preferences, as instruction text.

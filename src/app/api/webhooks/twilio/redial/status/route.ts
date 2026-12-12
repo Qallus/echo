@@ -1,9 +1,12 @@
+import { after } from "next/server";
 import { verifyTwilio } from "@/lib/comms/twilio";
+import { textBackMissedCall } from "@/lib/redial/text-back";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Call status callback for Redial numbers (set as the number's "Call status
 // changes" URL). Signed by Twilio. Records the length and closes out calls
-// that ended mid-screening (caller hung up), and any call tree run.
+// that ended mid-screening (caller hung up), and any call tree run. Then, if
+// the line has missed-call text back on, texts a caller nobody answered.
 
 export async function POST(req: Request) {
   const p = await verifyTwilio(req);
@@ -19,5 +22,6 @@ export async function POST(req: Request) {
     duration_seconds: Number(p.CallDuration ?? 0) || 0, ended_at: call.ended_at ?? new Date().toISOString(),
     ...(open ? { status: call.status === "screening" ? "completed" : p.CallStatus === "completed" ? "missed" : "failed" } : {}),
   }).eq("id", call.id);
+  after(() => textBackMissedCall(db, call.id).catch((e) => console.error("[text back]", e)));
   return new Response(null, { status: 204 });
 }

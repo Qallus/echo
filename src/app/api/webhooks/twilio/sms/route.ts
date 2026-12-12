@@ -1,6 +1,7 @@
 import { contactForNumber, e164, twiml, verifyTwilio, xml } from "@/lib/comms/twilio";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { columnReady } from "@/lib/schema-ready";
+import { isCallRequest, requestCallBack } from "@/lib/redial/text-back";
 
 // Incoming text to Echo's number (Twilio "A message comes in" webhook).
 // Signed by Twilio; then saved with the service role, matched to a CRM
@@ -8,6 +9,8 @@ import { columnReady } from "@/lib/schema-ready";
 // notification texts). Twilio sends its own opt-out confirmation.
 // Fraud protection trusted contacts: YES after an invite turns on their scam
 // alerts (and we confirm by text); STOP turns them off.
+// A caller replying CALL to a Redial line (e.g. to a missed-call text back)
+// adds a call back for the line's owner.
 
 const STOP = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT"]);
 const START = new Set(["START", "YES", "UNSTOP"]);
@@ -50,6 +53,8 @@ export async function POST(req: Request) {
       body: (body || "(attachment)").slice(0, 300), url: "/sms", data: { line_id: line.id, from },
     });
   }
+
+  if (line && saved?.length && isCallRequest(body)) reply = await requestCallBack(db, line, from);
 
   if (contact) {
     await db.from("crm_activities").insert({

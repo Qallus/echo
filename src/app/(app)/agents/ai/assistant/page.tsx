@@ -10,6 +10,7 @@ import { LinkTabs } from "@/components/shell/link-tabs";
 import { PageTitle } from "@/components/shell/page-title";
 import { getMyProfile, requireUser } from "@/lib/data";
 import { assistantInsights, lineDetail, lineProtectionData, myLines } from "@/lib/redial/data";
+import { textBackFrom } from "@/lib/redial/assistant-options";
 import { STATUS_LABEL, allows, type Call } from "@/lib/redial/types";
 import { cn } from "@/lib/utils";
 
@@ -75,7 +76,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <>
           <LinkTabs label="Assistant" tabs={TABS.map((t) => ({ href: `/agents/ai/assistant?tab=${t.id}${lineQuery}`, label: t.label, defaultTab: t.id === start }))} />
           {current === "setup" && <GuidedSetup key={line.id} line={line} ownerFirst={ownerFirst} dialpad={`/calls?line=${line.id}`} allSettings={`/agents/ai/assistant?tab=configuration${lineQuery}`} />}
-          {(current === "configuration" || current === "speech") && <AssistantForm key={`${line.id}-${current}`} line={line} ownerFirst={ownerFirst} section={current} protection={protection} />}
+          {(current === "configuration" || current === "speech") && <AssistantForm key={`${line.id}-${current}`} line={line} ownerFirst={ownerFirst} textFrom={textBackFrom(profile.company, ownerFirst)} section={current} protection={protection} />}
           {current === "calls" && <CallLog calls={calls} lineId={line.id} />}
           {current === "insights" && <Insights calls={insight} days={days} now={currentTime()} base={`/agents/ai/assistant?tab=insights${lineQuery}`} />}
         </>
