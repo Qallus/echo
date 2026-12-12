@@ -10,7 +10,7 @@ import { PageTitle } from "@/components/shell/page-title";
 export const metadata = { title: "AI Agents · Redial" };
 
 const READY = [
-  { icon: PhoneIncoming, title: "Your call assistant", what: "Answers your Redial line, screens callers, takes messages and books callbacks. You name it and choose how it greets people.", href: "/calls?tab=assistant", cta: "Set up your assistant", needsLine: true },
+  { icon: PhoneIncoming, title: "Your AI Call Assistant", what: "Answers your Redial line, screens callers, takes messages and books callbacks. You name it and choose how it greets people.", href: "/agents/ai/assistant", cta: "Set up your assistant", needsLine: true },
   { icon: Workflow, title: "Call Tree", what: "Menus, greetings and rules for where each call goes, with AI steps that look up contacts or send a text.", href: "/call-tree", cta: "Open Call Tree" },
   { icon: Sparkles, title: "Ask Echo", what: "Ask about any call or meeting, or what Redial can do, and get answers with links.", href: "/ask", cta: "Ask Echo" },
 ];

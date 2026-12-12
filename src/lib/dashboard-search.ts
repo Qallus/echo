@@ -43,7 +43,7 @@ export const DASH_ENTRIES: DashEntry[] = [
   { cat: "calls", title: "Dial pad", href: "/calls?tab=phone", desc: "Call from your browser", icon: "phone", keywords: "call dial outbound phone" },
   { cat: "calls", title: "Callbacks", href: "/calls?tab=callbacks", desc: "People waiting for a call back", icon: "phone-forwarded" },
   { cat: "calls", title: "Call rules", href: "/calls?tab=rules", desc: "Who rings through, who's screened or blocked", icon: "list-filter", keywords: "block vip allow list screening" },
-  { cat: "calls", title: "Assistant", href: "/calls?tab=assistant", desc: "Your AI assistant's name, voice and greeting", icon: "bot", keywords: "ai receptionist voice greeting" },
+  { cat: "calls", title: "Your AI Call Assistant", href: "/agents/ai/assistant", desc: "Your AI assistant's name, voice and greeting", icon: "bot", keywords: "ai receptionist voice greeting" },
   { cat: "calls", title: "Directory", href: "/calls?tab=directory", desc: "People and departments callers can ask for", icon: "book-user", keywords: "transfer extension" },
   { cat: "calls", title: "Mirror", href: "/calls?tab=mirror", desc: "Silent AI copilot on live calls", icon: "scan-eye", keywords: "copilot live" },
   { cat: "calls", title: "Fraud protection", href: "/calls?tab=protection", desc: "Code word, family and scam alerts", icon: "shield-check", keywords: "scam fraud code word family protect" },

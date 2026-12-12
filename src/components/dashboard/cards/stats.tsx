@@ -31,7 +31,7 @@ export function StatCard({ type, data }: { type: CardType; data: DashboardData }
     case "stat_missed":
       return c ? <Stat label="Missed" icon={meta.icon} value={n(c.missed.now)} count={c.missed} href="/calls?tab=callbacks" tone={c.missed.now ? "warn" : undefined} /> : noLine;
     case "stat_monitored":
-      return c ? <Stat label="Monitored by your AI" icon={meta.icon} value={n(c.monitored.now)} count={c.monitored} href="/calls?tab=assistant" /> : noLine;
+      return c ? <Stat label="Monitored by your AI" icon={meta.icon} value={n(c.monitored.now)} count={c.monitored} href="/agents/ai/assistant?tab=calls" /> : noLine;
     case "stat_alerts":
       return c ? <Stat label="Scam alerts" icon={meta.icon} value={n(c.alerts.now)} count={c.alerts} href="/calls?tab=protection" tone={c.alerts.now ? "warn" : undefined} /> : noLine;
     case "stat_recordings":

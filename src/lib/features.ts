@@ -52,7 +52,7 @@ export const FEATURES: Feature[] = [
   { group: "Communication", title: "Call rules", href: "/calls?tab=rules", icon: ListFilter, needsLine: true, keywords: "block vip screen",
     what: "Who rings straight through, who is screened, and who is blocked.",
     personal: "Let family through and screen everyone else.", business: "VIP customers ring through; robocalls are blocked." },
-  { group: "Communication", title: "Your AI assistant", href: "/calls?tab=assistant", icon: Bot, needsLine: true, keywords: "receptionist voice greeting",
+  { group: "Communication", title: "Your AI Call Assistant", href: "/agents/ai/assistant", icon: Bot, needsLine: true, keywords: "receptionist voice greeting",
     what: "Name your assistant and choose its voice and greeting. It answers, screens and takes messages.",
     personal: "An assistant that screens unknown callers for you.", business: "A receptionist that answers every call, 24/7." },
   { group: "Communication", title: "Directory", href: "/calls?tab=directory", icon: BookUser, needsLine: true,

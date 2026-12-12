@@ -376,7 +376,7 @@ function AiForm({ config, onChange }: FormProps) {
     <div className="space-y-4">
       <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
         Your AI receptionist answers here, live, with the name, voice (xAI: Ara, Eve, Leo, Rex or Sal), greeting and business details set in{" "}
-        <Link href="/calls?tab=assistant" className="font-medium text-foreground underline underline-offset-2">Calls → Assistant</Link>.
+        <Link href="/agents/ai/assistant" className="font-medium text-foreground underline underline-offset-2">AI Agents → Your AI Call Assistant</Link>.
         It can answer questions, take a message, book a callback and transfer to your Directory.
       </p>
       <Field label="Extra instructions for this spot" hint="Added to your assistant's usual instructions, e.g. what the caller chose in the menu.">

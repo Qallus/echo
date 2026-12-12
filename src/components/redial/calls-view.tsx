@@ -14,7 +14,8 @@ import type { DirectoryEntry, LinePerson } from "@/lib/redial/data";
 import { DirectorySettings } from "./directory-settings";
 import { MirrorSettingsPanel } from "./mirror-settings";
 import type { MirrorSettings } from "@/lib/redial/mirror";
-import { AssistantSettings, RulesSettings, useLineForm } from "./line-settings";
+import { RulesSettings, useLineForm } from "./line-settings";
+import { AssistantSummary } from "./assistant/assistant-summary";
 import type { CallCosts } from "@/lib/redial/costs";
 import { PhoneCenter, isUnreadCall } from "./phone-center";
 import { UsageBar } from "./usage-button";
@@ -80,7 +81,7 @@ export function CallsView({ line, access, calls, entries, callbacks, people, dir
         </TabsContent>
         <TabsContent value="callbacks" className="pt-4"><Callbacks line={line} callbacks={callbacks} calls={calls} /></TabsContent>
         {manage && <TabsContent value="rules" className="pt-4"><RulesSettings line={line} form={form} entries={entries} /></TabsContent>}
-        {manage && <TabsContent value="assistant" className="pt-4"><AssistantSettings line={line} form={form} ownerFirst={ownerFirst} /></TabsContent>}
+        {manage && <TabsContent value="assistant" className="pt-4"><AssistantSummary line={line} ownerFirst={ownerFirst} /></TabsContent>}
         {editDirectory && <TabsContent value="directory" className="pt-4"><DirectorySettings lineId={line.id} entries={directory} canEdit /></TabsContent>}
         {manage && <TabsContent value="mirror" className="pt-4"><MirrorSettingsPanel lineId={line.id} initial={mirror} /></TabsContent>}
         {access.owner && protection && <TabsContent value="protection" className="pt-4"><ProtectionSettings lineId={line.id} data={protection} ownerFirst={ownerFirst} /></TabsContent>}

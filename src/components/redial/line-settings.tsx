@@ -7,10 +7,8 @@ import { Pick } from "@/components/ui/pick";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { addListEntry, removeListEntry, saveLine, type LineSettings } from "@/lib/redial/actions";
-import { defaultGreeting } from "@/lib/redial/assistant";
-import { MODES, VOICES, decide, normalizeNumber as toE164, type Line, type ListEntry, type ListKind } from "@/lib/redial/types";
+import { MODES, decide, normalizeNumber as toE164, type Line, type ListEntry, type ListKind } from "@/lib/redial/types";
 import { cn } from "@/lib/utils";
 
 const pretty = (n: string) => n.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3");
@@ -32,7 +30,7 @@ export function useLineForm(line: Line) {
   return { s, set, save, msg, pending };
 }
 
-function SaveBar({ form }: { form: LineForm }) {
+export function SaveBar({ form }: { form: LineForm }) {
   return (
     <div className="flex items-center gap-3">
       <Button onClick={form.save} disabled={form.pending}>{form.pending ? "Saving…" : "Save"}</Button>
@@ -164,37 +162,5 @@ function Simulator({ form, entries }: { form: LineForm; entries: ListEntry[] }) 
         </div>
       ) : number && <p className="text-xs text-muted-foreground">Enter a full phone number.</p>}
     </aside>
-  );
-}
-
-export function AssistantSettings({ line, form, ownerFirst }: { line: Line; form: LineForm; ownerFirst: string }) {
-  const { s, set } = form;
-  return (
-    <div className="max-w-2xl space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label htmlFor="rd-name">Assistant&apos;s name</Label><Input id="rd-name" maxLength={40} value={s.assistant_name} onChange={(e) => set({ assistant_name: e.target.value })} /></div>
-        <div className="space-y-1.5"><Label htmlFor="rd-voice">Voice</Label>
-          <Pick id="rd-voice" label="Voice" value={s.voice} onChange={(v) => set({ voice: v })}
-            options={VOICES.map((v) => ({ value: v.id, label: `${v.label} · ${v.detail}` }))} />
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="rd-greeting">Greeting</Label>
-        <Textarea id="rd-greeting" rows={3} maxLength={500} value={s.greeting} placeholder={defaultGreeting({ assistant_name: s.assistant_name || line.assistant_name }, ownerFirst)} onChange={(e) => set({ greeting: e.target.value })} />
-        <p className="text-xs text-muted-foreground">The first thing callers hear. Leave blank for the default above. Your assistant always says it&apos;s an AI if asked.</p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="rd-about">What your assistant should know</Label>
-        <Textarea id="rd-about" rows={6} maxLength={4000} value={s.about} onChange={(e) => set({ about: e.target.value })}
-          placeholder={"e.g. I run a roofing company. Always put through calls about active jobs or storm damage. I'm not interested in solar, insurance or marketing offers. My wife is Sarah."} />
-        <p className="text-xs text-muted-foreground">Used only to decide what&apos;s important. Your assistant won&apos;t share it with callers.</p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="rd-max">Longest screening call</Label>
-        <Pick id="rd-max" label="Longest screening call" className="max-w-xs" value={String(s.max_seconds)} onChange={(v) => set({ max_seconds: Number(v) })}
-          options={[60, 90, 120, 180, 240, 300].map((n) => ({ value: String(n), label: n < 120 ? `${n} seconds` : `${n / 60} minutes` }))} />
-      </div>
-      <SaveBar form={form} />
-    </div>
   );
 }

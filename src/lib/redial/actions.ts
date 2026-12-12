@@ -16,7 +16,7 @@ import { VOICES, type Category, type ListKind, type Mode } from "./types";
 // member; RLS limits it to their own lines, lists, calls and callbacks.
 
 type Result = { ok?: string; error?: string };
-const done = (ok: string): Result => { revalidatePath("/calls"); return { ok }; };
+const done = (ok: string): Result => { revalidatePath("/calls"); revalidatePath("/agents/ai/assistant"); return { ok }; };
 
 export type LineSettings = {
   label: string; forward_to: string; mode: Mode; paused: boolean; allow_connect: boolean;
