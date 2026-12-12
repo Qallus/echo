@@ -1,14 +1,13 @@
 "use client";
 
-import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pick } from "@/components/ui/pick";
 import { Textarea } from "@/components/ui/textarea";
 import { defaultGreeting } from "@/lib/redial/assistant";
 import { VOICES, type Line } from "@/lib/redial/types";
-import { cn } from "@/lib/utils";
 import { SaveBar, useLineForm } from "../line-settings";
+import { VoicePicker } from "./voice-picker";
 
 // The AI Call Assistant's settings, one tab at a time: Configuration (who it
 // is and what it says) and Speech (how it sounds). Plain words and roomy
@@ -45,23 +44,9 @@ export function AssistantForm({ line, ownerFirst, section }: { line: Line; owner
           <section className="space-y-3">
             <div>
               <h2 className="text-base font-semibold">Voice</h2>
-              <p className="text-sm text-muted-foreground">Choose how your assistant sounds on the phone.</p>
+              <p className="text-sm text-muted-foreground">Press Listen to hear each voice, then pick the one you like.</p>
             </div>
-            <div role="radiogroup" aria-label="Voice" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {VOICES.map((v) => {
-                const on = s.voice === v.id;
-                return (
-                  <button key={v.id} type="button" role="radio" aria-checked={on} onClick={() => set({ voice: v.id })}
-                    className={cn("flex min-h-20 items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors", on ? "border-foreground bg-muted/50" : "hover:bg-muted/40")}>
-                    <span>
-                      <span className="block text-base font-semibold">{v.label}</span>
-                      <span className="block text-sm text-muted-foreground">{v.detail}</span>
-                    </span>
-                    {on && <Check className="size-5 shrink-0" aria-hidden />}
-                  </button>
-                );
-              })}
-            </div>
+            <VoicePicker value={s.voice} onChange={(voice) => set({ voice })} />
           </section>
         )}
         <SaveBar form={form} />
