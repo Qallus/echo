@@ -49,5 +49,7 @@ export async function POST(req: Request) {
     instructions: instructions(line, first, call.from_number, canConnect, callFacts(call as { risk_signals?: Signal[] | null }), protect)
       + (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : ""),
     tools: tools(canConnect, protect),
+    // Gateway behavior from the assistant's settings (older gateways ignore these).
+    interruptGreeting: line.interrupt_greeting !== false, silenceFollowup: line.silence_followup === true,
   });
 }

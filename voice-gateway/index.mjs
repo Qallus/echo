@@ -97,6 +97,9 @@ wss.on("connection", (tw) => {
   let callId = null, streamSid = null, session = null, xai = null, ready = false, finished = false;
   let ending = false, endAfterResponse = false, startedAt = 0, stopped = false;
   let responding = false, callerSpeaking = false;
+  // The assistant's settings: callers may be kept from cutting off the
+  // greeting, and a quiet caller can get a gentle check-in.
+  let greeting = true, quietTimer = null, nudges = 0;
   const directions = []; // waiting for a pause: { id, text }
   const transcript = [];
   const said = new Map(); // response id -> assistant text so far
@@ -144,9 +147,14 @@ wss.on("connection", (tw) => {
       log(callId, "call started");
       openXai();
     } else if (msg.event === "media" && ready && !stopped && msg.media?.track !== "outbound") {
-      toXai({ type: "input_audio_buffer.append", audio: msg.media.payload });
+      // Caller audio waits until the greeting has played, if they may not interrupt it.
+      if (!(greeting && session.interruptGreeting === false)) toXai({ type: "input_audio_buffer.append", audio: msg.media.payload });
     } else if (msg.event === "mark" && msg.mark?.name === "bye") {
       finish();
+    } else if (msg.event === "mark" && msg.mark?.name === "said") {
+      // Twilio has played everything the assistant said so far.
+      greeting = false;
+      if (!responding && !callerSpeaking) armQuiet();
     } else if (msg.event === "stop") {
       finish();
     }
@@ -181,6 +189,23 @@ wss.on("connection", (tw) => {
       echo("result", { callId, direction: { id: d.id } }).catch((e) => log(callId, "direction report failed:", e.message));
     }
     toXai({ type: "response.create" });
+  }
+
+  // Follow up after silence: about 8 seconds after the assistant finishes
+  // speaking with no reply, check in (twice at most), then wrap up.
+  function armQuiet() {
+    clearTimeout(quietTimer);
+    if (!session?.silenceFollowup || ending || stopped || finished) return;
+    quietTimer = setTimeout(() => {
+      if (responding || callerSpeaking || ending || stopped || finished) return;
+      nudges++;
+      const text = nudges <= 2
+        ? "(The caller has been quiet for a while. Gently check whether they're still there, in one short sentence.)"
+        : "(No one has answered for a while. Save the call details, say a brief goodbye, and end the call.)";
+      toXai({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
+      toXai({ type: "response.create" });
+    }, 8000);
+    timers.push(quietTimer);
   }
 
   function openXai() {
@@ -222,6 +247,8 @@ wss.on("connection", (tw) => {
           break;
         case "input_audio_buffer.speech_started":
           callerSpeaking = true;
+          nudges = 0;
+          clearTimeout(quietTimer);
           if (!ending) toTwilio({ event: "clear", streamSid });
           break;
         case "input_audio_buffer.speech_stopped":
@@ -229,6 +256,7 @@ wss.on("connection", (tw) => {
           break;
         case "response.created":
           responding = true;
+          clearTimeout(quietTimer);
           callerSpeaking = false; // a reply starting means the caller's turn ended
           break;
         case "response.output_audio_transcript.delta":
@@ -248,6 +276,7 @@ wss.on("connection", (tw) => {
           break;
         case "response.done":
           responding = false;
+          if (!ending && streamSid) toTwilio({ event: "mark", streamSid, mark: { name: "said" } });
           if (endAfterResponse) hangUpSoon();
           else if (!callerSpeaking) flushDirections();
           break;

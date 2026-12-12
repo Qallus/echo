@@ -1,0 +1,56 @@
+// The AI Call Assistant's Configuration and Speech choices (client + server).
+// Each guardrail is a plain rule added to the assistant's instructions.
+
+export const GUARDRAILS = [
+  { id: "no_prices", label: "No prices or offers", rule: "Never quote prices, discounts or offers, and never agree to a deal. Say {owner} will follow up." },
+  { id: "no_booking", label: "Don't book anything", rule: "Never book, move or promise appointments or visits. Take a message and say {owner} will confirm." },
+  { id: "availability", label: "Keep my whereabouts private", rule: "Never say whether {owner} is home, at work, travelling or free, and never share when {owner} will be back." },
+  { id: "no_advice", label: "No medical, legal or money advice", rule: "Never give medical, legal, tax or financial advice. Suggest the caller speak with a professional." },
+  { id: "on_topic", label: "Stay on topic", rule: "Keep the call about why the caller is calling. Politely steer away from unrelated chat." },
+  { id: "abuse", label: "End rude or abusive calls", rule: "If the caller is abusive, threatening or harassing, say you're ending the call, save the details and end the call." },
+  { id: "no_surveys", label: "Decline surveys and polls", rule: "Politely decline surveys, polls, political calls and fundraising, then end the call." },
+] as const;
+export type GuardrailId = (typeof GUARDRAILS)[number]["id"];
+
+export const LANGUAGES = [
+  { id: "auto", label: "Match the caller (automatic)" }, { id: "en", label: "English" }, { id: "es", label: "Spanish" },
+  { id: "fr", label: "French" }, { id: "de", label: "German" }, { id: "it", label: "Italian" }, { id: "pt", label: "Portuguese" },
+  { id: "zh", label: "Chinese" }, { id: "ja", label: "Japanese" }, { id: "ko", label: "Korean" }, { id: "vi", label: "Vietnamese" },
+  { id: "tl", label: "Tagalog" }, { id: "ar", label: "Arabic" }, { id: "hi", label: "Hindi" }, { id: "ru", label: "Russian" },
+] as const;
+
+export const PACES = [
+  { id: "slower", label: "Slower", detail: "Calm and unhurried, with short pauses" },
+  { id: "normal", label: "Normal", detail: "A natural, everyday pace" },
+  { id: "faster", label: "Faster", detail: "Brisk and to the point" },
+] as const;
+export type Pace = (typeof PACES)[number]["id"];
+
+export type Pronunciation = { word: string; say: string };
+
+export type AssistantSettings = {
+  assistant_name: string; voice: string; greeting: string; about: string; max_seconds: number;
+  guardrails: string[]; own_rules: string; know_caller_number: boolean; interrupt_greeting: boolean; silence_followup: boolean;
+  language: string; speech_pace: string; keyterms: string; pronunciations: Pronunciation[];
+};
+
+// The assistant's own rules and speech preferences, as instruction text.
+export function assistantRules(a: {
+  guardrails?: string[] | null; own_rules?: string | null; language?: string | null; speech_pace?: string | null;
+  keyterms?: string | null; pronunciations?: Pronunciation[] | null;
+}, owner: string) {
+  const lines: string[] = [];
+  const rails = GUARDRAILS.filter((g) => a.guardrails?.includes(g.id)).map((g) => `- ${g.rule.replaceAll("{owner}", owner)}`);
+  const own = a.own_rules?.trim();
+  if (rails.length || own) lines.push(`${owner}'s rules for you (follow them, unless one would break the rules above):`, ...rails, ...(own ? [`- ${own.replace(/\s*\n+\s*/g, " ")}`] : []));
+  const lang = LANGUAGES.find((l) => l.id === a.language);
+  if (lang && lang.id !== "auto") lines.push(`Speak ${lang.label}. If the caller clearly speaks a different language, switch to theirs.`);
+  else lines.push("Reply in the language the caller speaks.");
+  if (a.speech_pace === "slower") lines.push("Speak a little more slowly than usual, with short pauses between sentences, so anyone can follow.");
+  if (a.speech_pace === "faster") lines.push("Speak briskly and get to the point quickly.");
+  const terms = (a.keyterms ?? "").split(/[\n,]+/).map((t) => t.trim()).filter(Boolean).slice(0, 50);
+  if (terms.length) lines.push(`Names and words callers may say (listen for these and spell them this way in notes): ${terms.join(", ")}.`);
+  const say = (a.pronunciations ?? []).filter((p) => p.word?.trim() && p.say?.trim()).slice(0, 30);
+  if (say.length) lines.push(`Say these words this way: ${say.map((p) => `"${p.word.trim()}" as "${p.say.trim()}"`).join("; ")}.`);
+  return lines.join("\n");
+}

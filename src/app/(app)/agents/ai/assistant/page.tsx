@@ -7,7 +7,7 @@ import { GuidedSetup } from "@/components/redial/assistant/guided-setup";
 import { LinkTabs } from "@/components/shell/link-tabs";
 import { PageTitle } from "@/components/shell/page-title";
 import { getMyProfile, requireUser } from "@/lib/data";
-import { lineDetail, myLines } from "@/lib/redial/data";
+import { lineDetail, lineProtectionData, myLines } from "@/lib/redial/data";
 import { CATEGORY_LABEL, STATUS_LABEL, allows, type Call } from "@/lib/redial/types";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +42,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const ownerFirst = profile.fullName?.trim().split(/\s+/)[0] ?? "you";
   const lineQuery = lineId && line ? `&line=${line.id}` : "";
   const calls = line && (current === "calls" || current === "insights") ? (await lineDetail(line.id, line.access)).calls.filter(handled) : [];
+  const protection = line?.access.owner && current === "configuration" ? (await lineProtectionData(line.id)).settings.enabled : false;
 
   return (
     <div className="w-full space-y-6 px-4 pt-4 pb-6 sm:px-6 lg:px-8 2xl:px-10">
@@ -69,7 +70,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <>
           <LinkTabs label="Assistant" tabs={TABS.map((t) => ({ href: `/agents/ai/assistant?tab=${t.id}${lineQuery}`, label: t.label, defaultTab: t.id === start }))} />
           {current === "setup" && <GuidedSetup key={line.id} line={line} ownerFirst={ownerFirst} dialpad={`/calls?line=${line.id}`} allSettings={`/agents/ai/assistant?tab=configuration${lineQuery}`} />}
-          {(current === "configuration" || current === "speech") && <AssistantForm key={`${line.id}-${current}`} line={line} ownerFirst={ownerFirst} section={current} />}
+          {(current === "configuration" || current === "speech") && <AssistantForm key={`${line.id}-${current}`} line={line} ownerFirst={ownerFirst} section={current} protection={protection} />}
           {current === "calls" && <CallLog calls={calls} lineId={line.id} />}
           {current === "insights" && <Insights calls={calls} />}
         </>

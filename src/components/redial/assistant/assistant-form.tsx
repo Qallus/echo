@@ -1,55 +1,173 @@
 "use client";
 
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { Check, Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pick } from "@/components/ui/pick";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { saveAssistant } from "@/lib/redial/actions";
 import { defaultGreeting } from "@/lib/redial/assistant";
+import { GUARDRAILS, LANGUAGES, PACES, type AssistantSettings } from "@/lib/redial/assistant-options";
 import { VOICES, type Line } from "@/lib/redial/types";
-import { SaveBar, useLineForm } from "../line-settings";
+import { cn } from "@/lib/utils";
 import { VoicePicker } from "./voice-picker";
 
+function fromLine(line: Line): AssistantSettings {
+  return {
+    assistant_name: line.assistant_name, voice: line.voice, greeting: line.greeting ?? "", about: line.about ?? "", max_seconds: line.max_seconds,
+    guardrails: line.guardrails ?? [], own_rules: line.own_rules ?? "", know_caller_number: line.know_caller_number !== false,
+    interrupt_greeting: line.interrupt_greeting !== false, silence_followup: line.silence_followup === true,
+    language: line.language ?? "auto", speech_pace: line.speech_pace ?? "normal", keyterms: line.keyterms ?? "", pronunciations: line.pronunciations ?? [],
+  };
+}
+
 // The AI Call Assistant's settings, one tab at a time: Configuration (who it
-// is and what it says) and Speech (how it sounds). Plain words and roomy
-// controls: this has to be easy for anyone to set up.
-export function AssistantForm({ line, ownerFirst, section }: { line: Line; ownerFirst: string; section: "configuration" | "speech" }) {
-  const form = useLineForm(line);
-  const { s, set } = form;
+// is, what it says and the rules it follows) and Speech (how it sounds).
+// Plain words and roomy controls: anyone should be able to set this up.
+export function AssistantForm({ line, ownerFirst, section, protection }: { line: Line; ownerFirst: string; section: "configuration" | "speech"; protection: boolean }) {
+  const [s, setS] = useState(() => fromLine(line));
+  const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
+  const [pending, start] = useTransition();
+  const set = (patch: Partial<AssistantSettings>) => { setS((x) => ({ ...x, ...patch })); setMsg({}); };
+  const save = () => start(async () => setMsg(await saveAssistant(line.id, s)));
   const name = s.assistant_name.trim() || line.assistant_name;
   const greeting = s.greeting.trim() || defaultGreeting({ assistant_name: name }, ownerFirst);
   const voice = VOICES.find((v) => v.id === s.voice);
+  const pace = PACES.find((p) => p.id === s.speech_pace);
+  const toggleRail = (id: string) => set({ guardrails: s.guardrails.includes(id) ? s.guardrails.filter((g) => g !== id) : [...s.guardrails, id] });
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="space-y-8">
+      <div className="space-y-10">
         {section === "configuration" ? (
           <>
             <Field id="as-name" label="Assistant's name" help="Callers hear this name. Pick anything you like.">
               <Input id="as-name" className="h-11 max-w-md text-base md:text-base" maxLength={40} value={s.assistant_name} onChange={(e) => set({ assistant_name: e.target.value })} />
             </Field>
-            <Field id="as-greeting" label="Welcome message" help="The first thing callers hear. Leave it blank to use the one shown. Your assistant always says it's an AI if asked.">
-              <Textarea id="as-greeting" rows={3} maxLength={500} className="text-base md:text-base" value={s.greeting}
-                placeholder={defaultGreeting({ assistant_name: name }, ownerFirst)} onChange={(e) => set({ greeting: e.target.value })} />
-            </Field>
-            <Field id="as-about" label="What your assistant should know" help="Used only to decide what's important. Your assistant won't share it with callers.">
+
+            <Field id="as-about" label="Instructions" help={`What ${name} should know about you and your calls. Used to decide what's important; ${name} won't share it with callers.`}>
               <Textarea id="as-about" rows={6} maxLength={4000} className="text-base md:text-base" value={s.about} onChange={(e) => set({ about: e.target.value })}
                 placeholder={"e.g. I run a roofing company. Always put through calls about active jobs or storm damage. I'm not interested in solar, insurance or marketing offers. My wife is Sarah."} />
             </Field>
-            <Field id="as-max" label="Longest call" help="Your assistant wraps up politely when the time is almost up.">
+
+            <section className="space-y-3">
+              <Heading title="Guardrails" help={`Rules ${name} always follows. Tap to turn one on or off. ${name} already sends emergencies to 911 and never shares your private details.`} />
+              <div className="flex flex-wrap gap-2">
+                {GUARDRAILS.map((g) => {
+                  const on = s.guardrails.includes(g.id);
+                  return (
+                    <button key={g.id} type="button" aria-pressed={on} onClick={() => toggleRail(g.id)}
+                      className={cn("flex h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors", on ? "border-foreground bg-foreground text-background" : "hover:bg-muted/50")}>
+                      {on ? <Check className="size-4" /> : <Plus className="size-4" />} {g.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <Label htmlFor="as-rules" className="pt-2 text-sm font-medium">Your own rules <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Textarea id="as-rules" rows={3} maxLength={2000} className="text-base md:text-base" value={s.own_rules} onChange={(e) => set({ own_rules: e.target.value })}
+                placeholder="e.g. Never tell callers my office address. Always ask for a callback time." />
+            </section>
+
+            <section className="space-y-3">
+              <Heading title="Model" help={`The AI that powers ${name}.`} />
+              <p className="w-fit rounded-xl border bg-muted/30 px-4 py-2.5 text-sm">Grok Voice (latest) · the newest xAI voice model</p>
+            </section>
+
+            <section className="space-y-3">
+              <Field id="as-greeting" label="Welcome message" help={`The first thing callers hear. Leave it blank to use the one shown. ${name} always says it's an AI if asked.`}>
+                <Textarea id="as-greeting" rows={3} maxLength={500} className="text-base md:text-base" value={s.greeting}
+                  placeholder={defaultGreeting({ assistant_name: name }, ownerFirst)} onChange={(e) => set({ greeting: e.target.value })} />
+              </Field>
+              <Toggle label="Caller can interrupt" help="When on, a caller who starts talking stops the welcome message. When off, callers hear all of it first."
+                checked={s.interrupt_greeting} onChange={(v) => set({ interrupt_greeting: v })} />
+            </section>
+
+            <Toggle label="Know caller's phone number" help={`When on, ${name} sees the caller ID and can check it's the best number to call back.`}
+              checked={s.know_caller_number} onChange={(v) => set({ know_caller_number: v })} />
+
+            <Field id="as-max" label="Longest call" help={`${name} wraps up politely when the time is almost up.`}>
               <Pick id="as-max" label="Longest call" className="max-w-xs" value={String(s.max_seconds)} onChange={(v) => set({ max_seconds: Number(v) })}
                 options={[60, 90, 120, 180, 240, 300].map((n) => ({ value: String(n), label: n < 120 ? `${n} seconds` : `${n / 60} minutes` }))} />
             </Field>
+
+            <section className="space-y-3">
+              <Heading title="Tools" help={`What ${name} can do during a call.`} />
+              <ul className="divide-y rounded-2xl border">
+                <ToolRow title="Take messages" detail="Saves who called, why, and the best number, and sends you the summary." on />
+                <ToolRow title="Put important calls through" detail="Rings your phone for family or urgent calls." on={line.allow_connect && Boolean(line.forward_to)}
+                  manage={<Link href={`/calls?line=${line.id}&tab=rules`} className="underline underline-offset-4">Change in Rules</Link>} />
+                <ToolRow title="Scam checks" detail="Asks for your family code word and can call family back to check a story." on={protection}
+                  manage={<Link href={`/calls?line=${line.id}&tab=protection`} className="underline underline-offset-4">Change in Protection</Link>} />
+                <ToolRow title="Hang up" detail="Ends the call politely when it's done." on />
+              </ul>
+            </section>
+
+            <section className="space-y-3">
+              <Heading title="Connectors and files" help={`Coming soon: let ${name} check your calendar and contacts, and answer from your own documents.`} />
+            </section>
           </>
         ) : (
-          <section className="space-y-3">
-            <div>
-              <h2 className="text-base font-semibold">Voice</h2>
-              <p className="text-sm text-muted-foreground">Press Listen to hear each voice, then pick the one you like.</p>
-            </div>
-            <VoicePicker value={s.voice} onChange={(voice) => set({ voice })} />
-          </section>
+          <>
+            <section className="space-y-3">
+              <Heading title="Voice" help="Press Listen to hear each voice, then pick the one you like." />
+              <VoicePicker value={s.voice} onChange={(v) => set({ voice: v })} />
+            </section>
+
+            <section className="space-y-3">
+              <Heading title="Speaking speed" help={`How quickly ${name} talks.`} />
+              <div role="radiogroup" aria-label="Speaking speed" className="grid gap-3 sm:grid-cols-3">
+                {PACES.map((p) => {
+                  const on = s.speech_pace === p.id;
+                  return (
+                    <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => set({ speech_pace: p.id })}
+                      className={cn("rounded-2xl border p-4 text-left transition-colors", on ? "border-foreground bg-muted/50" : "hover:bg-muted/30")}>
+                      <span className="block text-base font-semibold">{p.label}</span>
+                      <span className="block text-sm text-muted-foreground">{p.detail}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <Field id="as-lang" label="Language" help={`The language ${name} speaks. Automatic answers in whatever language the caller uses.`}>
+              <Pick id="as-lang" label="Language" className="max-w-sm" value={s.language} onChange={(v) => set({ language: v })}
+                options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} />
+            </Field>
+
+            <Toggle label="Follow up after silence" help={`When on, ${name} gently checks in if the caller goes quiet, and politely ends the call if no one answers.`}
+              checked={s.silence_followup} onChange={(v) => set({ silence_followup: v })} />
+
+            <Field id="as-keyterms" label="Keyterms" help={`Names and words callers often say, so ${name} hears and spells them right. Separate them with commas.`}>
+              <Textarea id="as-keyterms" rows={2} maxLength={1000} className="text-base md:text-base" value={s.keyterms} onChange={(e) => set({ keyterms: e.target.value })}
+                placeholder="e.g. Qallus, Dr. Nguyen, Scottsdale, Sarah" />
+            </Field>
+
+            <section className="space-y-3">
+              <Heading title="Pronunciation" help={`Tell ${name} how to say names or words it might get wrong.`} />
+              {s.pronunciations.map((p, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2">
+                  <Input aria-label="Word" placeholder="Word, e.g. Qallus" className="h-11 w-48 text-base md:text-base" maxLength={60} value={p.word}
+                    onChange={(e) => set({ pronunciations: s.pronunciations.map((x, j) => (j === i ? { ...x, word: e.target.value } : x)) })} />
+                  <span className="text-sm text-muted-foreground">say it like</span>
+                  <Input aria-label="Say it like" placeholder="e.g. KAL-us" className="h-11 w-48 text-base md:text-base" maxLength={80} value={p.say}
+                    onChange={(e) => set({ pronunciations: s.pronunciations.map((x, j) => (j === i ? { ...x, say: e.target.value } : x)) })} />
+                  <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => set({ pronunciations: s.pronunciations.filter((_, j) => j !== i) })}><X /></Button>
+                </div>
+              ))}
+              {s.pronunciations.length < 30 && (
+                <Button variant="outline" onClick={() => set({ pronunciations: [...s.pronunciations, { word: "", say: "" }] })}><Plus /> Add a word</Button>
+              )}
+            </section>
+          </>
         )}
-        <SaveBar form={form} />
+        <div className="flex items-center gap-3">
+          <Button size="lg" className="h-11 px-6 text-base" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+          {(msg.ok || msg.error) && <p className={msg.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{msg.error ?? msg.ok}</p>}
+        </div>
       </div>
 
       <aside className="h-fit space-y-3 rounded-2xl border bg-card p-5 lg:sticky lg:top-4">
@@ -58,8 +176,20 @@ export function AssistantForm({ line, ownerFirst, section }: { line: Line; owner
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Name</dt><dd>{name}</dd>
           <dt className="text-muted-foreground">Voice</dt><dd>{voice ? `${voice.label} · ${voice.detail}` : s.voice}</dd>
+          <dt className="text-muted-foreground">Speed</dt><dd>{pace?.label ?? "Normal"}</dd>
+          <dt className="text-muted-foreground">Language</dt><dd>{LANGUAGES.find((l) => l.id === s.language)?.label ?? "Automatic"}</dd>
+          <dt className="text-muted-foreground">Guardrails</dt><dd>{s.guardrails.length ? `${s.guardrails.length} on` : "Standard only"}</dd>
         </dl>
       </aside>
+    </div>
+  );
+}
+
+function Heading({ title, help }: { title: string; help: string }) {
+  return (
+    <div className="space-y-1">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <p className="text-sm text-muted-foreground">{help}</p>
     </div>
   );
 }
@@ -71,5 +201,24 @@ function Field({ id, label, help, children }: { id: string; label: string; help:
       {children}
       <p className="text-sm text-muted-foreground">{help}</p>
     </section>
+  );
+}
+
+function Toggle({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border p-4">
+      <span><span className="block text-base font-semibold">{label}</span><span className="block text-sm text-muted-foreground">{help}</span></span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
+  );
+}
+
+function ToolRow({ title, detail, on, manage }: { title: string; detail: string; on: boolean; manage?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
+      <span className="min-w-0 flex-1"><span className="block text-base font-medium">{title}</span><span className="block text-sm text-muted-foreground">{detail}</span></span>
+      <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", on ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground")}>{on ? "On" : "Off"}</span>
+      {manage && <span className="w-full text-sm text-muted-foreground sm:w-auto">{manage}</span>}
+    </li>
   );
 }

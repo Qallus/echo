@@ -11,6 +11,7 @@ import { memberIdentity, tellAgent } from "./live";
 import { redialUrl } from "./twiml";
 import { closeMirrorStream, openMirrorStream, type MirrorSettings } from "./mirror";
 import { VOICES, type Category, type ListKind, type Mode } from "./types";
+import { GUARDRAILS, LANGUAGES, PACES, type AssistantSettings } from "./assistant-options";
 
 // Member actions for Redial call screening. Everything runs as the signed-in
 // member; RLS limits it to their own lines, lists, calls and callbacks.
@@ -49,6 +50,30 @@ export async function saveLine(lineId: string, s: LineSettings): Promise<Result>
     }).eq("id", lineId);
     if (e) return { error: /record_/.test(e.message) ? "Saved, but call recording settings need a database update first (ask your admin)." : e.message };
   }
+  return done("Saved.");
+}
+
+// The AI Call Assistant's settings (Configuration and Speech tabs).
+export async function saveAssistant(lineId: string, a: AssistantSettings): Promise<Result> {
+  await requireUser();
+  if (!VOICES.some((v) => v.id === a.voice)) return { error: "Choose a voice." };
+  if (!a.assistant_name.trim()) return { error: "Give your assistant a name." };
+  const supabase = await createClient();
+  const { error, count } = await supabase.from("redial_lines").update({
+    assistant_name: a.assistant_name.trim().slice(0, 40), voice: a.voice, greeting: a.greeting.trim().slice(0, 500) || null,
+    about: a.about.trim().slice(0, 4000) || null, max_seconds: Math.min(300, Math.max(30, Math.round(a.max_seconds) || 120)),
+    guardrails: GUARDRAILS.map((g) => g.id).filter((id) => a.guardrails.includes(id)),
+    own_rules: a.own_rules.trim().slice(0, 2000) || null,
+    know_caller_number: Boolean(a.know_caller_number), interrupt_greeting: Boolean(a.interrupt_greeting), silence_followup: Boolean(a.silence_followup),
+    language: LANGUAGES.some((l) => l.id === a.language) ? a.language : "auto",
+    speech_pace: PACES.some((p) => p.id === a.speech_pace) ? a.speech_pace : "normal",
+    keyterms: a.keyterms.trim().slice(0, 1000) || null,
+    pronunciations: a.pronunciations
+      .map((p) => ({ word: String(p.word ?? "").trim().slice(0, 60), say: String(p.say ?? "").trim().slice(0, 80) }))
+      .filter((p) => p.word && p.say).slice(0, 30),
+  }, { count: "exact" }).eq("id", lineId);
+  if (error) return { error: error.message };
+  if (!count) return { error: "Line not found." };
   return done("Saved.");
 }
 

@@ -12,6 +12,9 @@ export type Line = {
   assistant_name: string; voice: string; greeting: string | null; about: string | null; max_seconds: number;
   live_routing: boolean;
   record_calls?: boolean; record_notice?: boolean; // missing until migration 20261116150000
+  // The assistant's Configuration and Speech settings (migration 20261217130000).
+  guardrails?: string[]; own_rules?: string | null; know_caller_number?: boolean; interrupt_greeting?: boolean; silence_followup?: boolean;
+  language?: string; speech_pace?: string; keyterms?: string | null; pronunciations?: { word: string; say: string }[];
 };
 export type ListEntry = { id: string; line_id: string; number: string; kind: ListKind; label: string | null; created_at: string };
 export type Turn = { role: "caller" | "assistant"; text: string };
