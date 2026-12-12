@@ -20,12 +20,13 @@ export const demoRowId = (callId: string) => {
 const hook = (id: string, extra = "") => siteUrl(`/api/webhooks/twilio/demo-call?demo=${id}${extra}`);
 
 // Places the call from Redial's own number. Twilio asks the webhook what to
-// play once someone answers (a voicemail greeting just gets a hang-up).
+// play once someone answers. No answering-machine detection: it adds seconds
+// of silence and misjudges people; the assistant hangs up on voicemail itself.
 export async function placeDemoCall(id: string, to: string): Promise<{ ok: true; sid: string } | { ok: false }> {
   const from = await phoneNumber();
   if (!from) return { ok: false };
   const r = await twilioRequest("/Calls.json", {
-    To: to, From: from, Url: hook(id), Method: "POST", Timeout: "25", MachineDetection: "Enable", Record: "true",
+    To: to, From: from, Url: hook(id), Method: "POST", Timeout: "45", Record: "true",
     StatusCallback: hook(id, "&step=status"), StatusCallbackEvent: "completed",
   });
   const sid = typeof r.data.sid === "string" ? r.data.sid : "";
