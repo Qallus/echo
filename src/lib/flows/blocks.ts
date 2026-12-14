@@ -44,6 +44,7 @@ export const DEFAULT_CONFIG: Record<BlockType, Record<string, unknown>> = {
   ai_transfer: { people: [{ label: "Me, for anything urgent", target: { owner: true } }], ringSeconds: 20, instructions: "", maxMinutes: 3 },
   ai_book: {
     what: "an appointment", minutes: 30, noticeHours: 2, daysAhead: 14, instructions: "", maxMinutes: 4,
+    textConfirm: false, textBody: "You're booked: {what} on {when}. Reply STOP to opt out.",
     week: { mon: ["09:00", "17:00"], tue: ["09:00", "17:00"], wed: ["09:00", "17:00"], thu: ["09:00", "17:00"], fri: ["09:00", "17:00"] },
   },
   ai_collect: { fields: [{ key: "name", label: "Full name", required: true }, { key: "reason", label: "Reason for calling", required: true }], instructions: "", maxMinutes: 3 },

@@ -34,6 +34,11 @@ function dayInfo(d: Date, tz: string) {
 export const slotLabel = (start: Date, tz: string) =>
   start.toLocaleString("en-US", { timeZone: tz, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 
+// The confirmation text: {what}, {when} and {name} filled in.
+export function confirmationText(template: string, v: { what: string; when: string; name: string }) {
+  return template.replaceAll("{what}", v.what).replaceAll("{when}", v.when).replaceAll("{name}", v.name).replace(/\s+/g, " ").trim().slice(0, 320);
+}
+
 // Open times: inside the hours, after the notice, not overlapping anything on
 // the calendar. A few per day so the list covers more days.
 export function openSlots(o: {
@@ -69,7 +74,7 @@ export function aiSlots(flowVars: Record<string, string>): Slot[] {
   }
 }
 
-export function bookTool(slots: Slot[]) {
+export function bookTool(slots: Slot[], canText = false) {
   return {
     type: "function", name: "book_appointment",
     description: "Book the time the caller chose. Read the day and time back to them first, then call this.",
@@ -79,16 +84,18 @@ export function bookTool(slots: Slot[]) {
         slot: { type: "string", enum: slots.map((s) => s.id), description: "The open time the caller picked." },
         caller_name: { type: "string", description: "The caller's full name." },
         reason: { type: "string", description: "What the appointment is for, in a few words." },
+        ...(canText ? { text_ok: { type: "boolean", description: "True only if the caller said yes when asked whether they'd like a text confirmation." } } : {}),
       },
       required: ["slot", "caller_name"],
     },
   };
 }
 
-export function bookInstructions(what: string, slots: Slot[], canSayNone: boolean) {
+export function bookInstructions(what: string, slots: Slot[], canSayNone: boolean, canText = false) {
   const list = slots.map((s) => `- ${s.id}: ${s.label}`).join("\n");
   return `Your job at this step of the phone menu is to book ${what || "an appointment"}. Booking is allowed here, even if you were told elsewhere not to book. These are the only open times:\n${list}\n`
     + "Ask what day and time suit the caller and offer two or three that fit; never offer a time that isn't on the list. Get their full name and what it's for. "
+    + (canText ? "Ask if they'd like a text confirmation to the number they're calling from. " : "")
     + "Read the time back, then use book_appointment. Don't hang up yourself."
     + (canSayNone ? " If none of the times work, or they don't want to book, use route_call with path noTime." : " If none of the times work, take a message instead.");
 }

@@ -33,3 +33,11 @@ test("slots round-trip through the run and become the tool's choices", () => {
   assert.match(bookInstructions("an estimate visit", back, true), /book an estimate visit[\s\S]*s0: Wednesday[\s\S]*path noTime/);
   assert.deepEqual(aiSlots({ ai_slots: "not json" }), []);
 });
+
+test("the text confirmation fills in the booking", async () => {
+  const { confirmationText } = await import("./ai-book.ts");
+  assert.equal(confirmationText("You're booked: {what} on {when}, {name}.", { what: "an estimate visit", when: "Tuesday, December 15 at 10:30 AM", name: "Maria" }),
+    "You're booked: an estimate visit on Tuesday, December 15 at 10:30 AM, Maria.");
+  assert.ok(bookTool(openSlots({ now, tz: TZ, hours: { wed: ["09:00", "10:00"] }, minutes: 60, noticeHours: 0, daysAhead: 2, busy: [] }), true).parameters.properties.text_ok);
+  assert.match(bookInstructions("a visit", [], false, true), /text confirmation/);
+});

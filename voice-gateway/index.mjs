@@ -315,7 +315,7 @@ wss.on("connection", (tw) => {
       hangUpSoon();
     } else if (item.name === "book_appointment") {
       // Call tree AI book: Echo books the chosen time when the call comes back.
-      await report({ route: "booked", collected: { slot: String(args.slot || ""), caller_name: String(args.caller_name || ""), reason: String(args.reason || "") } });
+      await report({ route: "booked", collected: { slot: String(args.slot || ""), caller_name: String(args.caller_name || ""), reason: String(args.reason || ""), text_ok: args.text_ok === true ? "yes" : "" } });
       reply({ booked: true });
       endAfterResponse = true;
       hangUpSoon();

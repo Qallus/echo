@@ -120,6 +120,9 @@ export const BLOCKS = {
       week: z.partialRecord(z.enum(DAYS), z.tuple([time, time])),
       noticeHours: z.number().int().min(0).max(168).default(2),
       daysAhead: z.number().int().min(1).max(60).default(14),
+      // A text confirmation, only when the caller says yes on the call.
+      textConfirm: z.boolean().default(false),
+      textBody: text(320).default("You're booked: {what} on {when}. Reply STOP to opt out."),
       instructions: text(2000).default(""),
       maxMinutes: z.number().int().min(1).max(30).default(4),
       ...aiStep,

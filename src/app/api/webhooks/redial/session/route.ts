@@ -101,12 +101,12 @@ function flowStep(flowVars: Record<string, string>, line: Line, first: string) {
   const all = aiRoutes(flowVars);
   const people = all.filter(isPerson);
   const slots = aiSlots(flowVars);
+  const book = (() => { try { return JSON.parse(flowVars.ai_book || "{}") as { what?: string; text?: boolean }; } catch { return {}; } })();
   const routes = all.filter((r) => r.out !== "done" && r.out !== "booked" && !isPerson(r));
   const flowTools = [
-    ...(slots.length ? [bookTool(slots)] : []), ...(fields.length ? [collectTool(fields)] : []), ...(people.length ? [transferTool(people)] : []), ...(routes.length ? [routeTool(routes)] : []),
+    ...(slots.length ? [bookTool(slots, book.text === true)] : []), ...(fields.length ? [collectTool(fields)] : []), ...(people.length ? [transferTool(people)] : []), ...(routes.length ? [routeTool(routes)] : []),
   ];
-  const what = (() => { try { return String(JSON.parse(flowVars.ai_book || "{}").what || ""); } catch { return ""; } })();
-  const flowNote = slots.length ? bookInstructions(what, slots, routes.some((r) => r.out === "noTime"))
+  const flowNote = slots.length ? bookInstructions(String(book.what || ""), slots, routes.some((r) => r.out === "noTime"), book.text === true)
     : fields.length ? collectInstructions(fields, routes.some((r) => r.out === "refused"))
     : people.length ? transferInstructions(people, routes.some((r) => r.out === "noMatch"))
     : routes.length ? routeInstructions(routes) : "";

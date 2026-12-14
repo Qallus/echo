@@ -9,7 +9,7 @@ import { BLOCKS, flowSchema, type Flow, type FlowNode } from "./schema";
 import { emptyVars, hoursOut, matchOption, render, splitOut, type Vars } from "./eval";
 import { callWebhook } from "./http";
 import { DIRECTORY_CONNECTING, DIRECTORY_NOT_FOUND, PHRASES, sayVoice, voiceKey } from "./voices";
-import { aiSlots, openSlots, type Hours } from "./ai-book";
+import { aiSlots, confirmationText, openSlots, type Hours } from "./ai-book";
 import { workspacesFor } from "@/lib/line/server";
 import { callToken, gatewayConfig } from "@/lib/redial/gateway";
 import { treeTestCallId } from "./tree-test";
@@ -51,7 +51,7 @@ async function continueAi(db: SupabaseClient, run: { id: string; vars: Vars }, o
   const vars = run.vars;
   // AI book: put the caller's pick on the owner's calendar (or "noTime" if it's gone).
   if (out === "booked") {
-    const booked = test ? testBooking(flow, collected ?? {}) : await bookSlot(db, flow, collected ?? {});
+    const booked = test ? testBooking(flow, collected ?? {}) : await bookSlot(db, flow, collected ?? {}, vars);
     if (!booked) out = "noTime";
     else collected = booked;
     if (!allowed.includes(out)) return null;
@@ -76,14 +76,18 @@ async function continueAi(db: SupabaseClient, run: { id: string; vars: Vars }, o
 // A test call books nothing: just what would have been booked.
 function testBooking(flow: Record<string, string>, picked: Record<string, string>): Record<string, string> | null {
   const slot = aiSlots(flow).find((x) => x.id === picked.slot);
-  return slot ? { when: slot.label, caller_name: (picked.caller_name ?? "").slice(0, 120), reason: (picked.reason ?? "").slice(0, 300) } : null;
+  return slot ? {
+    when: slot.label, caller_name: (picked.caller_name ?? "").slice(0, 120), reason: (picked.reason ?? "").slice(0, 300),
+    ...(picked.text_ok === "yes" ? { texted: "would text (test call)" } : {}),
+  } : null;
 }
 
 // AI book: the slot the caller picked goes on the owner's Redial calendar,
 // unless something took it meanwhile. What's saved for later blocks.
-async function bookSlot(db: SupabaseClient, flow: Record<string, string>, picked: Record<string, string>): Promise<Record<string, string> | null> {
+type BookInfo = { ws?: string | null; minutes?: number; what?: string; from?: string; owner?: string; text?: boolean; textBody?: string; lineNumber?: string; lineId?: string | null };
+async function bookSlot(db: SupabaseClient, flow: Record<string, string>, picked: Record<string, string>, vars: Vars): Promise<Record<string, string> | null> {
   const slot = aiSlots(flow).find((x) => x.id === picked.slot);
-  let book: { ws?: string | null; minutes?: number; what?: string; from?: string; owner?: string };
+  let book: BookInfo;
   try { book = JSON.parse(flow.ai_book || "{}"); } catch { return null; }
   if (!slot || !book.ws) return null;
   const start = new Date(slot.start), end = new Date(start.getTime() + (Number(book.minutes) || 30) * 60000);
@@ -99,7 +103,15 @@ async function bookSlot(db: SupabaseClient, flow: Record<string, string>, picked
     attendees: name ? [name] : [], created_by: book.owner ?? null,
   }).select("id").single();
   if (error || !ev) { console.error("[call tree] book", error?.message); return null; }
-  return { when: slot.label, caller_name: name, reason, event_id: ev.id };
+  // The caller said yes to a text confirmation on the call.
+  let texted = "";
+  if (book.text && picked.text_ok === "yes" && book.from && book.lineNumber) {
+    const body = confirmationText(book.textBody || "You're booked: {what} on {when}.", { what: book.what || what, when: slot.label, name });
+    const r = await sendFlowMessage(db, { number: book.lineNumber, id: book.lineId ?? undefined }, vars, { channel: "sms", to: book.from, body }, null)
+      .catch((e) => ({ ok: false, error: e instanceof Error ? e.message : "failed" }));
+    texted = r.ok ? "yes" : `no (${"error" in r ? r.error : "failed"})`;
+  }
+  return { when: slot.label, caller_name: name, reason, event_id: ev.id, ...(texted ? { texted } : {}) };
 }
 
 // The published call tree on a line, if there is one.
@@ -431,7 +443,12 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       aiStep(ctx, node, 4);
       ctx.run.vars.flow.ai_collect = "";
       ctx.run.vars.flow.ai_slots = JSON.stringify(slots);
-      ctx.run.vars.flow.ai_book = JSON.stringify({ ws, minutes, what: String(cfg.what ?? "Appointment").slice(0, 80), from: ctx.run.vars.call.from ?? "", owner: ctx.line.owner_id });
+      ctx.run.vars.flow.ai_book = JSON.stringify({
+        ws, minutes, what: String(cfg.what ?? "Appointment").slice(0, 80), from: ctx.run.vars.call.from ?? "", owner: ctx.line.owner_id,
+        // A text confirmation from the line, if the block offers one and the caller can get texts.
+        text: cfg.textConfirm === true && Boolean(ctx.line.number) && /^\+1\d{10}$/.test(ctx.run.vars.call.from ?? ""),
+        textBody: String(cfg.textBody ?? ""), lineNumber: ctx.line.number, lineId: ctx.line.id || null,
+      });
       ctx.run.vars.flow.ai_routes = ["booked|Booked a time", ...(node.next.noTime ? ["noTime|None of the times work"] : [])].join("\n");
       await logStep(ctx, node, "handoff", { open: slots.length });
       await complete(ctx);

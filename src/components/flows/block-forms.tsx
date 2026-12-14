@@ -552,6 +552,19 @@ function AiBookForm({ config, onChange, nodeId = "this_block" }: FormProps) {
       <Field label="Hours you take bookings" hint="Times already on your Redial calendar are skipped. All-day events don't block times. Uses the call tree's time zone.">
         <WeekEditor week={(config.week as Record<string, [string, string]>) ?? {}} onChange={(w) => onChange({ ...config, week: w })} />
       </Field>
+      <Field label="Text a confirmation" hint="The assistant asks the caller first, and only texts if they say yes. Uses your line's number and texts.">
+        <div className="space-y-2">
+          <label className="flex items-center gap-3 rounded-lg border px-3 py-2 text-sm">
+            <span className="flex-1">Offer a text confirmation</span>
+            <Switch checked={config.textConfirm === true} onCheckedChange={(on) => onChange({ ...config, textConfirm: on })} aria-label="Offer a text confirmation" />
+          </label>
+          {config.textConfirm === true && (
+            <Textarea rows={2} maxLength={320} value={String(config.textBody ?? "")} aria-label="Confirmation text"
+              placeholder="You're booked: {what} on {when}. Reply STOP to opt out." onChange={(e) => onChange({ ...config, textBody: e.target.value })} />
+          )}
+          {config.textConfirm === true && <p className="text-xs text-muted-foreground">{"{what}"}, {"{when}"} and {"{name}"} are filled in. Keep &ldquo;Reply STOP to opt out.&rdquo;</p>}
+        </div>
+      </Field>
       <Field label="Extra instructions for this step" hint="Optional, e.g. what to ask before booking.">
         <Textarea rows={3} maxLength={2000} value={String(config.instructions ?? "")} placeholder="Ask for the service address before booking an estimate."
           onChange={(e) => onChange({ ...config, instructions: e.target.value })} />

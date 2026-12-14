@@ -21,7 +21,7 @@ const OUT: Record<string, string> = {
   extension_voicemail: "extension voicemail", next_target: "tried the next number", saved: "saved",
   done: "got the details", refused: "refused", booked: "booked", noTime: "no time worked", transfer: "putting through",
 };
-const FIELD: Record<string, string> = { caller_name: "Name", summary: "Summary", reason: "Reason", when: "Booked for" };
+const FIELD: Record<string, string> = { caller_name: "Name", summary: "Summary", reason: "Reason", when: "Booked for", texted: "Text confirmation" };
 
 // What an AI step chose and collected (logged when the call came back to the tree).
 function AiDetails({ data }: { data: Record<string, unknown> }) {
