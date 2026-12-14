@@ -1,6 +1,6 @@
 "use client";
 
-import { DRUMS, type DrumTrackId } from "@/lib/studio/drum-engine";
+import { DRUMS, drumLabel, type DrumTrackId } from "@/lib/studio/drum-engine";
 import type { DrumLayer } from "@/lib/studio/beat";
 import { cn } from "@/lib/utils";
 
@@ -22,16 +22,16 @@ export function DrumGrid({ layer, steps, cell, playStep, onChange, onPreview }: 
   };
   return (
     <div className="w-max min-w-full">
-      {DRUMS.map(({ id, label }) => (
+      {DRUMS.map(({ id }) => ({ id, label: drumLabel(layer.kit, id) })).map(({ id, label }) => (
         <div key={id} className="flex items-center border-b border-border/60 last:border-0">
           <div className="sticky left-0 z-10 flex w-44 shrink-0 items-center gap-1.5 bg-background px-2 py-1">
-            <button type="button" onClick={() => onPreview(id)} className="w-16 truncate text-left text-xs font-medium hover:text-primary" title="Hear it">{label}</button>
+            <button type="button" onClick={() => onPreview(id)} className="w-[4.5rem] truncate text-left text-xs font-medium hover:text-primary" title={`${label}: hear it`}>{label}</button>
             <button type="button" disabled={ro} onClick={() => onChange({ ...layer, mutes: { ...layer.mutes, [id]: !layer.mutes[id] } })}
               className={cn("w-7 shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold", layer.mutes[id] ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground")}>
               {layer.mutes[id] ? "M" : "on"}
             </button>
             <input type="range" min={0} max={1} step={0.05} value={layer.gains[id]} disabled={ro} aria-label={`${label} level`}
-              onChange={(e) => onChange({ ...layer, gains: { ...layer.gains, [id]: Number(e.target.value) } })} className="w-14 shrink-0 accent-primary" />
+              onChange={(e) => onChange({ ...layer, gains: { ...layer.gains, [id]: Number(e.target.value) } })} className="w-12 shrink-0 accent-primary" />
           </div>
           <div className="flex gap-0.5 py-1 pr-2">
             {Array.from({ length: steps }, (_, step) => {

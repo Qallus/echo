@@ -76,3 +76,14 @@ test("drum kits and the new synth voices save and reopen", async () => {
   delete saved.layers[0].c;
   assert.equal((fromSaved(saved).layers[0] as { kit: string }).kit, "classic");
 });
+
+test("the percussion kit names its rows and saves", async () => {
+  const { drumLabel } = await import("./drum-engine.ts");
+  const { newDrumLayer, fromSaved, toSaved } = await import("./beat.ts");
+  assert.equal(drumLabel("percussion", "hihat"), "Shaker");
+  assert.equal(drumLabel("classic", "hihat"), "Hi-Hat");
+  const d = newDrumLayer("Hands", "percussion");
+  d.hits.snare = [3];
+  const back = fromSaved(JSON.parse(JSON.stringify(toSaved({ version: 2, bpm: 100, bars: 1, layers: [d] }))));
+  assert.equal(back.layers[0].kind === "drums" && back.layers[0].kit, "percussion");
+});

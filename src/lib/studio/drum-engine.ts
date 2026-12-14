@@ -15,13 +15,23 @@ export type DrumTrackId =
 export type MelodicTrackId = "piano" | "guitar" | "bass" | "synth" | "epiano" | "strings" | "pad" | "pluck" | "bells" | "sub";
 
 /** Drum kits: the same ten drums, made with different sounds. */
-export type KitId = "classic" | "808" | "electronic" | "lofi";
+export type KitId = "classic" | "808" | "electronic" | "lofi" | "percussion";
 export const KITS: { id: KitId; label: string; hint: string }[] = [
   { id: "classic", label: "Classic", hint: "Clean, all-round drums" },
   { id: "808", label: "808", hint: "Long booming kick and metallic hats, for trap and hip-hop" },
   { id: "electronic", label: "Electronic", hint: "Punchy kick with a click and bright snare, for dance" },
   { id: "lofi", label: "Lo-fi", hint: "Soft, dusty and muffled, for chill beats" },
+  { id: "percussion", label: "Percussion", hint: "Hand drums, shaker, tambourine and more, for Latin and acoustic grooves" },
 ];
+
+/** Row names a kit uses instead of the usual drum names. */
+const KIT_ROWS: Partial<Record<KitId, Partial<Record<DrumTrackId, string>>>> = {
+  percussion: {
+    kick: "Low conga", snare: "High conga", hihat: "Shaker", openhat: "Tambourine", clap: "Hand clap",
+    tom: "Bongo", rimshot: "Clave", cowbell: "Cowbell", ride: "Triangle", crash: "Chimes",
+  },
+};
+export const drumLabel = (kit: KitId, id: DrumTrackId) => KIT_ROWS[kit]?.[id] ?? DRUMS.find((d) => d.id === id)?.label ?? id;
 export const isKit = (v: unknown): v is KitId => KITS.some((k) => k.id === v);
 
 export type Pattern = {
@@ -89,6 +99,7 @@ function noise(ctx: BaseAudioContext, dur: number): AudioBufferSourceNode {
 export function scheduleDrum(ctx: BaseAudioContext, dest: AudioNode, id: DrumTrackId, t: number, gain: number, kit: KitId = "classic") {
   if (kit === "808" && drum808(ctx, dest, id, t, gain)) return;
   if (kit === "electronic" && drumElectronic(ctx, dest, id, t, gain)) return;
+  if (kit === "percussion" && drumPercussion(ctx, dest, id, t, gain)) return;
   if (kit === "lofi") {
     // The classic kit, softened and muffled.
     const cymbal = id === "hihat" || id === "openhat" || id === "ride" || id === "crash";
@@ -186,6 +197,49 @@ function drumElectronic(ctx: BaseAudioContext, dest: AudioNode, id: DrumTrackId,
   else if (id === "clap") {
     [0, 0.008, 0.018].forEach((d) => noiseHit(ctx, env(ctx, dest, t + d, gain * 0.7, 0.04), t + d, 0.04, "bandpass", 1800, 1.5));
     noiseHit(ctx, env(ctx, dest, t + 0.02, gain * 0.4, 0.3), t + 0.02, 0.3, "bandpass", 1800, 1.5);
+  } else return false;
+  return true;
+}
+
+/** Plain sine partials ringing out together (triangle, chimes, wood). */
+function ring(ctx: BaseAudioContext, dest: AudioNode, t: number, gain: number, decay: number, partials: [number, number][]) {
+  const g = env(ctx, dest, t, gain, decay);
+  for (const [f, level] of partials) {
+    const o = ctx.createOscillator();
+    o.frequency.value = f;
+    const og = ctx.createGain();
+    og.gain.value = level;
+    o.connect(og).connect(g);
+    o.start(t);
+    o.stop(t + decay + 0.01);
+  }
+}
+
+/** The hand percussion kit. Returns false for drums it leaves to the classic kit (clap, cowbell). */
+function drumPercussion(ctx: BaseAudioContext, dest: AudioNode, id: DrumTrackId, t: number, gain: number): boolean {
+  if (id === "kick" || id === "snare" || id === "tom") {
+    // hand drums: a tuned thump that settles into pitch, plus the slap of the hand
+    const f = id === "kick" ? 190 : id === "snare" ? 300 : 440;
+    const decay = id === "tom" ? 0.16 : 0.3;
+    sweep(ctx, env(ctx, dest, t, gain, decay), t, f * 1.4, f, 0.02, decay);
+    noiseHit(ctx, env(ctx, dest, t, gain * 0.3, 0.02), t, 0.02, "bandpass", 2500, 1);
+  } else if (id === "hihat") {
+    // shaker: soft start, short swish
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(gain * 0.7, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    g.connect(dest);
+    noiseHit(ctx, g, t, 0.1, "bandpass", 6000, 1.2);
+  } else if (id === "openhat") {
+    // tambourine: a jingle burst and its ring
+    noiseHit(ctx, env(ctx, dest, t, gain * 0.8, 0.04), t, 0.04, "bandpass", 7500, 2);
+    noiseHit(ctx, env(ctx, dest, t + 0.02, gain * 0.5, 0.3), t + 0.02, 0.3, "bandpass", 9000, 3);
+  } else if (id === "rimshot") ring(ctx, dest, t, gain * 0.9, 0.07, [[2500, 1], [5100, 0.2]]);
+  else if (id === "ride") ring(ctx, dest, t, gain * 0.5, 1.4, [[1300, 1], [3550, 0.4], [5950, 0.2]]);
+  else if (id === "crash") {
+    // chimes: a quick run of high bells
+    [2093, 2349, 2637, 2960, 3136, 3520].forEach((f, i) => ring(ctx, dest, t + i * 0.045, gain * 0.25, 1.1, [[f, 1], [f * 2.76, 0.15]]));
   } else return false;
   return true;
 }
