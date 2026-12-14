@@ -51,6 +51,14 @@ export async function returnFromAi(db: SupabaseClient, callId: string, out: stri
   }
   if (collected && Object.keys(collected).length) vars.blocks = { ...vars.blocks, [node]: { ...vars.blocks?.[node], ...collected } };
   await db.from("call_flow_runs").update({ status: "running", ended_at: null, vars }).eq("id", run.id);
+  // The call log: the path the AI chose, and what it collected or booked.
+  const { count } = await db.from("call_flow_run_steps").select("id", { count: "exact", head: true }).eq("run_id", run.id);
+  const label = (flow.ai_routes ?? "").split("\n").find((l) => l.startsWith(`${out}|`))?.slice(out.length + 1) ?? "";
+  const kept = Object.fromEntries(Object.entries(collected ?? {}).filter(([k, v]) => k !== "slot" && k !== "event_id" && v));
+  await db.from("call_flow_run_steps").insert({
+    run_id: run.id, seq: (count ?? 0) + 1, node_id: node, node_type: flow.ai_type || "ai",
+    transition: /^person_\d+$/.test(out) ? "transfer" : out, data: { by: "ai", label, collected: kept },
+  });
   // AI transfer: ring the person it chose; any other path goes on as usual.
   const person = /^person_(\d+)$/.exec(out);
   return person
@@ -300,7 +308,7 @@ async function promptTwiml(ctx: Ctx, prompt: Prompt, loop = 1): Promise<string> 
 function aiStep(ctx: Ctx, node: FlowNode, minutes: number) {
   const cfg = node.config as Record<string, unknown>;
   Object.assign(ctx.run.vars.flow, {
-    ai_node: node.id,
+    ai_node: node.id, ai_type: node.type,
     ai_instructions: render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000),
     ai_max_minutes: String(Number(cfg.maxMinutes) || minutes),
     ai_voice: typeof cfg.voice === "string" ? cfg.voice : "",
