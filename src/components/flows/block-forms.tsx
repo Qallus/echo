@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { BlockType } from "@/lib/flows/schema";
+import { GUARDRAILS } from "@/lib/redial/assistant-options";
+import { VOICES } from "@/lib/redial/types";
 import { kindLabel } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
 
@@ -420,6 +422,7 @@ function AiForm({ config, onChange }: FormProps) {
         <Pick label="Longest call" value={String(config.maxMinutes ?? 5)} onChange={(v) => onChange({ ...config, maxMinutes: Number(v) })}
           options={[2, 5, 10, 15, 20, 30].map((m) => ({ value: String(m), label: `${m} minutes` }))} />
       </Field>
+      <AiStepExtras config={config} onChange={onChange} />
     </div>
   );
 }
@@ -474,6 +477,7 @@ function AiCollectForm({ config, onChange, nodeId }: FormProps) {
         <Pick label="Longest time for this step" value={String(config.maxMinutes ?? 3)} onChange={(v) => onChange({ ...config, maxMinutes: Number(v) })}
           options={[1, 2, 3, 5, 10].map((m) => ({ value: String(m), label: m === 1 ? "1 minute" : `${m} minutes` }))} />
       </Field>
+      <AiStepExtras config={config} onChange={onChange} />
     </div>
   );
 }
@@ -514,6 +518,7 @@ function AiTransferForm({ config, onChange }: FormProps) {
         <Pick label="Longest time for this step" value={String(config.maxMinutes ?? 3)} onChange={(v) => onChange({ ...config, maxMinutes: Number(v) })}
           options={[1, 2, 3, 5, 10].map((m) => ({ value: String(m), label: m === 1 ? "1 minute" : `${m} minutes` }))} />
       </Field>
+      <AiStepExtras config={config} onChange={onChange} />
     </div>
   );
 }
@@ -556,6 +561,36 @@ function AiBookForm({ config, onChange, nodeId = "this_block" }: FormProps) {
           options={[2, 3, 4, 5, 10].map((m) => ({ value: String(m), label: `${m} minutes` }))} />
       </Field>
       <p className="text-xs text-muted-foreground">Later blocks can use <code>{`{{blocks.${nodeId}.when}}`}</code>, <code>caller_name</code> and <code>reason</code>, for example a Say block that confirms the time.</p>
+      <AiStepExtras config={config} onChange={onChange} book />
+    </div>
+  );
+}
+
+// Every AI block: its own voice, extra guardrails and facts (on top of the
+// AI Call Assistant's). A booking step can't turn on "Don't book anything".
+function AiStepExtras({ config, onChange, book = false }: FormProps & { book?: boolean }) {
+  const rails = (config.rails as string[] | undefined) ?? [];
+  const toggle = (id: string, on: boolean) => onChange({ ...config, rails: on ? [...rails, id] : rails.filter((r) => r !== id) });
+  return (
+    <div className="space-y-4 border-t pt-4">
+      <Field label="Voice for this step" hint="Use a different voice for a department or agent, or keep your assistant's.">
+        <Pick label="Voice for this step" value={String(config.voice ?? "")} onChange={(v) => onChange({ ...config, voice: v || undefined })}
+          options={[{ value: "", label: "Same as my assistant" }, ...VOICES.map((v) => ({ value: v.id, label: `${v.label} · ${v.detail}` }))]} />
+      </Field>
+      <Field label="What this step knows" hint="Facts the assistant can use only here, e.g. prices, service area or FAQs for this department.">
+        <Textarea rows={4} maxLength={4000} value={String(config.knowledge ?? "")} placeholder={"Estimates are free within 20 miles of Phoenix.\nWe service all makes of AC units."}
+          onChange={(e) => onChange({ ...config, knowledge: e.target.value })} />
+      </Field>
+      <Field label="Extra guardrails for this step" hint="Added to the rules your assistant already follows.">
+        <div className="space-y-1.5">
+          {GUARDRAILS.filter((g) => !(book && g.id === "no_booking")).map((g) => (
+            <label key={g.id} className="flex items-center gap-3 rounded-lg border px-3 py-2 text-sm">
+              <span className="flex-1">{g.label}</span>
+              <Switch checked={rails.includes(g.id)} onCheckedChange={(on) => toggle(g.id, on)} aria-label={g.label} />
+            </label>
+          ))}
+        </div>
+      </Field>
     </div>
   );
 }

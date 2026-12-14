@@ -5,7 +5,8 @@ import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redi
 import { gatewayConfig, readCallToken, verifyGateway } from "@/lib/redial/gateway";
 import { callFacts, protectBrief, type Signal } from "@/lib/redial/protection";
 import { TRY_SECONDS, tryLineId } from "@/lib/redial/try-live";
-import type { Line } from "@/lib/redial/types";
+import { GUARDRAILS } from "@/lib/redial/assistant-options";
+import { VOICES, type Line } from "@/lib/redial/types";
 import { MIN_SECONDS_TO_SCREEN, redialUsage } from "@/lib/redial/usage";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -72,13 +73,20 @@ export async function POST(req: Request) {
     : fields.length ? collectInstructions(fields, routes.some((r) => r.out === "refused"))
     : people.length ? transferInstructions(people, routes.some((r) => r.out === "noMatch"))
     : routes.length ? routeInstructions(routes) : "";
+  // The step's own voice, extra guardrails and facts (an AI book step may always book).
+  const voice = VOICES.some((v) => v.id === flowVars.ai_voice) ? flowVars.ai_voice : line.voice;
+  const railIds = (flowVars.ai_rails ?? "").split(",");
+  const rails = GUARDRAILS.filter((g) => railIds.includes(g.id) && !(slots.length && g.id === "no_booking")).map((g) => `- ${g.rule.replaceAll("{owner}", first)}`);
+  const knows = flowVars.ai_knowledge?.trim();
+  const stepNote = (rails.length ? `\n\nExtra rules at this step of the phone menu:\n${rails.join("\n")}` : "")
+    + (knows ? `\n\nWhat you know at this step (use it to answer; if something isn't here or in your other instructions, say ${first} will follow up):\n${knows}` : "");
   const limit = treeMax ? Math.max(MIN_SECONDS_TO_SCREEN, Math.min(maxSeconds, treeMax)) : maxSeconds;
 
   return Response.json({
-    callId: call.id, xaiKey, model: "grok-voice-latest", voice: line.voice, maxSeconds: limit,
+    callId: call.id, xaiKey, model: "grok-voice-latest", voice, maxSeconds: limit,
     instructions: instructions(line, first, call.from_number, canConnect, callFacts(call as { risk_signals?: Signal[] | null }), protect)
       + (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : "")
-      + (flowNote ? `\n\n${flowNote}` : ""),
+      + stepNote + (flowNote ? `\n\n${flowNote}` : ""),
     tools: [...tools(canConnect, protect), ...flowTools],
     // Gateway behavior from the assistant's settings (older gateways ignore these).
     interruptGreeting: line.interrupt_greeting !== false, ...silence(line),

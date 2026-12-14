@@ -295,6 +295,20 @@ async function promptTwiml(ctx: Ctx, prompt: Prompt, loop = 1): Promise<string> 
 }
 
 // Start a caller-facing block.
+// What every AI block hands the assistant's session (webhooks/redial/session):
+// its instructions and time limit, and its own voice, guardrails and facts.
+function aiStep(ctx: Ctx, node: FlowNode, minutes: number) {
+  const cfg = node.config as Record<string, unknown>;
+  Object.assign(ctx.run.vars.flow, {
+    ai_node: node.id,
+    ai_instructions: render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000),
+    ai_max_minutes: String(Number(cfg.maxMinutes) || minutes),
+    ai_voice: typeof cfg.voice === "string" ? cfg.voice : "",
+    ai_rails: Array.isArray(cfg.rails) ? cfg.rails.join(",") : "",
+    ai_knowledge: render(String(cfg.knowledge ?? ""), ctx.run.vars).trim().slice(0, 4000),
+  });
+}
+
 async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
   const cfg = node.config as Record<string, unknown>;
   const run = ctx.run.id;
@@ -339,11 +353,9 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
     }
     case "ai":
       // Read by the assistant's session (webhooks/redial/session).
-      ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
-      ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 5);
+      aiStep(ctx, node, 5);
       // Where the AI may send the call on: each intent with a connected path,
       // and "handoff" when that's connected. One "out|label" per line.
-      ctx.run.vars.flow.ai_node = node.id;
       ctx.run.vars.flow.ai_collect = "";
       ctx.run.vars.flow.ai_slots = "";
       ctx.run.vars.flow.ai_routes = [
@@ -356,9 +368,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
     case "ai_transfer":
       // The assistant works out who the caller needs, says a short line and
       // transfers; the person answering hears its summary first (whisper).
-      ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
-      ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 3);
-      ctx.run.vars.flow.ai_node = node.id;
+      aiStep(ctx, node, 3);
       ctx.run.vars.flow.ai_collect = "";
       ctx.run.vars.flow.ai_slots = "";
       ctx.run.vars.flow.ai_routes = [
@@ -386,9 +396,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
         await logStep(ctx, node, "noTime", { open: 0 });
         return advance(ctx, node.next.noTime);
       }
-      ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
-      ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 4);
-      ctx.run.vars.flow.ai_node = node.id;
+      aiStep(ctx, node, 4);
       ctx.run.vars.flow.ai_collect = "";
       ctx.run.vars.flow.ai_slots = JSON.stringify(slots);
       ctx.run.vars.flow.ai_book = JSON.stringify({ ws, minutes, what: String(cfg.what ?? "Appointment").slice(0, 80), from: ctx.run.vars.call.from ?? "", owner: ctx.line.owner_id });
@@ -400,9 +408,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
     case "ai_collect":
       // The assistant asks for these details, then the call goes on down
       // "done" with them saved as {{blocks.<this block>.<key>}}.
-      ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
-      ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 3);
-      ctx.run.vars.flow.ai_node = node.id;
+      aiStep(ctx, node, 3);
       ctx.run.vars.flow.ai_collect = JSON.stringify(cfg.fields ?? []);
       ctx.run.vars.flow.ai_slots = "";
       ctx.run.vars.flow.ai_routes = [

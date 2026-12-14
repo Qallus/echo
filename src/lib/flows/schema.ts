@@ -29,6 +29,15 @@ const target = z.union([z.object({ directoryId: uuid }), z.object({ extensionId:
 
 // Block settings, by type. `outs` lists the fixed transitions; gather, split
 // and ai add one per option, rule or intent.
+// What every AI step can set for itself (Plan: complex AI agents, step 5):
+// a voice ("" = the assistant's own), extra guardrails (ids from
+// redial/assistant-options GUARDRAILS) and facts it knows at this step.
+const aiStep = {
+  voice: z.string().regex(/^[a-z]{2,12}$/).optional(),
+  rails: z.array(z.string().regex(/^[a-z_]{2,30}$/)).max(10).default([]),
+  knowledge: text(4000).default(""),
+};
+
 export const BLOCKS = {
   "trigger.call": { label: "Incoming call", icon: "phone-incoming", caller: false, outs: ["next"], config: z.object({}) },
   say: { label: "Say / play", icon: "volume-2", caller: true, outs: ["next"], config: z.object({ prompt, loop: z.number().int().min(1).max(5).default(1) }) },
@@ -81,6 +90,7 @@ export const BLOCKS = {
       instructions: text(4000).default(""),
       intents: z.array(z.object({ out: id, label: text(60).min(1) })).max(10).default([]),
       maxMinutes: z.number().int().min(1).max(30).default(5),
+      ...aiStep,
     }),
   },
   ai_collect: {
@@ -89,6 +99,7 @@ export const BLOCKS = {
       fields: z.array(z.object({ key: id, label: text(60).min(1), required: z.boolean().default(true) })).min(1, "Add at least one detail to collect.").max(12),
       instructions: text(2000).default(""),
       maxMinutes: z.number().int().min(1).max(30).default(3),
+      ...aiStep,
     }),
   },
   ai_transfer: {
@@ -98,6 +109,7 @@ export const BLOCKS = {
       ringSeconds: z.number().int().min(5).max(60).default(20),
       instructions: text(2000).default(""),
       maxMinutes: z.number().int().min(1).max(30).default(3),
+      ...aiStep,
     }),
   },
   ai_book: {
@@ -110,6 +122,7 @@ export const BLOCKS = {
       daysAhead: z.number().int().min(1).max(60).default(14),
       instructions: text(2000).default(""),
       maxMinutes: z.number().int().min(1).max(30).default(4),
+      ...aiStep,
     }),
   },
   human: { label: "Human assistant", icon: "headset", caller: true, outs: ["connected", "none"], config: z.object({ pool: z.array(uuid).max(10).default([]) }) },
