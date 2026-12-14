@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Mic, PhoneOff, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Pick } from "@/components/ui/pick";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
@@ -124,20 +126,19 @@ function Session({ lineId, name }: { lineId: string; name: string }) {
 
       <div className="space-y-3 border-t p-4">
         {showDevices && (
-          <div className="grid gap-2 text-sm">
-            <label className="grid gap-1"><span className="text-muted-foreground">Microphone</span>
-              <select className="h-10 rounded-lg border bg-background px-2" value={mic} onChange={(e) => setMic(e.target.value)} disabled={live}>
-                <option value="">System default</option>
-                {mics.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Microphone"}</option>)}
-              </select>
-            </label>
+          <div className="grid gap-3 text-sm">
+            <div className="grid gap-1.5">
+              <Label htmlFor="tl-mic" className="text-muted-foreground">Microphone</Label>
+              <Pick id="tl-mic" label="Microphone" value={mic} onChange={setMic} disabled={live}
+                options={[{ value: "", label: "System default" }, ...mics.filter((d) => d.deviceId && d.deviceId !== "default").map((d, i) => ({ value: d.deviceId, label: d.label || `Microphone ${i + 1}` }))]} />
+              {live && <p className="text-xs text-muted-foreground">Change the microphone before you start a call.</p>}
+            </div>
             {speakers.length > 0 && (
-              <label className="grid gap-1"><span className="text-muted-foreground">Speaker</span>
-                <select className="h-10 rounded-lg border bg-background px-2" value={speaker} onChange={(e) => { setSpeaker(e.target.value); call.current?.useSpeaker(e.target.value); }}>
-                  <option value="">System default</option>
-                  {speakers.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Speaker"}</option>)}
-                </select>
-              </label>
+              <div className="grid gap-1.5">
+                <Label htmlFor="tl-speaker" className="text-muted-foreground">Speaker</Label>
+                <Pick id="tl-speaker" label="Speaker" value={speaker} onChange={(v) => { setSpeaker(v); call.current?.useSpeaker(v); }}
+                  options={[{ value: "", label: "System default" }, ...speakers.filter((d) => d.deviceId && d.deviceId !== "default").map((d, i) => ({ value: d.deviceId, label: d.label || `Speaker ${i + 1}` }))]} />
+              </div>
             )}
           </div>
         )}
