@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aiRoutes, routeInstructions, routeTool } from "./ai-routes.ts";
+import { aiCollect, aiRoutes, collectInstructions, collectTool, routeInstructions, routeTool } from "./ai-routes.ts";
 
 test("aiRoutes reads the AI block's connected paths", () => {
   assert.deepEqual(aiRoutes({ ai_routes: "intent_1|Wants a quote\nhandoff|Hand off to the next step" }), [
@@ -20,4 +20,19 @@ test("route_call only offers the connected paths", () => {
   assert.equal(tool.name, "route_call");
   assert.deepEqual(tool.parameters.properties.path.enum, ["intent_1", "handoff"]);
   assert.match(routeInstructions([{ out: "intent_1", label: "Emergency" }]), /intent_1: Emergency/);
+});
+
+test("aiCollect reads the fields and skips bad ones", () => {
+  const fields = aiCollect({ ai_collect: JSON.stringify([{ key: "full_name", label: "Full name", required: true }, { key: "Bad", label: "x" }, { key: "unit", label: "Unit", required: false }]) });
+  assert.deepEqual(fields, [{ key: "full_name", label: "Full name", required: true }, { key: "unit", label: "Unit", required: false }]);
+  assert.deepEqual(aiCollect({ ai_collect: "not json" }), []);
+  assert.deepEqual(aiCollect({}), []);
+});
+
+test("collect_details requires only the required fields", () => {
+  const tool = collectTool([{ key: "full_name", label: "Full name", required: true }, { key: "unit", label: "Unit", required: false }]);
+  assert.deepEqual(Object.keys(tool.parameters.properties), ["full_name", "unit"]);
+  assert.deepEqual(tool.parameters.required, ["full_name"]);
+  assert.match(collectInstructions([{ key: "unit", label: "Unit", required: false }], true), /Unit \(optional\)[\s\S]*path refused/);
+  assert.doesNotMatch(collectInstructions([{ key: "unit", label: "Unit", required: true }], false), /refused/);
 });

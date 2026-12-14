@@ -307,6 +307,12 @@ wss.on("connection", (tw) => {
       reply({ connecting: true });
       endAfterResponse = true;
       hangUpSoon();
+    } else if (item.name === "collect_details") {
+      // Call tree AI collect: save what the caller gave, then go on down "done".
+      await report({ collected: args, route: "done" });
+      reply({ saved: true });
+      endAfterResponse = true;
+      hangUpSoon();
     } else if (item.name === "route_call") {
       // Call tree: send the caller down the path the AI chose (after the stream ends).
       await report({ route: String(args.path || "") });

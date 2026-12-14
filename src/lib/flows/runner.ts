@@ -32,13 +32,16 @@ const hook = (run: string, node: string, ev: string, extra = "") => xml(stepUrl(
 
 // The AI sent the call on (see webhooks/twilio/redial/after): continue the
 // call tree down the path it chose from its AI block.
-export async function returnFromAi(db: SupabaseClient, callId: string, out: string): Promise<string | null> {
+export async function returnFromAi(db: SupabaseClient, callId: string, out: string, collected?: Record<string, string> | null): Promise<string | null> {
   const { data: run } = await db.from("call_flow_runs").select("id, vars").eq("call_id", callId).order("started_at", { ascending: false }).limit(1).maybeSingle();
   const flow = (run?.vars as { flow?: Record<string, string> } | null)?.flow;
   const node = flow?.ai_node;
   const allowed = (flow?.ai_routes ?? "").split("\n").map((l) => l.split("|")[0]);
   if (!run || !node || !allowed.includes(out)) return null;
-  await db.from("call_flow_runs").update({ status: "running", ended_at: null }).eq("id", run.id);
+  // AI collect: what the caller gave, for later blocks ({{blocks.<node>.<key>}}).
+  const vars = run.vars as Vars;
+  if (collected && Object.keys(collected).length) vars.blocks = { ...vars.blocks, [node]: { ...vars.blocks?.[node], ...collected } };
+  await db.from("call_flow_runs").update({ status: "running", ended_at: null, vars }).eq("id", run.id);
   return `<Redirect method="POST">${hook(run.id, node, "next", `&out=${encodeURIComponent(out)}`)}</Redirect>`;
 }
 
@@ -305,9 +308,24 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       // Where the AI may send the call on: each intent with a connected path,
       // and "handoff" when that's connected. One "out|label" per line.
       ctx.run.vars.flow.ai_node = node.id;
+      ctx.run.vars.flow.ai_collect = "";
       ctx.run.vars.flow.ai_routes = [
         ...((cfg.intents as { out: string; label: string }[] | undefined) ?? []).filter((i) => node.next[i.out]).map((i) => `${i.out}|${i.label}`),
         ...(node.next.handoff ? ["handoff|Hand off to the next step"] : []),
+      ].join("\n");
+      await logStep(ctx, node, "handoff");
+      await complete(ctx);
+      return assistant(ctx);
+    case "ai_collect":
+      // The assistant asks for these details, then the call goes on down
+      // "done" with them saved as {{blocks.<this block>.<key>}}.
+      ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
+      ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 3);
+      ctx.run.vars.flow.ai_node = node.id;
+      ctx.run.vars.flow.ai_collect = JSON.stringify(cfg.fields ?? []);
+      ctx.run.vars.flow.ai_routes = [
+        ...(node.next.done ? ["done|Got the details"] : []),
+        ...(node.next.refused ? ["refused|The caller won't give the details"] : []),
       ].join("\n");
       await logStep(ctx, node, "handoff");
       await complete(ctx);

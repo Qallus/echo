@@ -29,3 +29,36 @@ export function routeInstructions(routes: AiRoute[]) {
   const list = routes.map((r) => `- ${r.out}: ${r.out === "handoff" ? "the caller needs something you can't do here, or asks for a person" : r.label}`).join("\n");
   return `This call came through the phone menu. When the caller's need matches one of these, say a short line and use route_call with that path (don't hang up yourself):\n${list}\nOtherwise, help them yourself as usual.`;
 }
+
+// AI collect: the details the block asks for (flow.ai_collect, JSON).
+export type CollectField = { key: string; label: string; required: boolean };
+
+export function aiCollect(flowVars: Record<string, string>): CollectField[] {
+  try {
+    const raw = JSON.parse(flowVars.ai_collect || "[]") as Partial<CollectField>[];
+    return raw.filter((f) => typeof f.key === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(f.key) && typeof f.label === "string")
+      .slice(0, 12).map((f) => ({ key: f.key!, label: f.label!.slice(0, 60), required: f.required !== false }));
+  } catch {
+    return [];
+  }
+}
+
+export function collectTool(fields: CollectField[]) {
+  return {
+    type: "function", name: "collect_details",
+    description: "Save the details the caller gave, once you have every required one. The call then moves on.",
+    parameters: {
+      type: "object",
+      properties: Object.fromEntries(fields.map((f) => [f.key, { type: "string", description: f.label }])),
+      required: fields.filter((f) => f.required).map((f) => f.key),
+    },
+  };
+}
+
+export function collectInstructions(fields: CollectField[], canRefuse: boolean) {
+  const list = fields.map((f) => `- ${f.label}${f.required ? "" : " (optional)"}`).join("\n");
+  return `Your job at this step of the phone menu is to get these details from the caller:\n${list}\n`
+    + "Ask naturally, one or two at a time. Read back names, numbers and addresses to check them. "
+    + "When you have every required detail, say a short line and use collect_details. Don't hang up yourself."
+    + (canRefuse ? " If the caller won't give them, use route_call with path refused." : "");
+}

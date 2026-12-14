@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 // `config` object; blocks without a form here are edited as JSON.
 
 type Config = Record<string, unknown>;
-type FormProps = { config: Config; onChange: (c: Config) => void };
+type FormProps = { config: Config; onChange: (c: Config) => void; nodeId?: string };
 type Prompt = { audioId?: string; text?: string };
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "*", "#"];
@@ -407,7 +407,61 @@ function AiForm({ config, onChange }: FormProps) {
   );
 }
 
+type CollectField = { key: string; label: string; required: boolean };
+// A readable key from a label ("Full name" -> full_name), unique in the list.
+function fieldKey(label: string, taken: string[]) {
+  const base = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "d_$1").slice(0, 32) || "detail";
+  for (let i = 1; ; i++) { const k = i === 1 ? base : `${base}_${i}`; if (!taken.includes(k)) return k; }
+}
+
+function AiCollectForm({ config, onChange, nodeId }: FormProps) {
+  const fields = (config.fields as CollectField[] | undefined) ?? [];
+  const setFields = (f: CollectField[]) => onChange({ ...config, fields: f });
+  const rename = (i: number, label: string) => setFields(fields.map((f, j) => {
+    if (j !== i) return f;
+    // The key follows the label, so name a detail before using it in later blocks.
+    const others = fields.filter((_, k) => k !== i).map((x) => x.key);
+    return { ...f, label, key: fieldKey(label, others) };
+  }));
+  return (
+    <div className="space-y-4">
+      <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+        Your AI assistant asks the caller for these details, checks names and numbers back with them, and then the call goes on down
+        &ldquo;Got details&rdquo;. If you connect &ldquo;Refused&rdquo;, callers who won&apos;t give them go that way.
+      </p>
+      <Field label="Details to collect" hint={`Later blocks can use each one, e.g. {{blocks.${nodeId ?? "this_block"}.${fields[0]?.key ?? "full_name"}}} in a Message, Split or CRM update.`}>
+        <div className="space-y-2">
+          {fields.map((f, i) => (
+            <div key={i} className="space-y-1 rounded-lg border p-2">
+              <div className="flex items-center gap-2">
+                <Input aria-label="Detail" placeholder="e.g. Service address" maxLength={60} value={f.label} onChange={(e) => rename(i, e.target.value)} />
+                <Button variant="ghost" size="icon-sm" aria-label="Remove" disabled={fields.length <= 1} onClick={() => setFields(fields.filter((_, j) => j !== i))}><X /></Button>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="font-mono">{f.key}</span>
+                <label className="flex items-center gap-2">Required
+                  <Switch checked={f.required} onCheckedChange={(v) => setFields(fields.map((x, j) => (j === i ? { ...x, required: v } : x)))} />
+                </label>
+              </div>
+            </div>
+          ))}
+          <Button variant="outline" size="sm" disabled={fields.length >= 12}
+            onClick={() => setFields([...fields, { key: fieldKey("detail", fields.map((f) => f.key)), label: "", required: true }])}><Plus /> Add a detail</Button>
+        </div>
+      </Field>
+      <Field label="Extra instructions for this step" hint="Optional, e.g. why you need the details or how to explain it to the caller.">
+        <Textarea rows={3} maxLength={2000} value={String(config.instructions ?? "")} placeholder="We need the service address to send a technician. Account numbers are 8 digits."
+          onChange={(e) => onChange({ ...config, instructions: e.target.value })} />
+      </Field>
+      <Field label="Longest time for this step">
+        <Pick label="Longest time for this step" value={String(config.maxMinutes ?? 3)} onChange={(v) => onChange({ ...config, maxMinutes: Number(v) })}
+          options={[1, 2, 3, 5, 10].map((m) => ({ value: String(m), label: m === 1 ? "1 minute" : `${m} minutes` }))} />
+      </Field>
+    </div>
+  );
+}
+
 export const FORMS: Partial<Record<BlockType, (p: FormProps) => React.ReactNode>> = {
   say: SayForm, gather: GatherForm, split: SplitForm, hours: HoursForm, connect: ConnectForm, voicemail: VoicemailForm, hangup: HangupForm,
-  crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm,
+  crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm, ai_collect: AiCollectForm,
 };

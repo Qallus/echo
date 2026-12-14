@@ -135,7 +135,7 @@ function BlockSettings({ flow, node, issues, onChange, onSelect }: {
         <Input value={node.label} maxLength={80} onChange={(e) => update((n) => ({ ...n, label: e.target.value }))} />
       </label>
 
-      {!isStart && Form && <Form config={node.config} onChange={setConfig} />}
+      {!isStart && Form && <Form config={node.config} onChange={setConfig} nodeId={node.id} />}
 
       {!isStart && !Form && (
         <div className="space-y-1.5">

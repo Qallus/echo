@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const id = new URL(req.url).searchParams.get("call") ?? "";
   if (!isUuid(id)) return twiml("<Hangup/>");
   const db = createAdminClient();
-  const { data: call } = await db.from("redial_calls").select("id, status, connect_requested, flow_route, summary, message, verdict, from_number, line:redial_lines(*)").eq("id", id).maybeSingle();
+  const { data: call } = await db.from("redial_calls").select("id, status, connect_requested, flow_route, flow_collected, summary, message, verdict, from_number, line:redial_lines(*)").eq("id", id).maybeSingle();
   const line = call?.line as unknown as Line | null;
   if (!call || !line) return twiml("<Hangup/>");
 
@@ -42,8 +42,8 @@ export async function POST(req: Request) {
 
   // A call tree's AI step sent the caller on: continue down that path.
   if (call.flow_route && !line.paused) {
-    const next = await returnFromAi(db, id, call.flow_route);
-    await db.from("redial_calls").update({ flow_route: null, ...(next ? { status: "ringing" } : {}) }).eq("id", id);
+    const next = await returnFromAi(db, id, call.flow_route, call.flow_collected as Record<string, string> | null);
+    await db.from("redial_calls").update({ flow_route: null, flow_collected: null, ...(next ? { status: "ringing" } : {}) }).eq("id", id);
     if (next) return twiml(next);
   }
 

@@ -83,6 +83,14 @@ export const BLOCKS = {
       maxMinutes: z.number().int().min(1).max(30).default(5),
     }),
   },
+  ai_collect: {
+    label: "AI collect", icon: "clipboard-list", caller: true, outs: ["done", "refused"],
+    config: z.object({
+      fields: z.array(z.object({ key: id, label: text(60).min(1), required: z.boolean().default(true) })).min(1, "Add at least one detail to collect.").max(12),
+      instructions: text(2000).default(""),
+      maxMinutes: z.number().int().min(1).max(30).default(3),
+    }),
+  },
   human: { label: "Human assistant", icon: "headset", caller: true, outs: ["connected", "none"], config: z.object({ pool: z.array(uuid).max(10).default([]) }) },
   queue: {
     label: "Queue / wait", icon: "list-ordered", caller: true, outs: ["answered", "timedOut", "pressed"],
@@ -176,7 +184,7 @@ export type Issue = { level: "error" | "warning"; node?: string; message: string
 
 // Outputs that are fine to leave unconnected: a menu repeats or uses the
 // call tree's fallback, and a connected or hung-up call simply ends.
-const OPTIONAL_OUTS = new Set(["noMatch", "noInput", "connected", "hungUp"]);
+const OPTIONAL_OUTS = new Set(["noMatch", "noInput", "connected", "hungUp", "refused"]);
 
 // Checks a flow. Errors block publishing; warnings don't.
 export function validateFlow(input: unknown): { flow: Flow | null; issues: Issue[] } {

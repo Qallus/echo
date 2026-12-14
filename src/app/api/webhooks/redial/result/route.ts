@@ -18,7 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // The final report (with aiSeconds) also starts the fraud-protection review.
 
 type Body = {
-  callId?: string; connect?: boolean; route?: string; transcript?: Turn[]; aiSeconds?: number; turn?: Turn; direction?: { id?: string };
+  callId?: string; connect?: boolean; route?: string; collected?: Record<string, unknown>; transcript?: Turn[]; aiSeconds?: number; turn?: Turn; direction?: { id?: string };
   details?: { caller_name?: string; purpose?: string; message?: string; callback_number?: string; category?: string; urgency?: string; summary?: string };
 };
 
@@ -68,6 +68,11 @@ export async function POST(req: Request) {
   if (body.connect) patch.connect_requested = true;
   // A call tree's AI step chose where the call goes next (see flows/ai-routes.ts).
   if (typeof body.route === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(body.route)) patch.flow_route = body.route;
+  // AI collect: the details the caller gave (plain text values only).
+  if (body.collected && typeof body.collected === "object") {
+    const entries = Object.entries(body.collected).filter(([k, v]) => /^[a-z][a-z0-9_]{0,39}$/.test(k) && typeof v === "string" && v.trim()).slice(0, 12);
+    if (entries.length) patch.flow_collected = Object.fromEntries(entries.map(([k, v]) => [k, (v as string).trim().slice(0, 500)]));
+  }
   if (!Object.keys(patch).length) return Response.json({ ok: true });
   // A call taken over from the assistant (Gavel) still gets its transcript
   // up to that point, but nothing the assistant decided.
