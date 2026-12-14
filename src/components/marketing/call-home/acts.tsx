@@ -81,6 +81,7 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
         </div>
         <span className={cn("ch-glow bg-sky-100/40 blur-xl", ringing ? "animate-pulse" : "opacity-40")} />
         <div className="ch-card-spot" style={{ opacity: 1 - seg(p, 0.1, 0.14) }}>
+          {!answered && <span aria-hidden className="pointer-events-none absolute -bottom-12 left-[10%] h-16 w-3/4 rounded-full bg-sky-100/30 blur-2xl ch-screenlight" />}
           <CallerCard answered={answered} />
         </div>
         <div className="absolute inset-0 opacity-70 will-change-transform" style={{ transform: `translate3d(${-2 * p}%, ${-3 * p}%, 0)` }}>
@@ -124,7 +125,12 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
 // What the phone on the counter is showing, as real markup.
 function CallerCard({ answered }: { answered: boolean }) {
   return (
-    <div className="rounded-2xl border border-white/10 ch-bg-card p-3.5 text-white ch-sh backdrop-blur">
+    <div className="relative overflow-hidden rounded-2xl border border-white/10 ch-bg-card p-3.5 text-white ch-sh backdrop-blur">
+      {/* Light from the ringing phone's screen below, on the card's lower edge. */}
+      {!answered && (
+        <span aria-hidden className="pointer-events-none absolute inset-0 mix-blend-screen ch-screenlight"
+          style={{ background: "radial-gradient(90% 75% at 45% 120%, rgb(200 230 255 / 0.85), rgb(170 210 255 / 0.25) 45%, transparent 75%)", boxShadow: "inset 0 -1.5px 0 rgb(220 238 255 / 0.9), inset 0 -16px 24px -14px rgb(190 225 255 / 0.7)" }} />
+      )}
       {answered ? (
         <>
           <p className="ch-t11 font-medium ch-blue3">Redial picked up</p>

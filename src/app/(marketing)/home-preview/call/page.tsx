@@ -76,11 +76,14 @@ const STYLES = `
   .ch-cols-b { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
   .ch-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@keyframes ch-buzz { 0%,100% { translate: 0 0 } 25% { translate: -2px 0 } 75% { translate: 2px 0 } }
-.ch-buzz { animation: ch-buzz 0.12s linear infinite; }
+/* The phone buzzes in short bursts, and its screen light pulses on the caller card with it. */
+@keyframes ch-buzz { 0%,40%,100% { translate: 0 0 } 5%,15%,25%,35% { translate: -1px 0 } 10%,20%,30% { translate: 1px 0 } }
+.ch-buzz { animation: ch-buzz 1.1s linear infinite; }
+@keyframes ch-screenlight { 0%,100% { opacity: 0.45 } 20% { opacity: 1 } 45% { opacity: 0.6 } }
+.ch-screenlight { animation: ch-screenlight 1.1s ease-in-out infinite; }
 @keyframes ch-wave { 0%,100% { transform: scaleY(0.45) } 50% { transform: scaleY(1) } }
 .ch-wave { animation: ch-wave 0.9s ease-in-out infinite; transform-origin: center; }
-@media (prefers-reduced-motion: reduce) { .ch-buzz, .ch-wave { animation: none } }
+@media (prefers-reduced-motion: reduce) { .ch-buzz, .ch-wave, .ch-screenlight { animation: none } }
 `;
 
 export default function CallHomePreview() {
