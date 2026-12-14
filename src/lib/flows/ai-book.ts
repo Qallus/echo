@@ -42,7 +42,7 @@ export function confirmationText(template: string, v: { what: string; when: stri
 // Open times: inside the hours, after the notice, not overlapping anything on
 // the calendar. A few per day so the list covers more days.
 export function openSlots(o: {
-  now: Date; tz: string; hours: Hours; minutes: number; noticeHours: number; daysAhead: number; busy: Busy[]; max?: number; perDay?: number;
+  now: Date; tz: string; hours: Hours; minutes: number; noticeHours: number; daysAhead: number; busy: Busy[]; max?: number; perDay?: number; daysOff?: string[];
 }): Slot[] {
   const max = o.max ?? 16, perDay = o.perDay ?? 4;
   const step = Math.max(15, Math.min(60, o.minutes)) * 60000;
@@ -53,7 +53,7 @@ export function openSlots(o: {
   for (let i = 0; i <= o.daysAhead && out.length < max; i++) {
     const { date, day } = dayInfo(new Date(o.now.getTime() + i * 86400000), o.tz);
     const h = o.hours[day];
-    if (!h) continue;
+    if (!h || o.daysOff?.includes(date)) continue;
     const open = zoned(date, h[0], o.tz).getTime(), close = zoned(date, h[1], o.tz).getTime();
     let n = 0;
     for (let t = open; t + len <= close && n < perDay && out.length < max; t += step) {

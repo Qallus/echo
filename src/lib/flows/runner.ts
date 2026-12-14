@@ -434,7 +434,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
         : { data: [] };
       const slots = openSlots({
         now, tz: ctx.flow.settings.timezone, hours: (cfg.week as Hours) ?? {}, minutes, noticeHours: Number(cfg.noticeHours ?? 2), daysAhead: days,
-        busy: (busy ?? []).map((b) => ({ start: b.starts_at, end: b.ends_at })),
+        busy: (busy ?? []).map((b) => ({ start: b.starts_at, end: b.ends_at })), daysOff: (cfg.daysOff as string[] | undefined) ?? [],
       });
       if (!slots.length) {
         await logStep(ctx, node, "noTime", { open: 0 });

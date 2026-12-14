@@ -41,3 +41,8 @@ test("the text confirmation fills in the booking", async () => {
   assert.ok(bookTool(openSlots({ now, tz: TZ, hours: { wed: ["09:00", "10:00"] }, minutes: 60, noticeHours: 0, daysAhead: 2, busy: [] }), true).parameters.properties.text_ok);
   assert.match(bookInstructions("a visit", [], false, true), /text confirmation/);
 });
+
+test("days off are skipped", () => {
+  const slots = openSlots({ now, tz: TZ, hours: { tue: ["09:00", "11:00"], wed: ["09:00", "10:00"] }, minutes: 60, noticeHours: 0, daysAhead: 2, busy: [], daysOff: ["2026-12-15"] });
+  assert.deepEqual(slots.map((s) => s.start), [zoned("2026-12-16", "09:00", TZ).toISOString()]);
+});

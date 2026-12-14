@@ -525,6 +525,7 @@ function AiTransferForm({ config, onChange }: FormProps) {
 }
 
 function AiBookForm({ config, onChange, nodeId = "this_block" }: FormProps) {
+  const daysOff = (config.daysOff as string[] | undefined) ?? [];
   const num = (k: string, d: number) => String(config[k] ?? d);
   const set = (k: string) => (v: string) => onChange({ ...config, [k]: Number(v) });
   return (
@@ -552,6 +553,17 @@ function AiBookForm({ config, onChange, nodeId = "this_block" }: FormProps) {
       </Field>
       <Field label="Hours you take bookings" hint="Times already on your Redial calendar are skipped. All-day events don't block times. Uses the call tree's time zone.">
         <WeekEditor week={(config.week as Record<string, [string, string]>) ?? {}} onChange={(w) => onChange({ ...config, week: w })} />
+      </Field>
+      <Field label="Days off" hint="No bookings on these dates, e.g. holidays or vacation.">
+        <div className="space-y-1.5">
+          {daysOff.map((d, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <Input type="date" value={d} aria-label="Day off" onChange={(e) => onChange({ ...config, daysOff: daysOff.map((x, k) => (k === i ? e.target.value : x)) })} className="h-8" />
+              <Button variant="ghost" size="icon-sm" aria-label="Remove day off" onClick={() => onChange({ ...config, daysOff: daysOff.filter((_, k) => k !== i) })}><X /></Button>
+            </div>
+          ))}
+          <Button variant="outline" size="sm" disabled={daysOff.length >= 60} onClick={() => onChange({ ...config, daysOff: [...daysOff, new Date().toISOString().slice(0, 10)] })}><Plus /> Add a day off</Button>
+        </div>
       </Field>
       <Field label="Text a confirmation" hint="The assistant asks the caller first, and only texts if they say yes. Uses your line's number and texts.">
         <div className="space-y-2">
