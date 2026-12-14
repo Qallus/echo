@@ -192,7 +192,7 @@ export async function addVoiceClip(f: { path: string; title: string; transcript:
   return { ok: true };
 }
 
-// Step 6: use a recording made in the Recording Studio (copied, so the
+// Step 6: use a recording made in the Sound Studio (copied, so the
 // private Studio file is never made public).
 export async function importStudioClip(studioId: string, title: string): Promise<Result> {
   const ctx = await me();

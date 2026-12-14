@@ -13,7 +13,7 @@ import {
   audibleLayers, BAR_CHOICES, emptied, INSTRUMENT_LABEL, layerCount, layerLabel, newBedLayer, newDrumLayer, newMelodicLayer, newRecordedLayer, recordedIn, scheduleStep, setBars, totalSteps,
   type Beat, type Layer, type NoteLayer,
 } from "@/lib/studio/beat";
-import { BEDS, scheduleBed, type BedId } from "@/lib/studio/beds";
+import { BED_KEYS, BEDS, hasKey, scheduleBed, type BedId } from "@/lib/studio/beds";
 import { CREDIT, isLoaded, loadInstrument, RECORDED, recordedLabel, scheduleRecorded, type RecordedId } from "@/lib/studio/samples";
 import { cn } from "@/lib/utils";
 
@@ -117,9 +117,9 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
     if (l.kind === "melodic") scheduleMelodic(c, c.destination, l.instrument, noteFreq(note), c.currentTime + 0.02, l.level * master);
     else if (l.kind === "recorded") scheduleRecorded(c, c.destination, l.instrument, note, c.currentTime + 0.02, l.level * master, 0.8);
   };
-  const previewBed = (bed: BedId, level: number) => {
+  const previewBed = (bed: BedId, level: number, key: number) => {
     const c = ctx();
-    scheduleBed(c, c.destination, bed, c.currentTime + 0.02, 4, level * master);
+    scheduleBed(c, c.destination, bed, c.currentTime + 0.02, 4, level * master, key);
   };
   const home = (l: NoteLayer) => (l.kind === "recorded" ? RECORDED.find((r) => r.id === l.instrument)?.home ?? "C4" : l.instrument === "bass" || l.instrument === "sub" ? "C2" : l.instrument === "bells" ? "C5" : "C4");
 
@@ -263,6 +263,12 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
                     ? <Pick label="Background" size="sm" className="h-7 text-xs" disabled={l.locked} value={l.bed}
                         onChange={(v) => { const next = newBedLayer(v as BedId); update({ ...l, bed: next.bed, name: !l.name || l.name === BEDS.find((b) => b.id === l.bed)?.label ? next.name : l.name }); }}
                         options={BEDS.map((b) => ({ value: b.id, label: b.label }))} />
+                    : null}
+                  {l.kind === "bed" && hasKey(l.bed) && (
+                    <Pick label="Key" size="sm" className="h-7 text-xs" disabled={l.locked} value={String(l.key)} onChange={(v) => update({ ...l, key: Number(v) })}
+                      options={BED_KEYS.map((k, i) => ({ value: String(i), label: `Key of ${k}` }))} />
+                  )}
+                  {l.kind === "drums" || l.kind === "bed" ? null
                     : <Pick label="Instrument" size="sm" className="h-7 text-xs" disabled={l.locked} value={`${l.kind === "recorded" ? "r" : "m"}:${l.instrument}`} onChange={(v) => switchSound(l, v)}
                         options={SOUND_OPTIONS} />}
                   {status}
@@ -289,7 +295,7 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
                   <div className="flex h-full flex-col items-start justify-center gap-2 p-4">
                     <p className="text-sm">{BEDS.find((b) => b.id === l.bed)?.hint}.</p>
                     <p className="text-xs text-muted-foreground">Plays under the whole beat, from start to end. Turn its level down so it sits behind the voice.</p>
-                    <Button size="sm" variant="outline" onClick={() => previewBed(l.bed, l.level)}><Play /> Hear 4 seconds</Button>
+                    <Button size="sm" variant="outline" onClick={() => previewBed(l.bed, l.level, l.key)}><Play /> Hear 4 seconds</Button>
                   </div>
                 )
                 : l.kind === "drums"

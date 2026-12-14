@@ -12,13 +12,13 @@ import { ToolError, defineTool } from "../audit";
 import { confirmable, prepare } from "../confirm";
 import { check, id } from "./shared";
 
-// Call Tree and Recording Studio for Claude, as the signed-in person (RLS).
+// Call Tree and Sound Studio for Claude, as the signed-in person (RLS).
 // call_tree_list / _get: the trees, their draft and published versions, the
 // lines they answer and any problems. call_tree_update_block: change a block's
 // words, label or settings; call_tree_set_voice: the AI voice (xAI or
 // Gemini). call_tree_publish (confirm): goes live on the chosen lines and
 // makes the voice clips. call_tree_calls: recent calls with every step.
-// studio_voice_generate: a new Recording Studio clip in an AI voice. Clips
+// studio_voice_generate: a new Sound Studio clip in an AI voice. Clips
 // themselves are the studio_clip resource; extensions are redial_extension.
 
 const VOICE_IDS = [...XAI_VOICES.map((v) => `xai:${v.id}`), ...GEMINI_VOICES.map((v) => `gemini:${v}`)] as [string, ...string[]];
@@ -138,8 +138,8 @@ export function registerCallTreeTools(server: McpServer, ctx: McpContext) {
   });
 
   defineTool(server, ctx, "studio_voice_generate", {
-    ...base, domain: "studio", risk: "write", title: "Make a Recording Studio clip with an AI voice",
-    description: `Turn a script into a clip in your Recording Studio library (greetings, menus, hold and voicemail messages). voice: xai:ara|eve|leo|rex|sal or gemini:<Name> (e.g. gemini:Despina). Up to ${AI_PER_DAY} a day. Use the clip in a call tree by setting a block's prompt audioId.`,
+    ...base, domain: "studio", risk: "write", title: "Make a Sound Studio clip with an AI voice",
+    description: `Turn a script into a clip in your Sound Studio library (greetings, menus, hold and voicemail messages). voice: xai:ara|eve|leo|rex|sal or gemini:<Name> (e.g. gemini:Despina). Up to ${AI_PER_DAY} a day. Use the clip in a call tree by setting a block's prompt audioId.`,
     inputSchema: z.object({
       script: z.string().trim().min(1).max(MAX_SCRIPT), name: z.string().trim().min(1).max(120),
       voice: z.enum(VOICE_IDS), kind: z.enum(STUDIO_KINDS.map((k) => k.id) as [string, ...string[]]).default("greeting"),

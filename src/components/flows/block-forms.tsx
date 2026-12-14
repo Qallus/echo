@@ -48,7 +48,7 @@ function Seg<T extends string>({ value, options, onChange }: { value: T; options
 
 const num = (v: string, min: number, max: number, fallback: number) => Math.max(min, Math.min(max, Math.round(Number(v)) || fallback));
 
-// What the caller hears: a Recording Studio clip, or text read aloud.
+// What the caller hears: a Sound Studio clip, or text read aloud.
 export function PromptField({ label, value, onChange, optional }: { label: string; value: Prompt | undefined; onChange: (p: Prompt | undefined) => void; optional?: boolean }) {
   const { recordings } = useBuilder();
   const mode = value?.audioId !== undefined ? "audio" : "text";
@@ -74,7 +74,7 @@ export function PromptField({ label, value, onChange, optional }: { label: strin
               {clip?.url && <AudioPlayer src={clip.url} downloadName={clip.name} compact />}
             </>
           ) : (
-            <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">No recordings yet. Make one in the Recording Studio, then pick it here.</p>
+            <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">No recordings yet. Make one in the Sound Studio, then pick it here.</p>
           )}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {mode === "text" && value?.text?.trim() && !value.text.includes("{{") && (
@@ -84,7 +84,7 @@ export function PromptField({ label, value, onChange, optional }: { label: strin
               </Link>
             )}
             <Link href="/studio?tab=studio" target="_blank" className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-              Open the Recording Studio <ExternalLink className="size-3" />
+              Open the Sound Studio <ExternalLink className="size-3" />
             </Link>
           </div>
         </div>

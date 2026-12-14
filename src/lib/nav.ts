@@ -42,7 +42,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "dialpad", href: "/calls?tab=phone", label: "Dialpad", icon: Phone, needsLine: true, defaultTab: true },
       { key: "setup", href: "/setup", label: "Set up Redial", icon: Phone, noLine: true },
       { key: "call-tree", href: "/call-tree", label: "Call Tree", icon: Workflow },
-      { key: "library", href: "/studio?tab=library", label: "Greetings", icon: AudioWaveform, defaultTab: true },
+      { key: "library", href: "/studio?tab=library", label: "Sound Studio", icon: AudioWaveform, defaultTab: true },
       { key: "sms", href: "/sms", label: "SMS", icon: MessageSquareText, crm: true },
       { key: "email", href: "/email", label: "Emails", icon: Mail, crm: true },
       { key: "video", href: "/video", label: "Video", icon: Video, video: true },
@@ -79,7 +79,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: "files", label: "File Manager", files: true, items: [
-      { key: "studio", href: "/studio?tab=studio", label: "Recording Studio", icon: AudioLines },
+      { key: "studio", href: "/studio?tab=studio", label: "Create Greetings", icon: AudioLines },
       // (one item per workspace goes here)
       { key: "cloud", href: "/cloud", label: "Cloud", icon: Cloud },
       { key: "templates", href: "/templates", label: "Templates", icon: LayoutTemplate },

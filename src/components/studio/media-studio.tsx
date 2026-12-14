@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 // The Studio tab (ported from Channel Cast's Media Studio): a voiceover from
 // the microphone, a file, the library or an AI voice; background music from a
-// file, a URL or the library (beats are made in Sound System); then levels,
+// file, a URL or the library (beats are made in Drum Machine); then levels,
 // preview and a rendered WAV saved to the person's library.
 
 const SR = 44100;
@@ -186,7 +186,7 @@ export function MediaStudio({ library, onSaved, onOpenSoundSystem }: { library: 
     playRef.current = null;
     setPlaying(false);
   }
-  // Voice and music as mixer tracks (src/lib/studio/mix.ts, shared with Sound System).
+  // Voice and music as mixer tracks (src/lib/studio/mix.ts, shared with Drum Machine).
   function mixTracks(): Track[] {
     const out: Track[] = [];
     if (musicBuffer) out.push({ ...newTrack("music", musicName, musicBuffer), level: musicGain, loop: loopMusic, fadeIn: 0, fadeOut: 0 });

@@ -26,7 +26,7 @@ const fmt = (s: number) => `0:${String(Math.floor(s)).padStart(2, "0")}`;
 const baseType = (mime: string) => mime.split(";")[0];
 
 // Step 6: up to three 15–30 second clips. Record in the browser, upload a
-// file, or reuse a Recording Studio clip. Every clip is reviewed first.
+// file, or reuse a Sound Studio clip. Every clip is reviewed first.
 export function VoiceStep({ userId, clips, clipStatus, studio }: { userId: string; clips: VoiceSample[]; clipStatus: Record<string, ClipStatus>; studio: StudioClip[] }) {
   const full = clips.length >= 3;
   const idea = CLIP_IDEAS[Math.min(clips.length, CLIP_IDEAS.length - 1)];
@@ -237,7 +237,7 @@ function Recorder({ userId, idea, studio }: { userId: string; idea: (typeof CLIP
 
       {studio.length > 0 && state === "idle" && (
         <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-end">
-          <Field label="Or use a recording from your Recording Studio" className="block min-w-0 flex-1 space-y-1.5">
+          <Field label="Or use a recording from your Sound Studio" className="block min-w-0 flex-1 space-y-1.5">
             <Pick label="Studio recording" value={studioId} onChange={setStudioId} options={studio.map((s) => ({ value: s.id, label: `${s.name} (${Math.round(s.duration)} s)` }))} />
           </Field>
           <Button variant="outline" disabled={pending || !studioId} onClick={useStudio}><AudioWaveform /> Use this recording</Button>

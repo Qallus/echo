@@ -102,3 +102,12 @@ test("background beds save, reopen and survive length changes", async () => {
   assert.equal(layerCount(bed), 1);
   assert.equal(fromSaved({ version: 2, bpm: 80, bars: 1, layers: [{ k: "b", b: "lava", n: "", v: 1 }] }).layers.length, 0);
 });
+
+test("the drone keeps its key", async () => {
+  const { newBedLayer, fromSaved, toSaved } = await import("./beat.ts");
+  const d = { ...newBedLayer("drone"), key: 7 };
+  const back = fromSaved(JSON.parse(JSON.stringify(toSaved({ version: 2, bpm: 80, bars: 1, layers: [d] }))));
+  assert.equal(back.layers[0].kind === "bed" && back.layers[0].key, 7);
+  const plain = fromSaved(JSON.parse(JSON.stringify(toSaved({ version: 2, bpm: 80, bars: 1, layers: [newBedLayer("rain")] }))));
+  assert.equal(plain.layers[0].kind === "bed" && plain.layers[0].key, 0);
+});

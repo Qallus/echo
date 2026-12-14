@@ -12,7 +12,7 @@ import { setDefaultVoice, useDefaultVoice } from "@/lib/studio/default-voice";
 import { MAX_SCRIPT, SOUND_KINDS, STUDIO_KINDS, type StudioAudio, type StudioKind } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
 
-// Recording Studio's guided path: a greeting in four steps. What it's for,
+// Sound Studio's guided path: a greeting in four steps. What it's for,
 // the words (with a starter script for each kind), the voice (remembered as
 // your default, shared with Call Tree), then make it and save it to the
 // library. Call Tree's "Make a clip" opens this with the words filled in.

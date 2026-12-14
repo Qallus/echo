@@ -80,7 +80,7 @@ function FlowSettings({ flow, issues, onChange, onSelect }: { flow: Flow; issues
             Use your default voice ({defaultVoice.voice})
           </button>
         )}
-        <span className="block text-xs text-muted-foreground">When you publish, every greeting, menu and short phrase (&quot;Sorry, I didn&apos;t get that&quot;, &quot;Connecting you to …&quot;, the recording notice) is made into a clip in this voice and saved in Recording Studio. Text with {"{{…}}"} is read live in the closest matching voice.</span>
+        <span className="block text-xs text-muted-foreground">When you publish, every greeting, menu and short phrase (&quot;Sorry, I didn&apos;t get that&quot;, &quot;Connecting you to …&quot;, the recording notice) is made into a clip in this voice and saved in Sound Studio. Text with {"{{…}}"} is read live in the closest matching voice.</span>
       </label>
       <label className="block space-y-1.5"><span className="text-sm font-medium">Record calls</span>
         <Pick label="Record calls" value={flow.settings.recording} onChange={(v) => set({ recording: v as Flow["settings"]["recording"] })}

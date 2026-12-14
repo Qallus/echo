@@ -16,7 +16,7 @@ export async function publishCallTree(supabase: SupabaseClient, userId: string, 
   // Prompts and phrases in the call tree's AI voice become Studio clips (the owner's).
   let voiced = 0;
   if (flow.settings.voice) {
-    if (f.owner_id !== userId) return { error: "Only the call tree's owner can publish it with an AI voice (the clips go in their Recording Studio)." };
+    if (f.owner_id !== userId) return { error: "Only the call tree's owner can publish it with an AI voice (the clips go in their Sound Studio)." };
     const { data: lines } = lineIds.length ? await supabase.from("redial_lines").select("id, owner_id").in("id", lineIds) : { data: [] };
     const names = [...new Set((await Promise.all((lines ?? []).map((l) => namesOnLine(supabase, l)))).flat().map((x) => x.name))].slice(0, 50);
     const v = await voiceFlow(supabase, userId, flow, flow.name, names);

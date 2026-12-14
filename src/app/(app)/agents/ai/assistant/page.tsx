@@ -86,7 +86,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   );
 }
 
-// Recording Studio style tabs. Setup, Configuration and Speech show a check
+// Sound Studio style tabs. Setup, Configuration and Speech show a check
 // once they're done; each one can still be opened to change it.
 function TabBar({ current, lineQuery, done }: { current: Tab; lineQuery: string; done: Partial<Record<Tab, boolean>> }) {
   return (

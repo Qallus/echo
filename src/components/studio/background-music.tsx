@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 type LibAudio = { id: string; name: string; url: string | null };
 
 // Background music for the classic studio: a file, a URL or a library track
-// (saved beats included). Beats are made in the Sound System tab.
+// (saved beats included). Beats are made in the Drum Machine tab.
 export function BackgroundMusic({
   library,
   onMusic,
@@ -81,7 +81,7 @@ export function BackgroundMusic({
         </div>
       {onOpenSoundSystem && (
         <Button variant="outline" className="w-full" onClick={onOpenSoundSystem}>
-          <Drum /> Make a beat in Sound System
+          <Drum /> Make a beat in Drum Machine
         </Button>
       )}
     </div>

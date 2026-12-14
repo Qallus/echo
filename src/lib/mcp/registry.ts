@@ -550,8 +550,8 @@ export const RESOURCES: Resource[] = [
     label: (r) => `${r.ext} ${r.name}`,
   },
   {
-    name: "studio_clip", domain: "studio", title: "Recording Studio clips",
-    description: "Audio in the Recording Studio library: greetings, phone menus, hold and voicemail messages. ai_voice/ai_provider name the voice (or who recorded it), extension says what it's for (e.g. 101 or Sales). To make a new clip with an AI voice use studio_voice_generate; recordings and uploads are added in the Studio.",
+    name: "studio_clip", domain: "studio", title: "Sound Studio clips",
+    description: "Audio in the Sound Studio library: greetings, phone menus, hold and voicemail messages. ai_voice/ai_provider name the voice (or who recorded it), extension says what it's for (e.g. 101 or Sales). To make a new clip with an AI voice use studio_voice_generate; recordings and uploads are added in the Studio.",
     table: "studio_audio", access: {}, create: false, delete: false,
     select: "id, name, description, kind, status, source, ai_provider, ai_voice, extension, duration_seconds, archived_at, created_at, updated_at",
     fields: z.object({

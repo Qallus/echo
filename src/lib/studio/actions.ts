@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { BUCKET } from "./data";
 import { AI_PROVIDERS, isKind, isStatus } from "./types";
 
-// Recording Studio edits. Everything runs as the signed-in person; RLS limits
+// Sound Studio edits. Everything runs as the signed-in person; RLS limits
 // it to their own recordings and files.
 
 type Result = { ok?: string; error?: string };

@@ -297,7 +297,7 @@ function ToolRow({ title, detail, on, manage }: { title: string; detail: string;
 
 const noSubscribe = () => () => {};
 
-// Recording Studio style section tabs: a number turns into a check once the
+// Sound Studio style section tabs: a number turns into a check once the
 // section is filled in; any tab can be opened again to edit it.
 function SectionTabs({ label, sections, at, onPick }: { label: string; sections: { label: string; done: boolean }[]; at: number; onPick: (i: number) => void }) {
   return (

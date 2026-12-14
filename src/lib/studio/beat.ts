@@ -43,7 +43,7 @@ export type MelodicLayer = LayerBase & { kind: "melodic"; instrument: MelodicTra
 export type RecordedLayer = LayerBase & { kind: "recorded"; instrument: RecordedId; notes: Note[] };
 export type NoteLayer = MelodicLayer | RecordedLayer;
 /** A background bed (rain, ocean…): no notes, plays under the whole beat. */
-export type BedLayer = LayerBase & { kind: "bed"; bed: BedId };
+export type BedLayer = LayerBase & { kind: "bed"; bed: BedId; /** Key for the drone: semitones above C. */ key: number };
 export type Layer = DrumLayer | NoteLayer | BedLayer;
 
 export type Beat = { version: 2; bpm: number; bars: number; layers: Layer[] };
@@ -68,7 +68,7 @@ export function newRecordedLayer(instrument: RecordedId, notes: Note[] = []): Re
 }
 
 export function newBedLayer(bed: BedId): BedLayer {
-  return { id: uid(), kind: "bed", bed, name: bedLabel(bed), level: 0.6, muted: false, solo: false, locked: false };
+  return { id: uid(), kind: "bed", bed, key: 0, name: bedLabel(bed), level: 0.6, muted: false, solo: false, locked: false };
 }
 
 /** The starting beat: a simple drum groove and a few piano notes. */
@@ -128,7 +128,7 @@ export function scheduleStep(ctx: BaseAudioContext, dest: AudioNode, b: Beat, la
   for (const l of layers) {
     if (l.kind === "bed") {
       // Starts with each pass through the beat and crossfades into the next one.
-      if (step === 0) scheduleBed(ctx, dest, l.bed, t, totalSteps(b) * stepDur + BED_FADE, l.level * master);
+      if (step === 0) scheduleBed(ctx, dest, l.bed, t, totalSteps(b) * stepDur + BED_FADE, l.level * master, l.key);
     } else if (l.kind === "drums") {
       for (const { id } of DRUMS) if (!l.mutes[id] && l.hits[id].includes(step)) scheduleDrum(ctx, dest, id, t, l.gains[id] * l.level * master, l.kit);
     } else if (l.kind === "recorded") {
@@ -155,7 +155,7 @@ export async function renderBeat(b: Beat): Promise<AudioBuffer> {
 type SavedLayer =
   | { k: "d"; c?: KitId; n: string; v: number; m?: 1; s?: 1; l?: 1; h: Partial<Record<DrumTrackId, number[]>>; g: Record<DrumTrackId, number>; x?: DrumTrackId[] }
   | { k: "m"; i: MelodicTrackId; n: string; v: number; m?: 1; s?: 1; l?: 1; t: [number, string, number][] }
-  | { k: "b"; b: BedId; n: string; v: number; m?: 1; s?: 1; l?: 1 }
+  | { k: "b"; b: BedId; y?: number; n: string; v: number; m?: 1; s?: 1; l?: 1 }
   | { k: "r"; i: RecordedId; n: string; v: number; m?: 1; s?: 1; l?: 1; t: [number, string, number][] };
 type SavedBeat = { version: 2; bpm: number; bars: number; layers: SavedLayer[] };
 
@@ -164,7 +164,7 @@ export function toSaved(b: Beat): SavedBeat {
   return {
     version: 2, bpm: b.bpm, bars: b.bars,
     layers: b.layers.map((l): SavedLayer => l.kind === "bed"
-      ? { k: "b", b: l.bed, n: l.name, v: l.level, ...flags(l) }
+      ? { k: "b", b: l.bed, ...(l.key ? { y: l.key } : {}), n: l.name, v: l.level, ...flags(l) }
       : l.kind === "drums"
       ? { k: "d", ...(l.kit !== "classic" ? { c: l.kit } : {}), n: l.name, v: l.level, ...flags(l), h: Object.fromEntries(DRUMS.filter(({ id }) => l.hits[id].length).map(({ id }) => [id, l.hits[id]])), g: l.gains, x: DRUMS.filter(({ id }) => l.mutes[id]).map(({ id }) => id) }
       : l.kind === "recorded"
@@ -193,7 +193,7 @@ export function fromSaved(raw: unknown): Beat {
       const notesOf = (t: unknown) => (Array.isArray(t) ? (t as [number, string, number][]) : []).filter((x) => okStep(x?.[0]) && NOTE_RE.test(String(x?.[1])))
         .map(([step, note, len]) => ({ step, note, len: Math.max(1, Math.min(steps - step, Math.round(Number(len) || 1))) }));
       if (s?.k === "m" && isMel(s.i)) return [{ ...newMelodicLayer(s.i), ...base, name: base.name || INSTRUMENT_LABEL[s.i], notes: notesOf(s.t) }];
-      if (s?.k === "b" && isBed(s.b)) return [{ ...newBedLayer(s.b), ...base, name: base.name || bedLabel(s.b) }];
+      if (s?.k === "b" && isBed(s.b)) return [{ ...newBedLayer(s.b), ...base, key: Math.round(num(s.y, 0, 11, 0)), name: base.name || bedLabel(s.b) }];
       if (s?.k === "r" && isRecorded(s.i)) return [{ ...newRecordedLayer(s.i), ...base, name: base.name || recordedLabel(s.i), notes: notesOf(s.t) }];
       return [];
     });

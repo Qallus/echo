@@ -14,7 +14,7 @@ const uuid = z.string().uuid();
 const e164 = z.string().regex(/^\+[1-9]\d{7,14}$/, "Use a full number like +14805550142.");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
-// Something the caller hears: a Recording Studio clip, or text read aloud.
+// Something the caller hears: a Sound Studio clip, or text read aloud.
 // `ai`: the clip made from the text in the call tree's AI voice when it was
 // published (used while the text and voice still match).
 const prompt = z.object({

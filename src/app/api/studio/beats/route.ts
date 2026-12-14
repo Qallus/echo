@@ -3,7 +3,7 @@ import { secret } from "@/lib/secrets";
 
 export const maxDuration = 60;
 
-// AI Beats for the Recording Studio (ported from Channel Cast): turns a short
+// AI Beats for the Sound Studio (ported from Channel Cast): turns a short
 // description into a drum and melody pattern for the Drum Machine.
 
 const DRUM_IDS = ["kick", "snare", "hihat", "openhat", "clap", "tom", "rimshot", "cowbell", "ride", "crash"] as const;

@@ -15,7 +15,7 @@ import { STARTERS, starterById } from "@/lib/studio/starters";
 import type { StudioAudio } from "@/lib/studio/types";
 import { encodeWav } from "@/lib/studio/wav";
 
-// Recording Studio → Sound System: make beats in layers (the beat maker and AI Beats),
+// Sound Studio → Drum Machine: make beats in layers (the beat maker and AI Beats),
 // save them to the library, and blend them with greetings and sound effects
 // in the Mixer. Everything is made in the browser with Web Audio.
 export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSaved: (a: StudioAudio) => void }) {

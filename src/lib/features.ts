@@ -67,7 +67,7 @@ export const FEATURES: Feature[] = [
   { group: "Communication", title: "Call Tree", href: "/call-tree", icon: Workflow, keywords: "ivr menu hours extensions",
     what: "Greetings, menus, business hours, extensions and AI steps for where each call goes.",
     personal: "A simple greeting and voicemail.", business: "\"Press 1 for sales\", after-hours messages and routing." },
-  { group: "Communication", title: "Greetings (Greeting Studio)", href: "/studio?tab=library", icon: AudioWaveform, keywords: "library recording studio voice files",
+  { group: "Communication", title: "Sound Studio", href: "/studio?tab=library", icon: AudioWaveform, keywords: "greetings library recording studio voice files drum machine beats ai voice agents",
     what: "Your greetings, prompts and voice files, ready to use in your call tree.",
     personal: "Keep a few greetings for different times.", business: "Holiday, after-hours and on-hold messages in one place." },
   { group: "Communication", title: "Desk phones and apps", href: "/calls/phones", icon: Smartphone, needsLine: true, keywords: "grandstream sip device",
@@ -133,7 +133,7 @@ export const FEATURES: Feature[] = [
     personal: "Share your contact details in one tap.", business: "Every rep gets a card; new contacts flow into Leads." },
 
   // File Manager
-  { group: "File Manager", title: "Recording Studio", href: "/studio?tab=studio", icon: AudioWaveform, keywords: "greeting voice ai",
+  { group: "File Manager", title: "Create Greetings", href: "/studio?tab=studio", icon: AudioWaveform, keywords: "sound studio greeting voice ai",
     what: "Make greetings and prompts in your own voice or an AI voice.",
     personal: "A friendly voicemail greeting.", business: "Professional menus and on-hold messages." },
   { group: "File Manager", title: "Personal files", href: "/library/all", icon: Lock,

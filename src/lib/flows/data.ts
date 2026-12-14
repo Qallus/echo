@@ -55,7 +55,7 @@ export async function flowForEditing(id: string): Promise<FlowDraft | null> {
   };
 }
 
-// What the block forms can pick from: Recording Studio clips, the lines the
+// What the block forms can pick from: Sound Studio clips, the lines the
 // person can build on, their Directory contacts and extensions, and other
 // flows (for "Run another flow").
 export type BuilderLine = { id: string; label: string; number: string; canManage: boolean; flowId: string | null; flowName: string | null };

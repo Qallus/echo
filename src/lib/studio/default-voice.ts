@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 // The AI voice someone picks most, remembered in this browser and shared by
-// Recording Studio and Call Tree ("gemini:Despina", "xai:eve", "openai:onyx").
+// Sound Studio and Call Tree ("gemini:Despina", "xai:eve", "openai:onyx").
 
 const KEY = "redial.default-voice";
 const EVENT = "redial-default-voice";

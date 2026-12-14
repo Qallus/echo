@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import type { StudioAudio } from "./types";
 
-// Recording Studio reads, as the signed-in person (RLS: their own rows and
+// Sound Studio reads, as the signed-in person (RLS: their own rows and
 // files only). Files get short-lived signed URLs for playback.
 
 export const BUCKET = "studio-audio";

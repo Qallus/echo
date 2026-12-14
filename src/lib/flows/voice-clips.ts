@@ -6,7 +6,7 @@ import { BLOCKS, type Flow } from "./schema";
 import { DIRECTORY_CONNECTING, DIRECTORY_NOT_FOUND, PHRASES, voiceKey } from "./voices";
 
 // When a call tree with an AI voice is published, every prompt written as
-// text is turned into a Recording Studio clip in that voice (once; a clip is
+// text is turned into a Sound Studio clip in that voice (once; a clip is
 // made again only when its words or the voice change). Prompts with {{…}}
 // change per call, so they're spoken live instead. Runs as the signed-in
 // owner, so the clips land in their Studio library.

@@ -1,5 +1,5 @@
 // The AI voice a call tree speaks in (client + server). Gemini voices are made
-// into Recording Studio clips when the call tree is published; prompts that
+// into Sound Studio clips when the call tree is published; prompts that
 // change per call (they contain {{…}}) and the runner's short phrases use a
 // matching Google voice that Twilio can speak live.
 

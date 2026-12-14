@@ -13,8 +13,12 @@ export const BEDS: { id: BedId; label: string; hint: string }[] = [
   { id: "cafe", label: "Café", hint: "Low chatter and the odd cup clink" },
   { id: "vinyl", label: "Vinyl crackle", hint: "Record hiss and pops, for a lo-fi feel" },
   { id: "room", label: "Room tone", hint: "A quiet, warm room. Fills silence without being noticed" },
-  { id: "drone", label: "Warm drone", hint: "A soft, slowly moving low chord in C" },
+  { id: "drone", label: "Warm drone", hint: "A soft, slowly moving low chord. Pick its key to match your beat" },
 ];
+
+/** Keys for beds that have a pitch (the drone): semitones above C. */
+export const BED_KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+export const hasKey = (id: BedId) => id === "drone";
 export const isBed = (v: unknown): v is BedId => BEDS.some((b) => b.id === v);
 export const bedLabel = (id: BedId) => BEDS.find((b) => b.id === id)?.label ?? id;
 
@@ -53,8 +57,8 @@ function rng(seed: number) {
   };
 }
 
-/** Play a bed from t for dur seconds at the given level. */
-export function scheduleBed(ctx: BaseAudioContext, dest: AudioNode, id: BedId, t: number, dur: number, gain: number) {
+/** Play a bed from t for dur seconds at the given level. `key` (0 = C … 11 = B) tunes the drone. */
+export function scheduleBed(ctx: BaseAudioContext, dest: AudioNode, id: BedId, t: number, dur: number, gain: number, key = 0) {
   const end = t + dur;
   const out = ctx.createGain();
   out.gain.setValueAtTime(0, t);
@@ -157,13 +161,14 @@ export function scheduleBed(ctx: BaseAudioContext, dest: AudioNode, id: BedId, t
     bed(brown, "lowpass", 250, 0.25);
     bed(white, "bandpass", 900, 0.008, 0.3);
   } else {
-    // C2, G2, C3, each doubled and slightly detuned, through a slowly moving filter
+    // root, fifth and octave (C2, G2, C3 in C), each doubled and slightly detuned, through a slowly moving filter
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
     lp.frequency.value = 650;
     lp.connect(out);
     lfo(lp.frequency, 0.05, 220);
-    for (const f of [65.41, 98, 130.81]) {
+    const k = Math.pow(2, (Math.round(key) % 12) / 12);
+    for (const f of [65.41 * k, 98 * k, 130.81 * k]) {
       tone("sawtooth", f * 0.998, 0.09, lp);
       tone("sawtooth", f * 1.002, 0.09, lp);
     }

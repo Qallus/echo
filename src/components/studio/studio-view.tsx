@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { MediaStudio } from "@/components/studio/media-studio";
 import { SoundSystem } from "@/components/studio/sound-system";
@@ -10,32 +10,37 @@ import type { StudioAudio } from "@/lib/studio/types";
 import { cn } from "@/lib/utils";
 import { PageTitle } from "@/components/shell/page-title";
 
-export type StudioTab = "library" | "studio" | "sound";
-const TAB_LABEL: Record<StudioTab, string> = { library: "Library", studio: "Create", sound: "Sound System" };
+export type StudioTab = "library" | "studio" | "sound" | "agents";
+const TABS: StudioTab[] = ["library", "studio", "sound", "agents"];
+const TAB_LABEL: Record<StudioTab, string> = { library: "Library", studio: "Create Greetings", sound: "Drum Machine", agents: "AI Voice Agents" };
+const TAB_INTRO: Record<StudioTab, string> = {
+  library: "Your greetings, extension prompts, phone menus and hold messages. Play or download them, see which call tree uses each one, and archive the ones you don't need.",
+  studio: "Make a greeting, phone menu, extension or hold message with an AI voice in four steps, or record your own and add music.",
+  sound: "Make beats in layers with drum kits, synths, recorded instruments and background sounds, then blend them with a greeting in the Mixer.",
+  agents: "The AI that answers and works your phone line, using the greetings and voices you make here.",
+};
 
-// Recording Studio: the library, Create (greetings and the classic studio)
-// and Sound System (beats, sound effects and the Mixer).
-export function StudioView({ items, initialTab, prefill }: { items: StudioAudio[]; initialTab: StudioTab; prefill?: GreetingPrefill }) {
+// Sound Studio: the library, Create Greetings (greetings and the full studio),
+// Drum Machine (beats, sound effects and the Mixer) and AI Voice Agents (the
+// same overview as Agents → AI Agents, passed in from the server).
+export function StudioView({ items, initialTab, prefill, agents }: { items: StudioAudio[]; initialTab: StudioTab; prefill?: GreetingPrefill; agents: ReactNode }) {
   const router = useRouter();
   const [tab, setTab] = useState<StudioTab>(initialTab);
   const [soundOpened, setSoundOpened] = useState(initialTab === "sound");
-  const open = (t: StudioTab) => { setTab(t); if (t === "sound") setSoundOpened(true); };
+  const open = (t: StudioTab) => {
+    setTab(t);
+    if (t === "sound") setSoundOpened(true);
+    // Keep the address in step so a reload or shared link opens the same tab.
+    window.history.replaceState(null, "", `?tab=${t}`);
+  };
   const refresh = () => router.refresh();
-  // The sidebar's Greetings opens the library, Recording Studio opens Create:
-  // the title follows the tab.
   return (
     <div className="space-y-6">
-      {tab === "library" ? (
-        <PageTitle title="Greetings">
-          <p>Your greetings, extension prompts, phone menus and hold messages. Play or download them, see which call tree uses each one, and archive the ones you don&apos;t need.</p>
-        </PageTitle>
-      ) : (
-        <PageTitle title="Recording Studio">
-          <p>Greetings, phone menus, extension and hold messages for your phone line. Make one with an AI voice in four steps, record your own, or make beats and blend in music and sound effects in Sound System.</p>
-        </PageTitle>
-      )}
-      <div className="flex w-full gap-1 rounded-lg border bg-muted/40 p-1 sm:w-fit" role="tablist" aria-label="Studio">
-        {(["library", "studio", "sound"] as const).map((t) => (
+      <PageTitle title="Sound Studio">
+        <p>{TAB_INTRO[tab]}</p>
+      </PageTitle>
+      <div className="grid w-full grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1 sm:flex sm:w-fit" role="tablist" aria-label="Sound Studio">
+        {TABS.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => open(t)}
             className={cn("flex-1 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap sm:flex-none sm:px-4", tab === t ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>
             {t === "library" && items.length ? `Library (${items.filter((a) => !a.archived_at).length})` : TAB_LABEL[t]}
@@ -60,6 +65,7 @@ export function StudioView({ items, initialTab, prefill }: { items: StudioAudio[
       </div>
       {/* Mounted only once opened, then kept, so a beat or mix in progress survives switching tabs. */}
       {soundOpened && <div hidden={tab !== "sound"}><SoundSystem library={items} onSaved={refresh} /></div>}
+      <div hidden={tab !== "agents"}>{agents}</div>
     </div>
   );
 }

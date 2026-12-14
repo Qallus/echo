@@ -10,7 +10,7 @@ import { AudioLines } from "lucide-react";
 
 // The admin dashboard's bottom bar on phones, like the user dashboard's: every
 // admin page the person can open slides sideways (the full sidebar opens from
-// the menu button in the top bar). Studio (Recording Studio) sits right after
+// the menu button in the top bar). Studio (Sound Studio) sits right after
 // Communications.
 export function AdminBottomNav({ permissions }: { permissions: Permission[] }) {
   const pathname = usePathname();

@@ -165,7 +165,7 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
     const links = items.map((i) => <NavLink key={i.key} item={i.crm && !crmReady ? { ...i, soon: true } : i} n={badge[i.key]} />);
     return (
       <Group key={g.id} group={g} open={openState[g.id] ?? true} onToggle={() => setOpen(g.id, !(openState[g.id] ?? true))}>
-        {/* File Manager: Recording Studio, then the workspaces, then Templates. */}
+        {/* File Manager: Sound Studio, then the workspaces, then Templates. */}
         {g.files ? [links[0], ...fileItems, ...links.slice(1)] : links}
       </Group>
     );

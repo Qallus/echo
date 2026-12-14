@@ -1,4 +1,4 @@
-// Recording Studio shared types and labels (client and server).
+// Sound Studio shared types and labels (client and server).
 
 export const STUDIO_KINDS = [
   { id: "greeting", label: "Greeting" },
@@ -11,7 +11,7 @@ export const STUDIO_KINDS = [
   { id: "other", label: "Other" },
 ] as const;
 export type StudioKind = (typeof STUDIO_KINDS)[number]["id"];
-// Kinds made of sound, not words (Sound System); spoken-clip pickers leave them out.
+// Kinds made of sound, not words (Drum Machine); spoken-clip pickers leave them out.
 export const SOUND_KINDS: readonly StudioKind[] = ["music", "sound_effect"];
 
 export const STUDIO_STATUSES = ["draft", "in_review", "approved", "live"] as const;

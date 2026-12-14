@@ -1,7 +1,7 @@
 import "server-only";
 import { secret } from "@/lib/secrets";
 
-// Text-to-speech for the Recording Studio (ported from Channel Cast). Exposes
+// Text-to-speech for the Sound Studio (ported from Channel Cast). Exposes
 // each provider's real voice list and synthesizes with the voice the person
 // picked. Keys come from Admin > Settings > Integrations through secret().
 
