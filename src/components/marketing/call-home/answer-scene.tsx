@@ -13,7 +13,7 @@ import { seg } from "./pinned";
 // black). The camera pushes all the way in, past out-of-focus leaves
 // (answer-leaves), turning a little so the phone ends upright, until the
 // screen fills the frame. The real Redial screen is pinned onto the phone's
-// screen with a perspective transform, and fills with the calls Ara handled.
+// screen with a perspective transform, and fills with the calls Redial handled.
 
 // The phone screen's corners in answer-wide, as fractions of the image:
 // top left, top right, bottom right, bottom left.
@@ -149,10 +149,10 @@ function IncomingCall({ q, style }: { q: number; style: React.CSSProperties }) {
   );
 }
 
-// What Ruth sees: the calls Ara handled while she was busy, then Ask.
+// What Ruth sees: the calls Redial handled while she was busy, then Ask.
 const LOG = [
   { at: 0.42, who: "Dana, Desert Sky Dental", tag: "Message", Icon: CalendarCheck, note: "Cleaning Thursday 9:00 AM · added to calendar" },
-  { at: 0.48, who: "Katie", tag: "Put through", Icon: PhoneForwarded, note: "Your daughter. Ara connected her right away." },
+  { at: 0.48, who: "Katie", tag: "Put through", Icon: PhoneForwarded, note: "Your daughter. Redial connected her right away." },
   { at: 0.54, who: "Pharmacy", tag: "Message", Icon: Pill, note: "Your refill is ready for pickup." },
   { at: 0.6, who: "(602) 555-0118", tag: "Ended", Icon: PhoneOff, note: "Spam. Ended without ringing you." },
 ];
@@ -167,7 +167,7 @@ function Screen({ q }: { q: number }) {
       <StatusBar />
       <div className="flex shrink-0 items-center gap-1.5 border-b px-4 py-2.5">
         <span className="text-xs font-semibold">Today</span>
-        <span className="ml-auto text-[11px] text-muted-foreground">Handled by Ara</span>
+        <span className="ml-auto text-[11px] text-muted-foreground">Handled by Redial</span>
       </div>
       <div className="flex-1 space-y-2 overflow-hidden px-3 pt-3">
         {LOG.map((c) => {

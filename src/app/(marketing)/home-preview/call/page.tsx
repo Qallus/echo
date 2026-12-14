@@ -48,6 +48,11 @@ const STYLES = `
 @keyframes ch-fade-in { from { opacity: 0; transform: translateY(0.25em); } to { opacity: 1; transform: none; } }
 .ch-fade-in { animation: ch-fade-in 0.5s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .ch-fade-in { animation: none; } }
+@keyframes ch-hl-pulse { 0%,100% { box-shadow: 0 0 0 0 rgb(195 255 0 / 0.75); } 50% { box-shadow: 0 0 0 6px rgb(195 255 0 / 0.2); } }
+.ch-hl-pulse { border-color: #c3ff00; animation: ch-hl-pulse 1.6s ease-in-out infinite; }
+@keyframes ch-slide-out { from { opacity: 0; transform: translateX(-1.5rem); } to { opacity: 1; transform: none; } }
+.ch-slide-out { animation: ch-slide-out 0.5s 0.3s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .ch-hl-pulse, .ch-slide-out { animation: none; } }
 .ch-scrim-close { background: linear-gradient(90deg, rgb(14 12 10 / 0.85), rgb(14 12 10 / 0.35) 70%); }
 .ch-scrim-panel { background: linear-gradient(0deg, rgb(14 12 10 / 0.85), transparent 55%); }
 .ch-scrim-silence { background: linear-gradient(0deg, rgb(14 12 10 / 0.7), transparent 60%); }

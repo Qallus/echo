@@ -68,12 +68,12 @@ function Office({ art, box, k, blur = 0, phone, screen }: { art: Art; box: Box; 
 
 // ------------------------------------------------------------- 5 Silence --
 // The scam call from act 4, from Ruth's side. She's writing at her desk. Her
-// laptop shows the Redial dashboard, and the camera moves in to it: Ara is
+// laptop shows the Redial dashboard, and the camera moves in to it: Redial is
 // on the call, and the transcript arrives live. The call ends, the camera
 // pulls back, and a quiet note lights her phone. It never rang.
 export function SilenceAct({ art }: { art: Art }) {
   return (
-    <Pinned span={2.4} label="Her phone never rang" status={(p) => (p > 0.24 && p < 0.57 ? "Ara answering" : "Quiet")} className="ch-canvas">
+    <Pinned span={2.4} label="Her phone never rang" status={(p) => (p > 0.24 && p < 0.57 ? "Redial answering" : "Quiet")} className="ch-canvas">
       {(p, still) => <SilenceStage art={art} p={still ? 0.95 : p} still={still} />}
     </Pinned>
   );
@@ -112,7 +112,7 @@ function SilenceStage({ art, p, still }: { art: Art; p: number; still: boolean }
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-black"><AudioLines className="size-5" /></span>
                 <span className="min-w-0 leading-tight">
                   <span className="block text-[13px] font-semibold">Redial</span>
-                  <span className="block text-[13px]">Ara ended a likely scam call. Katie knows you&apos;re safe.</span>
+                  <span className="block text-[13px]">Redial ended a likely scam call. Katie knows you&apos;re safe.</span>
                 </span>
               </div>
             } />
@@ -127,7 +127,7 @@ function SilenceStage({ art, p, still }: { art: Art; p: number; still: boolean }
           Ruth&apos;s phone never rang.
         </p>
         <p className="mt-4 max-w-lg text-base ch-soft sm:text-lg" style={{ opacity: more, transform: `translateY(${(1 - more) * 12}px)` }}>
-          Ara handled the scam call and told Katie. Ruth finds a quiet note when she&apos;s ready, and nothing to do.
+          Redial handled the scam call and told Katie. Ruth finds a quiet note when she&apos;s ready, and nothing to do.
         </p>
       </div>
     </div>
@@ -137,15 +137,15 @@ function SilenceStage({ art, p, still }: { art: Art; p: number; still: boolean }
 // ------------------------------------------------------------- 6 Control --
 const CONTROLS = [
   { key: "insider", icon: Ear, line: "Caller: \"…and we'd need it by Friday.\"", say: "You're listening. The caller can't hear you.", more: ["Hear the live call from the app or the web", "Your microphone isn't sent"] },
-  { key: "audible", icon: MessageSquareText, line: "Ara: \"Would Monday work for you?\"", say: "You typed: \"Ask if Monday works instead.\"", more: ["Type a direction while Ara talks", "She says it in her own words"] },
-  { key: "gavel", icon: UserRound, line: "You: \"Hi, it's Ruth. Monday's perfect.\"", say: "Ara steps out. You're talking to the caller now.", more: ["One tap, same call, no callback", "The caller stays on the line"] },
-  { key: "directory", icon: PhoneForwarded, line: "Ara: \"I'll put you through to Mike now.\"", say: "Ara connects the caller to Mike's line.", more: ["Send the caller to a saved person or number", "Only people you've approved"] },
+  { key: "audible", icon: MessageSquareText, line: "Redial: \"Would Monday work for you?\"", say: "You typed: \"Ask if Monday works instead.\"", more: ["Type a direction while Redial talks", "Redial says it in its own words"] },
+  { key: "gavel", icon: UserRound, line: "You: \"Hi, it's Ruth. Monday's perfect.\"", say: "Redial steps out. You're talking to the caller now.", more: ["One tap, same call, no callback", "The caller stays on the line"] },
+  { key: "directory", icon: PhoneForwarded, line: "Redial: \"I'll put you through to Mike now.\"", say: "Redial connects the caller to Mike's line.", more: ["Send the caller to a saved person or number", "Only people you've approved"] },
 ] as const;
 
 export function ControlAct({ art }: { art: Art }) {
   const [picked, setPicked] = useState<number | null>(null);
   return (
-    <Pinned span={1.6} label="You're in control" status="Ara answering" className="ch-canvas2">
+    <Pinned span={1.6} label="You're in control" status="Redial answering" className="ch-canvas2">
       {(p, still) => <ControlStage art={art} p={still ? 1 : p} picked={picked} pick={setPicked} />}
     </Pinned>
   );
@@ -166,7 +166,7 @@ function ControlStage({ art, p, picked, pick }: { art: Art; p: number; picked: n
       <div className="relative mx-auto grid h-full max-w-6xl content-center gap-6 px-5 sm:px-6 ch-cols-2 md:items-center md:gap-10">
         <div className="pt-12 md:pt-0">
           <h2 className="ch-display text-3xl leading-tight font-medium sm:text-5xl">Step in whenever you want.</h2>
-          <p className="mt-3 max-w-md ch-soft sm:text-lg">Every call Ara takes is live on your phone and on the web. Listen, guide her, take over or pass it on. Try it.</p>
+          <p className="mt-3 max-w-md ch-soft sm:text-lg">Every call Redial takes is live on your phone and on the web. Listen, guide it, take over or pass it on. Try it.</p>
           <div className="mt-6 grid grid-cols-2 gap-2 sm:max-w-md" role="group" aria-label="Live call controls">
             {CONTROLS.map((x, i) => {
               const Icon = x.icon;
@@ -186,7 +186,7 @@ function ControlStage({ art, p, picked, pick }: { art: Art; p: number; picked: n
           style={{ opacity: panel, transform: `translateY(${(1 - panel) * 30}px)` }}>
           <div className="flex items-center gap-2 text-xs ch-soft">
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60 motion-reduce:hidden" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
-            Ara is on a call · 1:42
+            Redial is on a call · 1:42
           </div>
           <p className="mt-4 text-xl font-medium sm:text-2xl">{f.action}</p>
           <p className="mt-1 ch-soft">{f.detail}</p>

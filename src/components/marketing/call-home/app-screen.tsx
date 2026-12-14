@@ -11,14 +11,14 @@ import { seg } from "./pinned";
 // The Redial app's screen as the hero's phone shows it, built from the app's
 // own pieces (dark theme, Button, Badge, the live call card from
 // components/redial/live-calls.tsx and the tab bar from mobile-app-section).
-// Slide 1 is the live call; slide 2 is the same call in the log once Ara has
+// Slide 1 is the live call; slide 2 is the same call in the log once Redial has
 // handled it. Decorative: the section's text says the same thing.
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 export const CALLER = { number: "(480) 555-0126", place: "Scottsdale, AZ", name: "Dana", org: "Desert Sky Dental" };
 
 const TURNS = [
-  { role: "assistant", text: "Hi, you've reached Ruth's phone. This is Ara. Who's calling?", from: 0.58, to: 0.62 },
+  { role: "assistant", text: "Hi, you've reached Ruth's phone. This is Redial. Who's calling?", from: 0.58, to: 0.62 },
   { role: "caller", text: "Hi, it's Dana from Desert Sky Dental, confirming Ruth's cleaning on Thursday at 9:00.", from: 0.63, to: 0.69 },
   { role: "assistant", text: "Thanks, Dana. I'll let her know.", from: 0.7, to: 0.73 },
 ] as const;
@@ -35,7 +35,7 @@ export function AppScreen({ p, pose, shown }: { p: number; pose: string; shown: 
       <div className="pointer-events-none absolute inset-x-0 top-16 z-20 px-5 text-center ch-cap">
         <div className="grid">
           <div className="col-start-1 row-start-1" style={{ opacity: capA }} aria-hidden={capA < 0.5}>
-            <p className="ch-display text-2xl leading-tight font-medium sm:text-4xl">Ara tells you who it is, and why.</p>
+            <p className="ch-display text-2xl leading-tight font-medium sm:text-4xl">Redial tells you who it is, and why.</p>
             <p className="mt-2 hidden text-base ch-soft md:block">Listen in, take over or transfer, from the app or the web.</p>
           </div>
           <div className="col-start-1 row-start-1" style={{ opacity: capB }} aria-hidden={capB < 0.5}>
@@ -66,7 +66,7 @@ export function AppScreen({ p, pose, shown }: { p: number; pose: string; shown: 
                     </span>
                     <h3 className="truncate text-sm font-semibold"><PhoneCall className="mr-1 inline size-4" />Live: {named ? `${CALLER.name}, ${CALLER.org}` : CALLER.number}</h3>
                   </div>
-                  <p className="pl-4.5 text-xs text-muted-foreground"><span className="tabular-nums">0:{String(seconds).padStart(2, "0")}</span> · Ara is talking with the caller</p>
+                  <p className="pl-4.5 text-xs text-muted-foreground"><span className="tabular-nums">0:{String(seconds).padStart(2, "0")}</span> · Redial is talking with the caller</p>
                 </header>
                 <div className="grid grid-cols-3 gap-1.5">
                   <Button tabIndex={-1} size="xs" variant="outline" className="min-w-0"><Headphones /> {FEATURES.insider.action}</Button>
@@ -81,7 +81,7 @@ export function AppScreen({ p, pose, shown }: { p: number; pose: string; shown: 
                     return (
                       <li key={t.text} className={cn("flex max-w-[88%] gap-2 rounded-lg px-2.5 py-2", t.role === "caller" ? "ml-auto bg-primary/10" : "bg-card")}>
                         {t.role === "assistant" ? <Bot className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" /> : <User className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
-                        <span><span className="block text-[10px] font-medium text-muted-foreground">{t.role === "assistant" ? "Ara" : "Caller"}</span>{text}</span>
+                        <span><span className="block text-[10px] font-medium text-muted-foreground">{t.role === "assistant" ? "Redial" : "Caller"}</span>{text}</span>
                       </li>
                     );
                   })}
@@ -89,7 +89,7 @@ export function AppScreen({ p, pose, shown }: { p: number; pose: string; shown: 
               </article>
             </div>
 
-            {/* Slide 2: the call in the log once Ara has handled it. */}
+            {/* Slide 2: the call in the log once Redial has handled it. */}
             <div className="absolute inset-0 px-3 pt-3" style={{ transform: `translateX(${100 * (1 - swipe)}%)`, opacity: swipe * fade }}>
               <article className="space-y-3 rounded-xl border bg-card p-3">
                 <header className="flex items-start gap-2">

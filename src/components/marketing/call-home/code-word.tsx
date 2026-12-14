@@ -27,13 +27,13 @@ export function CodeWordAct({ art }: { art: Art }) {
 
   const lines = [
     { who: "Caller" as const, text: "Grandma? It's me. I was in an accident and I need bail money. Please don't tell Mom.", at: 0.08 },
-    { who: "Ara" as const, text: "I'm so sorry. Before I pass this along, what's the family code word?", at: 0.2 },
+    { who: "Redial" as const, text: "I'm so sorry. Before I pass this along, what's the family code word?", at: 0.2 },
     { who: "Caller" as const, text: "The what? Grandma, there's no time!", at: 0.3 },
-    { who: "Ara" as const, text: "I just need the family code word first.", at: 0.38 },
+    { who: "Redial" as const, text: "I just need the family code word first.", at: 0.38 },
     { who: "Caller" as const, text: `Uh… it's ${g1}.`, at: 0.46 },
-    { who: "Ara" as const, text: "That doesn't match. You can try once more.", at: 0.53 },
+    { who: "Redial" as const, text: "That doesn't match. You can try once more.", at: 0.53 },
     { who: "Caller" as const, text: `Okay, ${g2}. Look, just buy gift cards and read me the numbers.`, at: 0.6 },
-    { who: "Ara" as const, text: "Ruth will call you directly on the number she has. Goodbye.", at: 0.68 },
+    { who: "Redial" as const, text: "Ruth will call you directly on the number she has. Goodbye.", at: 0.68 },
   ];
 
   // A wrong guess, struck through, with the visitor's word beside it.
@@ -46,7 +46,7 @@ export function CodeWordAct({ art }: { art: Art }) {
 
   return (
     <Pinned span={3.2} label="The family code word" className="ch-canvas"
-      status={(p) => (p < 0.2 ? "Ara answering" : p < BLOCKED_AT ? "Verifying" : "Blocked")}>
+      status={(p) => (p < 0.2 ? "Redial answering" : p < BLOCKED_AT ? "Verifying" : "Blocked")}>
       {(p, still) => {
         const ended = still || p >= BLOCKED_AT;
         const checks = [
@@ -96,7 +96,7 @@ export function CodeWordAct({ art }: { art: Art }) {
                 )}
               </div>
 
-              <ul className="space-y-1.5 text-sm" aria-label="What Ara checked">
+              <ul className="space-y-1.5 text-sm" aria-label="What Redial checked">
                 {checks.map((c) => (
                   <li key={c.text} className="flex items-center gap-2 ch-ink2">
                     {c.ok ? <Check className="size-4 text-emerald-400" /> : <X className="size-4 text-red-400" />} {c.text}

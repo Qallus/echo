@@ -25,12 +25,12 @@ const startClass = "ch-bg-ink ch-dark hover:bg-white";
 // The kitchen photo, the phone on its counter and the headline. As the visitor
 // scrolls, a 3D shot takes over on an identical frame (phone-3d.tsx): the
 // camera rises up, over and around the phone and comes down onto its screen,
-// in portrait. There the drawn screen takes over, plays Ara's next step,
+// in portrait. There the drawn screen takes over, plays Redial's next step,
 // swipes to the result, and the camera flies through it into act 2.
 
 export function RingAct({ art }: { art: Art }) {
   return (
-    <Pinned span={3} label="Your phone rings" status={(p) => (p < 0.05 ? "Incoming" : "Ara answering")}>
+    <Pinned span={3} label="Your phone rings" status={(p) => (p < 0.05 ? "Incoming" : "Redial answering")}>
       {(p, still) => <RingStage art={art} p={p} still={still} />}
     </Pinned>
   );
@@ -61,7 +61,7 @@ function RingStage({ art, p, still }: { art: Art; p: number; still: boolean }) {
   const in3d = !still && gl === true && p >= 0.12;
   const handoff = still ? 0 : seg(p, 0.55, 0.575); // drawn screen takes over
   const through = still ? 0 : seg(p, 0.87, 1) ** 2;
-  // On the way down the phone lights with Ara's notifications, then opens the app.
+  // On the way down the phone lights with Redial's notifications, then opens the app.
   const screen: ScreenState = {
     lit: seg(p, 0.12, 0.15),
     notes: [seg(p, 0.13, 0.17), seg(p, 0.22, 0.26), seg(p, 0.31, 0.35)],
@@ -128,7 +128,7 @@ function CallerCard({ answered }: { answered: boolean }) {
       {answered ? (
         <>
           <p className="ch-t11 font-medium ch-blue3">Redial picked up</p>
-          <p className="mt-1 text-base font-semibold">Ara is answering</p>
+          <p className="mt-1 text-base font-semibold">Redial is answering</p>
           <p className="text-xs text-white/60">Unknown · {CALLER.place}</p>
           <Wave className="mt-3 h-6 w-full ch-blue" />
           <p className="mt-2 ch-t11 text-white/50">Your phone stays quiet</p>
@@ -158,17 +158,17 @@ function Wave({ className }: { className?: string }) {
 // --------------------------------------------------------------- 2 Noise --
 // The calls arrive in a pile, then spread into rows as you scroll. Each one
 // is a guess: pick up or ignore. Choosing shows who it really was and what
-// Ara would have done. By the end every card shows its answer. Then a phone
+// Redial would have done. By the end every card shows its answer. Then a phone
 // fades in with the cards on its screen, the camera pulls back until the
 // whole phone shows, and the cards give way to the demo call form
 // (demo-phone.tsx).
 type Caller = { name: string; number: string; place: string; was: string; wanted: boolean; ara: string };
 const CALLERS: Caller[] = [
-  { name: "Unknown", number: "(602) 555-0118", place: "Phoenix, AZ", was: "Spam", wanted: false, ara: "Ara ends it. Your phone never rings." },
-  { name: "Unknown", number: "(480) 555-0193", place: "Chandler, AZ", was: "A new client", wanted: true, ara: "Ara asks why, then puts them through." },
-  { name: "Spam likely", number: "(888) 555-0147", place: "Toll free", was: "A sales pitch", wanted: false, ara: "Ara says no thanks and ends it." },
-  { name: "Unknown", number: "(520) 555-0161", place: "Tucson, AZ", was: "Your kid's school", wanted: true, ara: "Ara puts the school straight through." },
-  { name: "Unknown", number: "(623) 555-0177", place: "Glendale, AZ", was: "The pharmacy", wanted: false, ara: "Ara takes the message: refill ready." },
+  { name: "Unknown", number: "(602) 555-0118", place: "Phoenix, AZ", was: "Spam", wanted: false, ara: "Redial ends it. Your phone never rings." },
+  { name: "Unknown", number: "(480) 555-0193", place: "Chandler, AZ", was: "A new client", wanted: true, ara: "Redial asks why, then puts them through." },
+  { name: "Spam likely", number: "(888) 555-0147", place: "Toll free", was: "A sales pitch", wanted: false, ara: "Redial says no thanks and ends it." },
+  { name: "Unknown", number: "(520) 555-0161", place: "Tucson, AZ", was: "Your kid's school", wanted: true, ara: "Redial puts the school straight through." },
+  { name: "Unknown", number: "(623) 555-0177", place: "Glendale, AZ", was: "The pharmacy", wanted: false, ara: "Redial takes the message: refill ready." },
 ];
 type Choice = "pick" | "ignore";
 
@@ -227,9 +227,9 @@ function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still:
             <span className="ch-ink" style={{ opacity: spread }}> Try it: pick up or ignore each one.</span>
           </p>
           <p className="mt-4 hidden max-w-md text-lg font-medium md:block" style={{ opacity: done ? 1 : 0 }} aria-live="polite">
-            {done && (chosen === 0 ? "Ara knew every one of them before your phone rang."
-              : wrong === 0 && chosen === CALLERS.length ? "All five right. Ara gets them right too, and your phone stays quiet while she does."
-              : "Guessing means missed clients and answered spam. Ara asks first, so you don't have to guess.")}
+            {done && (chosen === 0 ? "Redial knew every one of them before your phone rang."
+              : wrong === 0 && chosen === CALLERS.length ? "All five right. Redial gets them right too, and your phone stays quiet while it does."
+              : "Guessing means missed clients and answered spam. Redial asks first, so you don't have to guess.")}
           </p>
         </div>
         <div className="hidden md:block" style={{ opacity: seg(z, 0.5, 0.9), visibility: z < 0.5 ? "hidden" : undefined }}>
@@ -288,18 +288,18 @@ function NoiseStage({ p, z, still, picks, pick }: { p: number; z: number; still:
       </div>
       </div>
       <p className="text-sm font-medium md:hidden" style={{ opacity: done ? 1 - seg(z, 0, 0.18) : 0 }}>
-        {done && "Ara asks first, so you never have to guess."}
+        {done && "Redial asks first, so you never have to guess."}
       </p>
     </div>
   );
 }
 
 // -------------------------------------------------------------- 3 Answer --
-type Line = { who: "Ara" | "Caller" | "You"; text: string; at: number };
+type Line = { who: "Redial" | "Caller" | "You"; text: string; at: number };
 const ANSWER: Line[] = [
-  { who: "Ara", text: "Hi, you've reached Ruth's phone. This is Ara, her assistant. Who's calling?", at: 0.06 },
+  { who: "Redial", text: "Hi, you've reached Ruth's phone. This is Redial, her assistant. Who's calling?", at: 0.06 },
   { who: "Caller", text: "Hi, it's Dana from Desert Sky Dental. Just confirming Ruth's cleaning on Thursday.", at: 0.3 },
-  { who: "Ara", text: "Thanks, Dana. I'll let her know. Is 9:00 AM still the time?", at: 0.52 },
+  { who: "Redial", text: "Thanks, Dana. I'll let her know. Is 9:00 AM still the time?", at: 0.52 },
   { who: "Caller", text: "Yes, 9:00. Thank you!", at: 0.7 },
 ];
 
@@ -323,8 +323,8 @@ export function Transcript({ lines, p, end = 0.88, render }: {
         const text = l.text.slice(0, Math.round(l.text.length * t));
         if (p < l.at || !text) return null;
         return (
-          <li key={i} className={cn("flex gap-3 text-sm leading-relaxed", l.who === "Ara" ? "ch-ink" : "ch-ink2")}>
-            <span className={cn("w-14 shrink-0 text-xs leading-6 font-medium", l.who === "Ara" ? "ch-blue2" : "ch-soft")}>{l.who}</span>
+          <li key={i} className={cn("flex gap-3 text-sm leading-relaxed", l.who === "Redial" ? "ch-ink" : "ch-ink2")}>
+            <span className={cn("w-14 shrink-0 text-xs leading-6 font-medium", l.who === "Redial" ? "ch-blue2" : "ch-soft")}>{l.who}</span>
             <span>{render ? render(l, text) : text}</span>
           </li>
         );
@@ -346,7 +346,7 @@ export function EaseAct() {
           <div className="relative mx-auto w-full max-w-6xl px-5 sm:px-6">
             <h2 className="ch-display text-4xl leading-tight font-medium sm:text-5xl">Keep your number.</h2>
             <p className="mt-4 max-w-lg text-lg ch-soft">
-              Redial works with the phone and carrier you already have. Calls forward to Ara when you don&apos;t pick up, or before your phone rings at all.
+              Redial works with the phone and carrier you already have. Calls forward to Redial when you don&apos;t pick up, or before your phone rings at all.
             </p>
             <Link href="/compatibility" className="mt-4 inline-block text-sm ch-ink underline underline-offset-4 hover:text-white">Check your carrier</Link>
           </div>
@@ -501,10 +501,9 @@ const TIMES = [
 function CloseStage({ art, p }: { art: Art; p: number }) {
   const [ref, box] = useBox();
   const day = seg(p, 0.16, 0.32), evening = seg(p, 0.42, 0.58), night = seg(p, 0.62, 0.78);
-  const done = p >= 0.86;
-  const word = [...TIMES].reverse().find((x) => p >= x.at)!.word;
+  const shown = TIMES.filter((x) => p >= x.at).map((x) => x.word);
   // The phone's screen on the counter, where the photos are cover-fitted with
-  // their focus at 70% across. It glows as Ara works, brighter after dark.
+  // their focus at 70% across. It glows as Redial works, brighter after dark.
   let glow: React.CSSProperties | undefined;
   if (box) {
     const k = Math.max(box.w / 16, box.h / 9), W = 16 * k, H = 9 * k;
@@ -536,11 +535,13 @@ function CloseStage({ art, p }: { art: Art; p: number }) {
       <div className="absolute inset-0 ch-scrim-close" />
       <div className="relative mx-auto w-full max-w-6xl px-5 py-24 sm:px-6">
         <h2 className="ch-display max-w-2xl text-5xl ch-lh105 font-medium sm:text-7xl">
-          {done ? (
-            <>Let Ara take your next call, <span className="ch-fade-in">day and night.</span></>
-          ) : (
-            <>Let Ara take your next <span key={word} className="inline-block ch-fade-in">{word}</span> call.</>
-          )}
+          {/* The times of day add up as the light changes:
+              "Let Redial take your next morning, afternoon, evening, and night call." */}
+          Let Redial take your next{" "}
+          {shown.map((w, i) => (
+            <span key={w} className="inline-block ch-fade-in">{i === shown.length - 1 && i === TIMES.length - 1 ? "and " : ""}{w}{i < shown.length - 1 ? "," : ""}&nbsp;</span>
+          ))}
+          call.
         </h2>
         <Button size="lg" nativeButton={false} render={<Link href={START.href} />} className={cn("mt-8", startClass)}>{START.label}</Button>
         <p className="mt-4 text-sm ch-soft">Set up takes a few minutes, and you keep your number.</p>

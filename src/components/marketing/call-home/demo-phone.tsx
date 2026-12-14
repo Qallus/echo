@@ -33,6 +33,9 @@ export function DemoPhone({ active, className, style, frame = 1, content = 1, sc
   const [f, setF] = useState({ firstName: "", lastName: "", email: "", phone: "", company: "", consent: false });
   const [code, setCode] = useState("");
   const tab = active ? 0 : -1;
+  // Point people at the form: a callout slides out beside the phone and the
+  // first field pulses in the highlighter green until they start typing.
+  const nudge = active && step === "form" && !f.firstName;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   async function start(e?: React.FormEvent) {
@@ -68,6 +71,15 @@ export function DemoPhone({ active, className, style, frame = 1, content = 1, sc
           <div className="h-full w-full rounded-[2.45rem] bg-[#121214]" />
         </div>
       </div>
+      {active && step === "form" && (
+        <div aria-hidden className="ch-slide-out pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2 xl:top-[17%] xl:bottom-auto xl:left-full xl:mb-0 xl:ml-5 xl:translate-x-0">
+          <div className="relative w-max rounded-xl bg-[#c3ff00] px-3.5 py-2 text-black shadow-lg">
+            <span className="absolute top-full left-1/2 -mt-1.5 size-3 -translate-x-1/2 rotate-45 bg-[#c3ff00] xl:top-1/2 xl:left-0 xl:mt-0 xl:-ml-1.5 xl:-translate-y-1/2" />
+            <p className="relative text-sm font-semibold">Add your info</p>
+            <p className="relative text-xs text-black/70">Start with your first name.</p>
+          </div>
+        </div>
+      )}
       <div ref={screenRef} className="absolute inset-[10px] flex flex-col overflow-hidden rounded-[2.45rem] px-4 pt-3 pb-4">
         <div className="flex items-center justify-between text-[0.6875rem] font-medium text-white/70" style={{ opacity: frame }}>
           <span>9:41</span>
@@ -86,7 +98,7 @@ export function DemoPhone({ active, className, style, frame = 1, content = 1, sc
 
         {step === "form" && (
           <form onSubmit={start} className="mt-4 flex flex-1 flex-col gap-2.5">
-            <Input aria-label="First name" placeholder="First name" autoComplete="given-name" required maxLength={60} tabIndex={tab} value={f.firstName} onChange={set("firstName")} className="h-9 text-sm" />
+            <Input aria-label="First name" placeholder="First name" autoComplete="given-name" required maxLength={60} tabIndex={tab} value={f.firstName} onChange={set("firstName")} className={cn("h-9 text-sm", nudge && "ch-hl-pulse")} />
             <Input aria-label="Last name" placeholder="Last name" autoComplete="family-name" required maxLength={60} tabIndex={tab} value={f.lastName} onChange={set("lastName")} className="h-9 text-sm" />
             <Input aria-label="Email" type="email" placeholder="Email" autoComplete="email" required maxLength={254} tabIndex={tab} value={f.email} onChange={set("email")} className="h-9 text-sm" />
             <Input aria-label="Mobile number" type="tel" placeholder="Mobile number" autoComplete="tel-national" required maxLength={20} tabIndex={tab} value={f.phone} onChange={set("phone")} className="h-9 text-sm" />

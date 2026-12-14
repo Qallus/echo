@@ -48,7 +48,7 @@ type Scene3D = {
   glare: THREE.MeshBasicMaterial;
 };
 
-// What the phone shows, from the hero's scroll: the screen lighting up, Ara's
+// What the phone shows, from the hero's scroll: the screen lighting up, Redial's
 // notifications arriving (0 to 1 each), then the app's live call screen.
 export type ScreenState = { lit: number; notes: [number, number, number]; app: number; phase: number };
 
@@ -135,7 +135,7 @@ function screenTexture(three: typeof THREE, font: string) {
   g.fillStyle = "#e5e5e5"; g.beginPath(); g.arc(30, 119, 5, 0, Math.PI * 2); g.fill();
   g.strokeStyle = fg; g.lineWidth = 1.2; rr(44, 111, 13, 13, 3); g.stroke();
   g.fillStyle = fg; g.font = `600 14px ${font}`; g.fillText("Live: (480) 555-0126", 63, 124);
-  g.fillStyle = muted; g.font = `400 12px ${font}`; g.fillText("0:18 · Ara is talking with the caller", 43, 143);
+  g.fillStyle = muted; g.font = `400 12px ${font}`; g.fillText("0:18 · Redial is talking with the caller", 43, 143);
   ["Listen live", "Take over", "Transfer"].forEach((label, i) => {
     const x = 24 + i * 84, bw = 78;
     if (i === 1) { g.fillStyle = "#e5e5e5"; rr(x, 159, bw, 24, 8); g.fill(); g.fillStyle = "#171717"; }
@@ -197,12 +197,12 @@ function wrap(g: CanvasRenderingContext2D, text: string, width: number) {
   return lines;
 }
 
-// Ara's notifications while the camera comes down: what she is doing with
+// Redial's notifications while the camera comes down: what it is doing with
 // this unknown call, newest on top, as Redial sends them to the lock screen.
 const NOTES = [
-  { title: "Ara answered an unknown number", body: "(480) 555-0126 · Scottsdale, AZ. Your phone stays quiet." },
-  { title: "Ara is asking who's calling and why", body: "You'll get the name and the reason before you decide." },
-  { title: "Ara is listening for scam signs", body: "Money, pressure, secrecy or a request for codes. You're told right away." },
+  { title: "Redial answered an unknown number", body: "(480) 555-0126 · Scottsdale, AZ. Your phone stays quiet." },
+  { title: "Redial is asking who's calling and why", body: "You'll get the name and the reason before you decide." },
+  { title: "Redial is listening for scam signs", body: "Money, pressure, secrecy or a request for codes. You're told right away." },
 ];
 
 type LockScreen = { tex: THREE.CanvasTexture; draw: (st: ScreenState) => void; key: string };
@@ -262,7 +262,7 @@ function lockScreen(three: typeof THREE, font: string): LockScreen {
         b.forEach((line, k) => g.fillText(line, 24, y + 49 + t.length * 17 + k * 16));
         g.globalAlpha = 1;
       });
-      // Ara on the call: a pill with the equalizer moving.
+      // Redial on the call: a pill with the equalizer moving.
       g.fillStyle = "#171717"; rrect(g, SW / 2 - 78, 540, 156, 34, 17); g.fill();
       g.strokeStyle = "rgba(255,255,255,0.1)"; g.stroke();
       g.fillStyle = "#e5e5e5";
@@ -271,7 +271,7 @@ function lockScreen(three: typeof THREE, font: string): LockScreen {
         g.fillRect(SW / 2 - 62 + k * 4, 557 - h / 2, 2, h);
       }
       g.fillStyle = fg; g.font = `500 12px ${font}`;
-      g.fillText("Ara is on the call", SW / 2 - 34, 561);
+      g.fillText("Redial is on the call", SW / 2 - 34, 561);
       g.fillStyle = "rgba(250,250,250,0.8)"; rrect(g, SW / 2 - 48, 628, 96, 4, 2); g.fill();
       tex.needsUpdate = true;
     },

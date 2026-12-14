@@ -12,9 +12,9 @@ export const LAPTOP = { w: 640, h: 400 };
 
 const LINES = [
   { who: "Caller", text: "Grandma? It's me. I was in an accident and I need bail money." },
-  { who: "Ara", text: "Before I pass this along, what's the family code word?" },
+  { who: "Redial", text: "Before I pass this along, what's the family code word?" },
   { who: "Caller", text: "There's no time! Just buy gift cards and read me the numbers." },
-  { who: "Ara", text: "Ruth will call you directly on the number she has. Goodbye." },
+  { who: "Redial", text: "Ruth will call you directly on the number she has. Goodbye." },
 ] as const;
 
 const FLAGS = [
@@ -85,13 +85,13 @@ export function LaptopScreen({ t, ended }: { t: number; ended: boolean }) {
             <span className="text-[10.5px] text-neutral-500">Unknown · Los Angeles</span>
             <span className="ml-auto text-[10.5px] tabular-nums text-neutral-500">{ended ? "Ended 0:48" : `0:${String(secs).padStart(2, "0")}`}</span>
           </div>
-          <p className="mt-0.5 text-[10px] text-neutral-500">{ended ? "Ara ended the call. Ruth's phone never rang." : "Ara is answering · Live transcript"}</p>
+          <p className="mt-0.5 text-[10px] text-neutral-500">{ended ? "Redial ended the call. Ruth's phone never rang." : "Redial is answering · Live transcript"}</p>
 
           <ol className="mt-2.5 flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden">
             {shown.map((l, i) => (
               <li key={i} className={cn("max-w-[82%] rounded-lg px-2.5 py-1.5 text-[11.5px] leading-snug",
-                l.who === "Ara" ? "self-end bg-neutral-900 text-white" : "self-start bg-neutral-100")}>
-                <span className={cn("mr-1 text-[9.5px] font-semibold", l.who === "Ara" ? "text-[#c3ff00]" : "text-neutral-500")}>{l.who}</span>
+                l.who === "Redial" ? "self-end bg-neutral-900 text-white" : "self-start bg-neutral-100")}>
+                <span className={cn("mr-1 text-[9.5px] font-semibold", l.who === "Redial" ? "text-[#c3ff00]" : "text-neutral-500")}>{l.who}</span>
                 {l.text}
               </li>
             ))}
