@@ -100,6 +100,18 @@ export const BLOCKS = {
       maxMinutes: z.number().int().min(1).max(30).default(3),
     }),
   },
+  ai_book: {
+    label: "AI book", icon: "calendar-plus", caller: true, outs: ["booked", "noTime"],
+    config: z.object({
+      what: text(80).min(1, "Say what callers book, e.g. an estimate visit."),
+      minutes: z.number().int().min(10).max(480).default(30),
+      week: z.partialRecord(z.enum(DAYS), z.tuple([time, time])),
+      noticeHours: z.number().int().min(0).max(168).default(2),
+      daysAhead: z.number().int().min(1).max(60).default(14),
+      instructions: text(2000).default(""),
+      maxMinutes: z.number().int().min(1).max(30).default(4),
+    }),
+  },
   human: { label: "Human assistant", icon: "headset", caller: true, outs: ["connected", "none"], config: z.object({ pool: z.array(uuid).max(10).default([]) }) },
   queue: {
     label: "Queue / wait", icon: "list-ordered", caller: true, outs: ["answered", "timedOut", "pressed"],
@@ -193,7 +205,7 @@ export type Issue = { level: "error" | "warning"; node?: string; message: string
 
 // Outputs that are fine to leave unconnected: a menu repeats or uses the
 // call tree's fallback, and a connected or hung-up call simply ends.
-const OPTIONAL_OUTS = new Set(["noMatch", "noInput", "connected", "hungUp", "refused"]);
+const OPTIONAL_OUTS = new Set(["noMatch", "noInput", "connected", "hungUp", "refused", "noTime"]);
 
 // Checks a flow. Errors block publishing; warnings don't.
 export function validateFlow(input: unknown): { flow: Flow | null; issues: Issue[] } {

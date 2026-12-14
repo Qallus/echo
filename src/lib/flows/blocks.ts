@@ -4,7 +4,7 @@ import { BLOCKS, FLOW_SCHEMA, type BlockType, type Flow, type FlowNode } from ".
 // settings a new block starts with, and the starter flow for a new flow.
 
 export const CATEGORIES: { title: string; types: BlockType[] }[] = [
-  { title: "Call handling", types: ["say", "gather", "split", "hours", "connect", "ai", "ai_collect", "ai_transfer", "human", "queue", "voicemail", "callback", "directory", "flow", "hangup"] },
+  { title: "Call handling", types: ["say", "gather", "split", "hours", "connect", "ai", "ai_collect", "ai_transfer", "ai_book", "human", "queue", "voicemail", "callback", "directory", "flow", "hangup"] },
   { title: "Data and integrations", types: ["set", "http", "crm_lookup", "crm_update", "message"] },
 ];
 
@@ -18,6 +18,7 @@ export const DESCRIPTIONS: Record<BlockType, string> = {
   ai: "Your AI assistant answers",
   ai_collect: "AI asks for details",
   ai_transfer: "AI puts the caller through",
+  ai_book: "AI books a time on your calendar",
   human: "An on-demand assistant",
   queue: "Hold with music",
   voicemail: "Take a message",
@@ -41,6 +42,10 @@ export const DEFAULT_CONFIG: Record<BlockType, Record<string, unknown>> = {
   connect: { targets: [], mode: "one", ringSeconds: 20, record: false },
   ai: { instructions: "", intents: [], maxMinutes: 5 },
   ai_transfer: { people: [{ label: "Me, for anything urgent", target: { owner: true } }], ringSeconds: 20, instructions: "", maxMinutes: 3 },
+  ai_book: {
+    what: "an appointment", minutes: 30, noticeHours: 2, daysAhead: 14, instructions: "", maxMinutes: 4,
+    week: { mon: ["09:00", "17:00"], tue: ["09:00", "17:00"], wed: ["09:00", "17:00"], thu: ["09:00", "17:00"], fri: ["09:00", "17:00"] },
+  },
   ai_collect: { fields: [{ key: "name", label: "Full name", required: true }, { key: "reason", label: "Reason for calling", required: true }], instructions: "", maxMinutes: 3 },
   human: { pool: [] },
   queue: { announceEvery: 60, maxWait: 600 },

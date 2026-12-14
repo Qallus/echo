@@ -9,6 +9,8 @@ import { BLOCKS, flowSchema, type Flow, type FlowNode } from "./schema";
 import { emptyVars, hoursOut, matchOption, render, splitOut, type Vars } from "./eval";
 import { callWebhook } from "./http";
 import { DIRECTORY_CONNECTING, DIRECTORY_NOT_FOUND, PHRASES, sayVoice, voiceKey } from "./voices";
+import { aiSlots, openSlots, type Hours } from "./ai-book";
+import { workspacesFor } from "@/lib/line/server";
 import { crmLookup, crmUpdate, matchName, namesOnLine, sendFlowMessage } from "./live-blocks";
 
 // Runs a call through its line's published call tree. Twilio asks what to do
@@ -40,6 +42,13 @@ export async function returnFromAi(db: SupabaseClient, callId: string, out: stri
   if (!run || !node || !allowed.includes(out)) return null;
   // AI collect: what the caller gave, for later blocks ({{blocks.<node>.<key>}}).
   const vars = run.vars as Vars;
+  // AI book: put the caller's pick on the owner's calendar (or "noTime" if it's gone).
+  if (out === "booked") {
+    const booked = await bookSlot(db, flow, collected ?? {});
+    if (!booked) out = "noTime";
+    else collected = booked;
+    if (!allowed.includes(out)) return null;
+  }
   if (collected && Object.keys(collected).length) vars.blocks = { ...vars.blocks, [node]: { ...vars.blocks?.[node], ...collected } };
   await db.from("call_flow_runs").update({ status: "running", ended_at: null, vars }).eq("id", run.id);
   // AI transfer: ring the person it chose; any other path goes on as usual.
@@ -47,6 +56,29 @@ export async function returnFromAi(db: SupabaseClient, callId: string, out: stri
   return person
     ? `<Redirect method="POST">${hook(run.id, node, "transfer", `&i=${person[1]}`)}</Redirect>`
     : `<Redirect method="POST">${hook(run.id, node, "next", `&out=${encodeURIComponent(out)}`)}</Redirect>`;
+}
+
+// AI book: the slot the caller picked goes on the owner's Redial calendar,
+// unless something took it meanwhile. What's saved for later blocks.
+async function bookSlot(db: SupabaseClient, flow: Record<string, string>, picked: Record<string, string>): Promise<Record<string, string> | null> {
+  const slot = aiSlots(flow).find((x) => x.id === picked.slot);
+  let book: { ws?: string | null; minutes?: number; what?: string; from?: string; owner?: string };
+  try { book = JSON.parse(flow.ai_book || "{}"); } catch { return null; }
+  if (!slot || !book.ws) return null;
+  const start = new Date(slot.start), end = new Date(start.getTime() + (Number(book.minutes) || 30) * 60000);
+  const { count } = await db.from("calendar_events").select("id", { count: "exact", head: true }).eq("workspace_id", book.ws).eq("all_day", false)
+    .lt("starts_at", end.toISOString()).gt("ends_at", start.toISOString());
+  if (count) return null;
+  const name = (picked.caller_name ?? "").trim().slice(0, 120), reason = (picked.reason ?? "").trim().slice(0, 300);
+  const what = (book.what || "Appointment").replace(/^(an?|the)\s+/i, "");
+  const { data: ev, error } = await db.from("calendar_events").insert({
+    workspace_id: book.ws, kind: "appointment", title: `${what.charAt(0).toUpperCase()}${what.slice(1)}${name ? `: ${name}` : ""}`.slice(0, 200),
+    starts_at: start.toISOString(), ends_at: end.toISOString(),
+    notes: [`Booked by your AI assistant on a call${book.from ? ` from ${book.from}` : ""}.`, reason && `Reason: ${reason}`].filter(Boolean).join("\n"),
+    attendees: name ? [name] : [], created_by: book.owner ?? null,
+  }).select("id").single();
+  if (error || !ev) { console.error("[call tree] book", error?.message); return null; }
+  return { when: slot.label, caller_name: name, reason, event_id: ev.id };
 }
 
 // The published call tree on a line, if there is one.
@@ -313,6 +345,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       // and "handoff" when that's connected. One "out|label" per line.
       ctx.run.vars.flow.ai_node = node.id;
       ctx.run.vars.flow.ai_collect = "";
+      ctx.run.vars.flow.ai_slots = "";
       ctx.run.vars.flow.ai_routes = [
         ...((cfg.intents as { out: string; label: string }[] | undefined) ?? []).filter((i) => node.next[i.out]).map((i) => `${i.out}|${i.label}`),
         ...(node.next.handoff ? ["handoff|Hand off to the next step"] : []),
@@ -327,6 +360,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 3);
       ctx.run.vars.flow.ai_node = node.id;
       ctx.run.vars.flow.ai_collect = "";
+      ctx.run.vars.flow.ai_slots = "";
       ctx.run.vars.flow.ai_routes = [
         ...((cfg.people as { label: string }[] | undefined) ?? []).map((p, i) => `person_${i}|${p.label}`),
         ...(node.next.noMatch ? ["noMatch|Nobody on the list fits"] : []),
@@ -334,6 +368,35 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       await logStep(ctx, node, "handoff");
       await complete(ctx);
       return assistant(ctx);
+    case "ai_book": {
+      // Open times from the block's hours and the owner's Redial calendar;
+      // the assistant offers them and books the caller's pick (returnFromAi).
+      const minutes = Number(cfg.minutes) || 30;
+      const ws = ctx.test ? null : (await workspacesFor(ctx.db, ctx.line.owner_id)).personal?.id ?? null;
+      const now = new Date(), days = Number(cfg.daysAhead) || 14;
+      const { data: busy } = ws
+        ? await ctx.db.from("calendar_events").select("starts_at, ends_at").eq("workspace_id", ws).eq("all_day", false)
+          .lt("starts_at", new Date(now.getTime() + (days + 1) * 86400000).toISOString()).gt("ends_at", now.toISOString()).limit(1000)
+        : { data: [] };
+      const slots = openSlots({
+        now, tz: ctx.flow.settings.timezone, hours: (cfg.week as Hours) ?? {}, minutes, noticeHours: Number(cfg.noticeHours ?? 2), daysAhead: days,
+        busy: (busy ?? []).map((b) => ({ start: b.starts_at, end: b.ends_at })),
+      });
+      if (!slots.length) {
+        await logStep(ctx, node, "noTime", { open: 0 });
+        return advance(ctx, node.next.noTime);
+      }
+      ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
+      ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 4);
+      ctx.run.vars.flow.ai_node = node.id;
+      ctx.run.vars.flow.ai_collect = "";
+      ctx.run.vars.flow.ai_slots = JSON.stringify(slots);
+      ctx.run.vars.flow.ai_book = JSON.stringify({ ws, minutes, what: String(cfg.what ?? "Appointment").slice(0, 80), from: ctx.run.vars.call.from ?? "", owner: ctx.line.owner_id });
+      ctx.run.vars.flow.ai_routes = ["booked|Booked a time", ...(node.next.noTime ? ["noTime|None of the times work"] : [])].join("\n");
+      await logStep(ctx, node, "handoff", { open: slots.length });
+      await complete(ctx);
+      return assistant(ctx);
+    }
     case "ai_collect":
       // The assistant asks for these details, then the call goes on down
       // "done" with them saved as {{blocks.<this block>.<key>}}.
@@ -341,6 +404,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 3);
       ctx.run.vars.flow.ai_node = node.id;
       ctx.run.vars.flow.ai_collect = JSON.stringify(cfg.fields ?? []);
+      ctx.run.vars.flow.ai_slots = "";
       ctx.run.vars.flow.ai_routes = [
         ...(node.next.done ? ["done|Got the details"] : []),
         ...(node.next.refused ? ["refused|The caller won't give the details"] : []),

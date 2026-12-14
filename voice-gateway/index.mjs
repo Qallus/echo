@@ -313,6 +313,12 @@ wss.on("connection", (tw) => {
       reply({ saved: true });
       endAfterResponse = true;
       hangUpSoon();
+    } else if (item.name === "book_appointment") {
+      // Call tree AI book: Echo books the chosen time when the call comes back.
+      await report({ route: "booked", collected: { slot: String(args.slot || ""), caller_name: String(args.caller_name || ""), reason: String(args.reason || "") } });
+      reply({ booked: true });
+      endAfterResponse = true;
+      hangUpSoon();
     } else if (item.name === "transfer_call") {
       // Call tree AI transfer: ring the chosen person; they hear the summary first.
       await report({ route: String(args.person || ""), collected: { caller_name: String(args.caller_name || ""), summary: String(args.summary || "") } });

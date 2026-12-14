@@ -17,7 +17,7 @@ const OUT_LABEL: Record<string, string> = {
   next: "Next", noInput: "No input", noMatch: "No match", open: "Open", closed: "Closed", holiday: "Holiday", connected: "Connected",
   noAnswer: "No answer", busy: "Busy", failed: "Failed", handoff: "Hand off", hungUp: "Hung up", error: "Error", none: "None",
   answered: "Answered", timedOut: "Timed out", pressed: "Pressed key", recorded: "Recorded", saved: "Saved", success: "Success",
-  found: "Found", notFound: "Not found", sent: "Sent", done: "Got details", refused: "Refused",
+  found: "Found", notFound: "Not found", sent: "Sent", done: "Got details", refused: "Refused", booked: "Booked", noTime: "No time works",
 };
 
 export function outLabel(n: FlowBlock, out: string): string {

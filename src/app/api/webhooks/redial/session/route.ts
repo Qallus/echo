@@ -1,3 +1,4 @@
+import { aiSlots, bookInstructions, bookTool } from "@/lib/flows/ai-book";
 import { aiCollect, aiRoutes, collectInstructions, collectTool, isPerson, routeInstructions, routeTool, transferInstructions, transferTool } from "@/lib/flows/ai-routes";
 import { instructions, tools } from "@/lib/redial/assistant";
 import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
@@ -61,11 +62,14 @@ export async function POST(req: Request) {
   const fields = aiCollect(flowVars);
   const all = aiRoutes(flowVars);
   const people = all.filter(isPerson);
-  const routes = all.filter((r) => r.out !== "done" && !isPerson(r));
+  const slots = aiSlots(flowVars);
+  const routes = all.filter((r) => r.out !== "done" && r.out !== "booked" && !isPerson(r));
   const flowTools = [
-    ...(fields.length ? [collectTool(fields)] : []), ...(people.length ? [transferTool(people)] : []), ...(routes.length ? [routeTool(routes)] : []),
+    ...(slots.length ? [bookTool(slots)] : []), ...(fields.length ? [collectTool(fields)] : []), ...(people.length ? [transferTool(people)] : []), ...(routes.length ? [routeTool(routes)] : []),
   ];
-  const flowNote = fields.length ? collectInstructions(fields, routes.some((r) => r.out === "refused"))
+  const what = (() => { try { return String(JSON.parse(flowVars.ai_book || "{}").what || ""); } catch { return ""; } })();
+  const flowNote = slots.length ? bookInstructions(what, slots, routes.some((r) => r.out === "noTime"))
+    : fields.length ? collectInstructions(fields, routes.some((r) => r.out === "refused"))
     : people.length ? transferInstructions(people, routes.some((r) => r.out === "noMatch"))
     : routes.length ? routeInstructions(routes) : "";
   const limit = treeMax ? Math.max(MIN_SECONDS_TO_SCREEN, Math.min(maxSeconds, treeMax)) : maxSeconds;

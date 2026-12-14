@@ -178,15 +178,42 @@ function SplitForm({ config, onChange }: FormProps) {
 
 const DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]] as const;
 const ZONES = ["America/Phoenix", "America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Anchorage", "Pacific/Honolulu", "America/Puerto_Rico", "UTC"];
+// Open hours per weekday (Business hours and AI book).
+function WeekEditor({ week, onChange }: { week: Record<string, [string, string]>; onChange: (w: Record<string, [string, string]>) => void }) {
+  const setDay = (d: string, v: [string, string] | null) => {
+    const next = { ...week };
+    if (v) next[d] = v; else delete next[d];
+    onChange(next);
+  };
+  return (
+    <div className="space-y-1.5">
+      {DAYS.map(([d, label]) => {
+        const h = week[d];
+        return (
+          <div key={d} className="space-y-1.5 rounded-lg border px-3 py-2 text-sm">
+            <div className="flex items-center gap-3">
+              <span className="flex-1">{label}</span>
+              {!h && <span className="text-xs text-muted-foreground">Closed</span>}
+              <Switch checked={Boolean(h)} onCheckedChange={(on) => setDay(d, on ? ["08:00", "17:00"] : null)} aria-label={`Open on ${label}`} />
+            </div>
+            {h && (
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+                <Input type="time" aria-label={`${label} opens`} value={h[0]} onChange={(e) => setDay(d, [e.target.value, h[1]])} className="h-8 min-w-0 px-1.5 text-xs md:text-xs" />
+                <span className="text-xs text-muted-foreground">to</span>
+                <Input type="time" aria-label={`${label} closes`} value={h[1]} onChange={(e) => setDay(d, [h[0], e.target.value])} className="h-8 min-w-0 px-1.5 text-xs md:text-xs" />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function HoursForm({ config, onChange }: FormProps) {
   const week = (config.week as Record<string, [string, string]>) ?? {};
   const holidays = (config.holidays as string[]) ?? [];
   const tz = String(config.tz ?? "America/Phoenix");
-  const setDay = (d: string, v: [string, string] | null) => {
-    const next = { ...week };
-    if (v) next[d] = v; else delete next[d];
-    onChange({ ...config, week: next });
-  };
   return (
     <div className="space-y-4">
       <Field label="Time zone">
@@ -194,27 +221,7 @@ function HoursForm({ config, onChange }: FormProps) {
           options={[...(!ZONES.includes(tz) ? [{ value: tz, label: tz }] : []), ...ZONES.map((z) => ({ value: z, label: z.replace(/_/g, " ") }))]} />
       </Field>
       <Field label="Open hours">
-        <div className="space-y-1.5">
-          {DAYS.map(([d, label]) => {
-            const h = week[d];
-            return (
-              <div key={d} className="space-y-1.5 rounded-lg border px-3 py-2 text-sm">
-                <div className="flex items-center gap-3">
-                  <span className="flex-1">{label}</span>
-                  {!h && <span className="text-xs text-muted-foreground">Closed</span>}
-                  <Switch checked={Boolean(h)} onCheckedChange={(on) => setDay(d, on ? ["08:00", "17:00"] : null)} aria-label={`Open on ${label}`} />
-                </div>
-                {h && (
-                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-                    <Input type="time" aria-label={`${label} opens`} value={h[0]} onChange={(e) => setDay(d, [e.target.value, h[1]])} className="h-8 min-w-0 px-1.5 text-xs md:text-xs" />
-                    <span className="text-xs text-muted-foreground">to</span>
-                    <Input type="time" aria-label={`${label} closes`} value={h[1]} onChange={(e) => setDay(d, [h[0], e.target.value])} className="h-8 min-w-0 px-1.5 text-xs md:text-xs" />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <WeekEditor week={week} onChange={(w) => onChange({ ...config, week: w })} />
       </Field>
       <Field label="Holidays" hint="On these dates the call takes the Holiday output.">
         <div className="space-y-1.5">
@@ -511,7 +518,49 @@ function AiTransferForm({ config, onChange }: FormProps) {
   );
 }
 
+function AiBookForm({ config, onChange, nodeId = "this_block" }: FormProps) {
+  const num = (k: string, d: number) => String(config[k] ?? d);
+  const set = (k: string) => (v: string) => onChange({ ...config, [k]: Number(v) });
+  return (
+    <div className="space-y-4">
+      <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+        Your AI assistant offers open times from your Redial calendar, inside the hours below, and books the one the caller picks. It goes on your
+        calendar with their name and reason (and on Google or Outlook if you&apos;ve connected one). Connect &ldquo;No time works&rdquo; for callers who can&apos;t find a time.
+      </p>
+      <Field label="What callers book" hint="e.g. “a free estimate visit” or “a 30-minute consultation”.">
+        <Input maxLength={80} value={String(config.what ?? "")} placeholder="an appointment" onChange={(e) => onChange({ ...config, what: e.target.value })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="How long">
+          <Pick label="How long" value={num("minutes", 30)} onChange={set("minutes")}
+            options={[15, 20, 30, 45, 60, 90, 120, 180, 240].map((m) => ({ value: String(m), label: m < 60 ? `${m} minutes` : m === 60 ? "1 hour" : `${m / 60} hours` }))} />
+        </Field>
+        <Field label="Earliest">
+          <Pick label="Earliest" value={num("noticeHours", 2)} onChange={set("noticeHours")}
+            options={[[0, "Any time today"], [1, "1 hour from now"], [2, "2 hours from now"], [4, "4 hours from now"], [24, "Tomorrow on"], [48, "2 days from now"]].map(([v, l]) => ({ value: String(v), label: String(l) }))} />
+        </Field>
+      </div>
+      <Field label="Book up to">
+        <Pick label="Book up to" value={num("daysAhead", 14)} onChange={set("daysAhead")}
+          options={[3, 7, 14, 21, 30, 60].map((d) => ({ value: String(d), label: `${d} days ahead` }))} />
+      </Field>
+      <Field label="Hours you take bookings" hint="Times already on your Redial calendar are skipped. All-day events don't block times. Uses the call tree's time zone.">
+        <WeekEditor week={(config.week as Record<string, [string, string]>) ?? {}} onChange={(w) => onChange({ ...config, week: w })} />
+      </Field>
+      <Field label="Extra instructions for this step" hint="Optional, e.g. what to ask before booking.">
+        <Textarea rows={3} maxLength={2000} value={String(config.instructions ?? "")} placeholder="Ask for the service address before booking an estimate."
+          onChange={(e) => onChange({ ...config, instructions: e.target.value })} />
+      </Field>
+      <Field label="Longest time for this step">
+        <Pick label="Longest time for this step" value={num("maxMinutes", 4)} onChange={set("maxMinutes")}
+          options={[2, 3, 4, 5, 10].map((m) => ({ value: String(m), label: `${m} minutes` }))} />
+      </Field>
+      <p className="text-xs text-muted-foreground">Later blocks can use <code>{`{{blocks.${nodeId}.when}}`}</code>, <code>caller_name</code> and <code>reason</code>, for example a Say block that confirms the time.</p>
+    </div>
+  );
+}
+
 export const FORMS: Partial<Record<BlockType, (p: FormProps) => React.ReactNode>> = {
   say: SayForm, gather: GatherForm, split: SplitForm, hours: HoursForm, connect: ConnectForm, voicemail: VoicemailForm, hangup: HangupForm,
-  crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm, ai_collect: AiCollectForm, ai_transfer: AiTransferForm,
+  crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm, ai_collect: AiCollectForm, ai_transfer: AiTransferForm, ai_book: AiBookForm,
 };
