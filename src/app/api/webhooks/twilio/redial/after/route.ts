@@ -1,15 +1,16 @@
 import { after } from "next/server";
 import { twiml, verifyTwilio } from "@/lib/comms/twilio";
 import { isUuid } from "@/lib/data";
+import { returnFromAi } from "@/lib/flows/runner";
 import { alertScam } from "@/lib/redial/alerts";
 import { autoBlock } from "@/lib/redial/protection";
 import { lineSipUris, ringOwner, voicemail } from "@/lib/redial/twiml";
 import type { Line } from "@/lib/redial/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// The AI conversation has ended (the gateway closed the stream). If the
-// assistant asked to put the caller through, ring the owner; otherwise hang
-// up. If the stream never really ran, fall back to voicemail.
+// The AI conversation has ended (the gateway closed the stream). If a call
+// tree's AI step chose a path, the call continues there; if the assistant
+// asked to put the caller through, ring the owner; otherwise hang up. If the stream never really ran, fall back to voicemail.
 
 export async function POST(req: Request) {
   const p = await verifyTwilio(req);
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
   const id = new URL(req.url).searchParams.get("call") ?? "";
   if (!isUuid(id)) return twiml("<Hangup/>");
   const db = createAdminClient();
-  const { data: call } = await db.from("redial_calls").select("id, status, connect_requested, summary, message, verdict, from_number, line:redial_lines(*)").eq("id", id).maybeSingle();
+  const { data: call } = await db.from("redial_calls").select("id, status, connect_requested, flow_route, summary, message, verdict, from_number, line:redial_lines(*)").eq("id", id).maybeSingle();
   const line = call?.line as unknown as Line | null;
   if (!call || !line) return twiml("<Hangup/>");
 
@@ -37,6 +38,13 @@ export async function POST(req: Request) {
   if (call.verdict === "unverified" && call.connect_requested) {
     await db.from("redial_calls").update({ connect_requested: false, reason: "Couldn't verify the caller, so not put through" }).eq("id", id);
     call.connect_requested = false;
+  }
+
+  // A call tree's AI step sent the caller on: continue down that path.
+  if (call.flow_route && !line.paused) {
+    const next = await returnFromAi(db, id, call.flow_route);
+    await db.from("redial_calls").update({ flow_route: null, ...(next ? { status: "ringing" } : {}) }).eq("id", id);
+    if (next) return twiml(next);
   }
 
   const sipUris = call.connect_requested ? await lineSipUris(db, line.id) : [];

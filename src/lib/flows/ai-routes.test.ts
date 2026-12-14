@@ -1,0 +1,23 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { aiRoutes, routeInstructions, routeTool } from "./ai-routes.ts";
+
+test("aiRoutes reads the AI block's connected paths", () => {
+  assert.deepEqual(aiRoutes({ ai_routes: "intent_1|Wants a quote\nhandoff|Hand off to the next step" }), [
+    { out: "intent_1", label: "Wants a quote" },
+    { out: "handoff", label: "Hand off to the next step" },
+  ]);
+  assert.deepEqual(aiRoutes({}), []);
+  assert.deepEqual(aiRoutes({ ai_routes: "" }), []);
+});
+
+test("aiRoutes keeps labels with a bar and drops bad ids", () => {
+  assert.deepEqual(aiRoutes({ ai_routes: "intent_2|Sales | billing\nBad Id|x" }), [{ out: "intent_2", label: "Sales | billing" }]);
+});
+
+test("route_call only offers the connected paths", () => {
+  const tool = routeTool([{ out: "intent_1", label: "Emergency" }, { out: "handoff", label: "" }]);
+  assert.equal(tool.name, "route_call");
+  assert.deepEqual(tool.parameters.properties.path.enum, ["intent_1", "handoff"]);
+  assert.match(routeInstructions([{ out: "intent_1", label: "Emergency" }]), /intent_1: Emergency/);
+});

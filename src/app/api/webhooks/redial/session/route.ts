@@ -1,3 +1,4 @@
+import { aiRoutes, routeInstructions, routeTool } from "@/lib/flows/ai-routes";
 import { instructions, tools } from "@/lib/redial/assistant";
 import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
 import { gatewayConfig, readCallToken, verifyGateway } from "@/lib/redial/gateway";
@@ -56,13 +57,15 @@ export async function POST(req: Request) {
   const flowVars = ((run?.vars as { flow?: Record<string, string> } | null)?.flow) ?? {};
   const extra = flowVars.ai_instructions?.trim();
   const treeMax = Number(flowVars.ai_max_minutes) * 60 || 0;
+  const routes = aiRoutes(flowVars);
   const limit = treeMax ? Math.max(MIN_SECONDS_TO_SCREEN, Math.min(maxSeconds, treeMax)) : maxSeconds;
 
   return Response.json({
     callId: call.id, xaiKey, model: "grok-voice-latest", voice: line.voice, maxSeconds: limit,
     instructions: instructions(line, first, call.from_number, canConnect, callFacts(call as { risk_signals?: Signal[] | null }), protect)
-      + (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : ""),
-    tools: tools(canConnect, protect),
+      + (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : "")
+      + (routes.length ? `\n\n${routeInstructions(routes)}` : ""),
+    tools: routes.length ? [...tools(canConnect, protect), routeTool(routes)] : tools(canConnect, protect),
     // Gateway behavior from the assistant's settings (older gateways ignore these).
     interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
   });

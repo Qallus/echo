@@ -18,7 +18,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // The final report (with aiSeconds) also starts the fraud-protection review.
 
 type Body = {
-  callId?: string; connect?: boolean; transcript?: Turn[]; aiSeconds?: number; turn?: Turn; direction?: { id?: string };
+  callId?: string; connect?: boolean; route?: string; transcript?: Turn[]; aiSeconds?: number; turn?: Turn; direction?: { id?: string };
   details?: { caller_name?: string; purpose?: string; message?: string; callback_number?: string; category?: string; urgency?: string; summary?: string };
 };
 
@@ -66,6 +66,8 @@ export async function POST(req: Request) {
     });
   }
   if (body.connect) patch.connect_requested = true;
+  // A call tree's AI step chose where the call goes next (see flows/ai-routes.ts).
+  if (typeof body.route === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(body.route)) patch.flow_route = body.route;
   if (!Object.keys(patch).length) return Response.json({ ok: true });
   // A call taken over from the assistant (Gavel) still gets its transcript
   // up to that point, but nothing the assistant decided.

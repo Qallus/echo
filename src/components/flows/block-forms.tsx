@@ -371,7 +371,12 @@ function DirectoryForm({ config, onChange }: FormProps) {
   );
 }
 
+type Intent = { out: string; label: string };
+
 function AiForm({ config, onChange }: FormProps) {
+  const intents = (config.intents as Intent[] | undefined) ?? [];
+  const setIntents = (i: Intent[]) => onChange({ ...config, intents: i });
+  const freshOut = () => { for (let i = intents.length + 1; ; i++) if (!intents.some((x) => x.out === `intent_${i}`)) return `intent_${i}`; };
   return (
     <div className="space-y-4">
       <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
@@ -381,6 +386,18 @@ function AiForm({ config, onChange }: FormProps) {
       </p>
       <Field label="Extra instructions for this spot" hint="Added to your assistant's usual instructions, e.g. what the caller chose in the menu.">
         <Textarea rows={4} maxLength={4000} value={String(config.instructions ?? "")} placeholder="The caller asked for Sales. Find out what they need and offer a callback." onChange={(e) => onChange({ ...config, instructions: e.target.value })} />
+      </Field>
+      <Field label="Send the caller on" hint="Each one gets its own path on this block. When the caller needs one, the AI says a short line and the call continues down that path. Hand off is used when the caller needs something the AI can't do here.">
+        <div className="space-y-2">
+          {intents.map((x, i) => (
+            <div key={x.out} className="flex items-center gap-2">
+              <Input aria-label="When the caller…" placeholder="e.g. Wants a quote, Emergency, Billing question" maxLength={60} value={x.label}
+                onChange={(e) => setIntents(intents.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)))} />
+              <Button variant="ghost" size="icon-sm" aria-label="Remove" onClick={() => setIntents(intents.filter((_, j) => j !== i))}><X /></Button>
+            </div>
+          ))}
+          <Button variant="outline" size="sm" disabled={intents.length >= 10} onClick={() => setIntents([...intents, { out: freshOut(), label: "" }])}><Plus /> Add a path</Button>
+        </div>
       </Field>
       <Field label="Longest call">
         <Pick label="Longest call" value={String(config.maxMinutes ?? 5)} onChange={(v) => onChange({ ...config, maxMinutes: Number(v) })}

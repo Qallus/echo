@@ -30,6 +30,18 @@ type Ctx = { db: SupabaseClient; run: Run; flow: Flow; ownerId: string; line: Li
 const stepUrl = (run: string, node: string, ev: string, extra = "") => siteUrl(`/api/webhooks/twilio/flow/step?run=${run}&node=${encodeURIComponent(node)}&ev=${ev}${extra}`);
 const hook = (run: string, node: string, ev: string, extra = "") => xml(stepUrl(run, node, ev, extra));
 
+// The AI sent the call on (see webhooks/twilio/redial/after): continue the
+// call tree down the path it chose from its AI block.
+export async function returnFromAi(db: SupabaseClient, callId: string, out: string): Promise<string | null> {
+  const { data: run } = await db.from("call_flow_runs").select("id, vars").eq("call_id", callId).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  const flow = (run?.vars as { flow?: Record<string, string> } | null)?.flow;
+  const node = flow?.ai_node;
+  const allowed = (flow?.ai_routes ?? "").split("\n").map((l) => l.split("|")[0]);
+  if (!run || !node || !allowed.includes(out)) return null;
+  await db.from("call_flow_runs").update({ status: "running", ended_at: null }).eq("id", run.id);
+  return `<Redirect method="POST">${hook(run.id, node, "next", `&out=${encodeURIComponent(out)}`)}</Redirect>`;
+}
+
 // The published call tree on a line, if there is one.
 export async function lineFlow(db: SupabaseClient, lineId: string) {
   const { data } = await db.from("call_flow_lines").select("flow:call_flows(id, name, owner_id, published_version_id)").eq("line_id", lineId).maybeSingle();
@@ -290,6 +302,13 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       // Read by the assistant's session (webhooks/redial/session).
       ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
       ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 5);
+      // Where the AI may send the call on: each intent with a connected path,
+      // and "handoff" when that's connected. One "out|label" per line.
+      ctx.run.vars.flow.ai_node = node.id;
+      ctx.run.vars.flow.ai_routes = [
+        ...((cfg.intents as { out: string; label: string }[] | undefined) ?? []).filter((i) => node.next[i.out]).map((i) => `${i.out}|${i.label}`),
+        ...(node.next.handoff ? ["handoff|Hand off to the next step"] : []),
+      ].join("\n");
       await logStep(ctx, node, "handoff");
       await complete(ctx);
       return assistant(ctx);

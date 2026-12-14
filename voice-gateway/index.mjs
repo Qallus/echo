@@ -307,6 +307,12 @@ wss.on("connection", (tw) => {
       reply({ connecting: true });
       endAfterResponse = true;
       hangUpSoon();
+    } else if (item.name === "route_call") {
+      // Call tree: send the caller down the path the AI chose (after the stream ends).
+      await report({ route: String(args.path || "") });
+      reply({ routing: true });
+      endAfterResponse = true;
+      hangUpSoon();
     } else if (item.name === "end_call") {
       reply({ ok: true });
       endAfterResponse = true;
