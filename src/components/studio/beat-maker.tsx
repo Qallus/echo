@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Input } from "@/components/ui/input";
 import { Pick } from "@/components/ui/pick";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { MELODIC, noteFreq, scheduleDrum, scheduleMelodic, type DrumTrackId, type MelodicTrackId } from "@/lib/studio/drum-engine";
+import { KITS, MELODIC, noteFreq, scheduleDrum, scheduleMelodic, type DrumTrackId, type KitId, type MelodicTrackId } from "@/lib/studio/drum-engine";
 import {
   audibleLayers, BAR_CHOICES, emptied, layerCount, layerLabel, newDrumLayer, newMelodicLayer, newRecordedLayer, recordedIn, scheduleStep, setBars, totalSteps,
   type Beat, type Layer, type NoteLayer,
@@ -97,14 +97,14 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
   const previewDrum = (l: Layer, id: DrumTrackId) => {
     if (l.kind !== "drums") return;
     const c = ctx();
-    scheduleDrum(c, c.destination, id, c.currentTime + 0.02, l.gains[id] * l.level * master);
+    scheduleDrum(c, c.destination, id, c.currentTime + 0.02, l.gains[id] * l.level * master, l.kit);
   };
   const previewNote = (l: Layer, note: string) => {
     const c = ctx();
     if (l.kind === "melodic") scheduleMelodic(c, c.destination, l.instrument, noteFreq(note), c.currentTime + 0.02, l.level * master);
     else if (l.kind === "recorded") scheduleRecorded(c, c.destination, l.instrument, note, c.currentTime + 0.02, l.level * master, 0.8);
   };
-  const home = (l: NoteLayer) => (l.kind === "recorded" ? RECORDED.find((r) => r.id === l.instrument)?.home ?? "C4" : l.instrument === "bass" ? "C2" : "C4");
+  const home = (l: NoteLayer) => (l.kind === "recorded" ? RECORDED.find((r) => r.id === l.instrument)?.home ?? "C4" : l.instrument === "bass" || l.instrument === "sub" ? "C2" : l.instrument === "bells" ? "C5" : "C4");
 
   const update = (l: Layer) => onChange({ ...beat, layers: beat.layers.map((x) => (x.id === l.id ? l : x)) });
   const patch = (l: Layer, p: Partial<Layer>) => update({ ...l, ...p } as Layer);
@@ -120,7 +120,14 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={beat.layers.length >= 24} />}><Plus /> Add layer</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-96 w-56 overflow-y-auto">
-        <DropdownMenuItem onClick={() => add(newDrumLayer(beat.layers.some((l) => l.kind === "drums") ? "Drums 2" : "Drums"))}><Drum /> Drum kit</DropdownMenuItem>
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Drum kits</DropdownMenuLabel>
+          {KITS.map((k) => (
+            <DropdownMenuItem key={k.id} title={k.hint} onClick={() => add(newDrumLayer(beat.layers.some((l) => l.kind === "drums") ? `${k.label} drums` : "Drums", k.id))}>
+              <Drum /> {k.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Built-in sounds</DropdownMenuLabel>
@@ -218,7 +225,11 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
             <ResizablePanelGroup orientation="vertical" key={beat.layers.map((l) => l.id).join()}>
               {beat.layers.map((l, i) => (
                 <LayerPane key={l.id} first={i === 0} layer={l} selected={selected === l.id} onSelect={() => setSelected(l.id)} onClear={() => clearLayer(l)}
-                  count={beat.layers.length}>
+                  count={beat.layers.length}
+                  extra={l.kind === "drums" && (
+                    <Pick label="Drum kit" size="sm" className="h-6 w-32 text-xs" value={l.kit} onChange={(v) => update({ ...l, kit: v as KitId })}
+                      options={KITS.map((k) => ({ value: k.id, label: `${k.label} kit` }))} />
+                  )}>
                   {l.kind === "drums"
                     ? <DrumGrid layer={l} steps={steps} cell={cell} playStep={playStep} onChange={update} onPreview={(id) => previewDrum(l, id)} />
                     : <PianoRoll layer={l} home={home(l)} steps={steps} cell={cell} noteLen={noteLen} playStep={playStep} onChange={update} onPreview={(n) => previewNote(l, n)} />}
@@ -242,8 +253,8 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
   );
 }
 
-function LayerPane({ layer, first, selected, count, onSelect, onClear, children }: {
-  layer: Layer; first: boolean; selected: boolean; count: number; onSelect: () => void; onClear: () => void; children: React.ReactNode;
+function LayerPane({ layer, first, selected, count, onSelect, onClear, extra, children }: {
+  layer: Layer; first: boolean; selected: boolean; count: number; onSelect: () => void; onClear: () => void; extra?: React.ReactNode; children: React.ReactNode;
 }) {
   return (
     <>
@@ -251,7 +262,7 @@ function LayerPane({ layer, first, selected, count, onSelect, onClear, children 
       <ResizablePanel id={layer.id} defaultSize={`${100 / count}`} minSize={90} className="flex flex-col" onPointerDown={onSelect}>
         <div className={cn("flex items-center gap-2 border-b px-3 py-1.5", selected && "bg-muted/50")}>
           <span className="truncate text-xs font-medium">{layer.name || layerLabel(layer)}</span>
-          <span className="text-[11px] text-muted-foreground">{layerLabel(layer)}</span>
+          {extra || <span className="text-[11px] text-muted-foreground">{layerLabel(layer)}</span>}
           {layer.locked && <span className="flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="size-3" /> Locked</span>}
           {!layer.locked && layerCount(layer) > 0 && (
             <button type="button" onClick={onClear} className="ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"><Eraser className="size-3" /> Clear</button>

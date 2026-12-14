@@ -59,3 +59,20 @@ test("bad saved data is cleaned up, not trusted", () => {
   assert.equal(p.level, 1.5);
   assert.deepEqual(p.notes, [{ step: 0, note: "C3", len: 16 }]);
 });
+
+test("drum kits and the new synth voices save and reopen", async () => {
+  const { newDrumLayer, newMelodicLayer, fromSaved, toSaved } = await import("./beat.ts");
+  const d = newDrumLayer("Trap", "808");
+  d.hits.kick = [0];
+  const b = { version: 2 as const, bpm: 140, bars: 1, layers: [d, newMelodicLayer("sub", [{ step: 0, note: "C2", len: 8 }]), newMelodicLayer("pad")] };
+  const saved = JSON.parse(JSON.stringify(toSaved(b)));
+  const back = fromSaved(saved);
+  assert.equal(back.layers[0].kind === "drums" && back.layers[0].kit, "808");
+  assert.equal(back.layers[1].kind === "melodic" && back.layers[1].instrument, "sub");
+  assert.equal(back.layers[2].kind === "melodic" && back.layers[2].instrument, "pad");
+  // An unknown kit falls back to classic; old beats without a kit are classic.
+  saved.layers[0].c = "nope";
+  assert.equal((fromSaved(saved).layers[0] as { kit: string }).kit, "classic");
+  delete saved.layers[0].c;
+  assert.equal((fromSaved(saved).layers[0] as { kit: string }).kit, "classic");
+});

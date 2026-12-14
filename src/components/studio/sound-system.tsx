@@ -92,7 +92,7 @@ export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSa
           <Drum className="size-5" />
           <div className="min-w-0 flex-1">
             <CardTitle>Beat maker</CardTitle>
-            <CardDescription>Build a beat in layers: drums, piano, guitar, bass and synth. Describe one for AI to write, or tap it in yourself.</CardDescription>
+            <CardDescription>Build a beat in layers: drum kits, synths and recorded instruments. Describe one for AI to write, or tap it in yourself.</CardDescription>
           </div>
           {starterPick("hidden w-60 sm:flex")}
           {savedBeats.length > 0 && (

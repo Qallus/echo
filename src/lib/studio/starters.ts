@@ -4,15 +4,15 @@
  * Written here from scratch: no copied songs or themes.
  */
 import { newDrumLayer, newMelodicLayer, newRecordedLayer, STEPS_PER_BAR, type Beat, type Layer, type Note } from "./beat.ts";
-import type { DrumTrackId } from "./drum-engine.ts";
+import type { DrumTrackId, KitId } from "./drum-engine.ts";
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 /** MIDI number to a note name (60 = C4). */
 export const nameOf = (m: number) => `${NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
 
 /** The same drum steps in every bar. */
-function drums(bars: number, perBar: Partial<Record<DrumTrackId, number[]>>, name = "Drums") {
-  const l = newDrumLayer(name);
+function drums(bars: number, perBar: Partial<Record<DrumTrackId, number[]>>, kit: KitId = "classic") {
+  const l = newDrumLayer("Drums", kit);
   for (const [id, steps] of Object.entries(perBar) as [DrumTrackId, number[]][]) {
     l.hits[id] = Array.from({ length: bars }, (_, b) => steps.map((s) => b * STEPS_PER_BAR + s)).flat();
   }
@@ -57,7 +57,7 @@ export const STARTERS: Starter[] = [
       const bass = perBar(NIGHT, (c) => Array.from({ length: 8 }, (_, i) => [i * 2, [root(c) - 24], 2] as [number, number[], number]));
       const d = drums(4, { kick: [0, 8], snare: [4, 12], hihat: [0, 2, 4, 6, 8, 10, 12, 14] });
       d.hits.crash = [0];
-      return { version: 2, bpm: 84, bars: 4, layers: [d, named(newMelodicLayer("synth", arp), "Arpeggio", 0.35), named(newMelodicLayer("synth", pad), "Pad", 0.2), named(newMelodicLayer("bass", bass), "Bass")] };
+      return { version: 2, bpm: 84, bars: 4, layers: [d, named(newMelodicLayer("synth", arp), "Arpeggio", 0.35), named(newMelodicLayer("pad", pad), "Pad", 0.25), named(newMelodicLayer("bass", bass), "Bass")] };
     },
   },
   {
@@ -67,8 +67,7 @@ export const STARTERS: Starter[] = [
     build: () => {
       const keys = perBar(LOFI, (c) => [[0, c, 6], [10, c.slice(1), 6]]);
       const bass = perBar(LOFI, (c) => [[0, [root(c) - 12], 4], [7, [root(c) - 12], 2], [10, [root(c) - 5], 4]]);
-      const d = drums(4, { kick: [0, 7, 10], snare: [4, 12], hihat: [0, 2, 4, 6, 8, 10, 12, 14] });
-      d.gains.hihat = 0.3;
+      const d = drums(4, { kick: [0, 7, 10], snare: [4, 12], hihat: [0, 2, 4, 6, 8, 10, 12, 14] }, "lofi");
       return { version: 2, bpm: 75, bars: 4, layers: [d, newRecordedLayer("piano", keys), named(newRecordedLayer("bass-electric", bass), "Electric bass", 0.7)] };
     },
   },
@@ -79,7 +78,7 @@ export const STARTERS: Starter[] = [
     build: () => {
       const stabs = perBar(HOUSE, (c) => [2, 6, 10, 14].map((s) => [s, c, 1] as [number, number[], number]));
       const bass = perBar(HOUSE, (c) => [2, 6, 10, 14].map((s) => [s, [root(c) - 24], 2] as [number, number[], number]));
-      const d = drums(4, { kick: [0, 4, 8, 12], clap: [4, 12], openhat: [2, 6, 10, 14], hihat: [0, 4, 8, 12] });
+      const d = drums(4, { kick: [0, 4, 8, 12], clap: [4, 12], openhat: [2, 6, 10, 14], hihat: [0, 4, 8, 12] }, "electronic");
       return { version: 2, bpm: 122, bars: 4, layers: [d, named(newMelodicLayer("synth", stabs), "Chords", 0.3), named(newMelodicLayer("bass", bass), "Bass")] };
     },
   },
@@ -88,13 +87,13 @@ export const STARTERS: Starter[] = [
     label: "Trap (half-time)",
     hint: "Fast hi-hats, a heavy low bass and a dark bell line.",
     build: () => {
-      const d = drums(2, { kick: [0, 10], clap: [8], hihat: Array.from({ length: 16 }, (_, i) => i) });
+      const d = drums(2, { kick: [0, 10], clap: [8], hihat: Array.from({ length: 16 }, (_, i) => i) }, "808");
       d.hits.kick.push(STEPS_PER_BAR + 7);
       d.hits.openhat = [STEPS_PER_BAR + 14];
       d.gains.hihat = 0.3;
       const bass = perBar(TRAP, (c) => [[0, [root(c) - 12], 8], [10, [root(c) - 12], 6]]);
       const bells = perBar(TRAP, (c) => [[0, [c[2] + 12], 2], [3, [c[1] + 12], 2], [6, [c[0] + 12], 2], [12, [c[1] + 12], 4]]);
-      return { version: 2, bpm: 140, bars: 2, layers: [d, named(newMelodicLayer("bass", bass), "Low bass", 0.8), named(newRecordedLayer("xylophone", bells), "Bells", 0.5)] };
+      return { version: 2, bpm: 140, bars: 2, layers: [d, named(newMelodicLayer("sub", bass), "808 sub bass", 0.7), named(newRecordedLayer("xylophone", bells), "Bells", 0.5)] };
     },
   },
   {
