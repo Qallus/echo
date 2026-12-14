@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type PointerEvent } from "react";
 import { isSharp } from "@/lib/studio/drum-engine";
-import type { MelodicLayer, Note } from "@/lib/studio/beat";
+import type { Note, NoteLayer } from "@/lib/studio/beat";
 import { cn } from "@/lib/utils";
 
 // One melodic layer's piano roll: every note from C1 to C6 (no hidden
@@ -13,13 +13,15 @@ const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 export const ROLL_NOTES = Array.from({ length: 61 }, (_, i) => `${NAMES[i % 12]}${1 + Math.floor(i / 12)}`).reverse(); // C6 at the top
 const ROW = 14;
 
-export function PianoRoll({ layer, steps, cell, noteLen, playStep, onChange, onPreview }: {
-  layer: MelodicLayer;
+export function PianoRoll({ layer, home, steps, cell, noteLen, playStep, onChange, onPreview }: {
+  layer: NoteLayer;
+  /** The note to open at when the layer is empty. */
+  home: string;
   steps: number;
   cell: number;
   noteLen: number;
   playStep: number;
-  onChange: (l: MelodicLayer) => void;
+  onChange: (l: NoteLayer) => void;
   onPreview: (note: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -31,7 +33,7 @@ export function PianoRoll({ layer, steps, cell, noteLen, playStep, onChange, onP
     const box = ref.current?.closest("[data-roll-scroll]");
     if (!box) return;
     const rows = layer.notes.map((n) => rowOf(n.note)).filter((r) => r >= 0);
-    const mid = rows.length ? (Math.min(...rows) + Math.max(...rows)) / 2 : rowOf(layer.instrument === "bass" ? "C2" : "C4");
+    const mid = rows.length ? (Math.min(...rows) + Math.max(...rows)) / 2 : rowOf(home);
     // After the panels have their sizes.
     const id = requestAnimationFrame(() => { box.scrollTop = Math.max(0, mid * ROW - box.clientHeight / 2); });
     return () => cancelAnimationFrame(id);

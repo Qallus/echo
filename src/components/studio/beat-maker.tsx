@@ -1,23 +1,25 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Drum, Eraser, Lock, LockOpen, Play, Plus, Square, Trash2, Volume2, VolumeX } from "lucide-react";
+import { Drum, Eraser, Loader2, Lock, LockOpen, Play, Plus, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import { DrumGrid } from "@/components/studio/drum-grid";
 import { PianoRoll } from "@/components/studio/piano-roll";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Pick } from "@/components/ui/pick";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { MELODIC, noteFreq, scheduleDrum, scheduleMelodic, type DrumTrackId, type MelodicTrackId } from "@/lib/studio/drum-engine";
 import {
-  audibleLayers, BAR_CHOICES, emptied, layerCount, layerLabel, newDrumLayer, newMelodicLayer, scheduleStep, setBars, totalSteps,
-  type Beat, type Layer,
+  audibleLayers, BAR_CHOICES, emptied, layerCount, layerLabel, newDrumLayer, newMelodicLayer, newRecordedLayer, recordedIn, scheduleStep, setBars, totalSteps,
+  type Beat, type Layer, type NoteLayer,
 } from "@/lib/studio/beat";
+import { CREDIT, isLoaded, loadInstrument, RECORDED, scheduleRecorded, type RecordedId } from "@/lib/studio/samples";
 import { cn } from "@/lib/utils";
 
-// The beat maker: a stack of layers (a drum kit, piano, guitar, bass, synth),
-// each with its own editor. The layer list and the editors sit in resizable
+// The beat maker: a stack of layers (a drum kit, built-in synth sounds, or
+// recorded instruments that download the first time they're used), each with
+// its own editor. The layer list and the editors sit in resizable
 // panels: drag the dividers to give a layer more room as beats get longer.
 // Lock a layer you like, then add the next one on top of it.
 const ZOOM = [{ value: "18", label: "Small" }, { value: "26", label: "Medium" }, { value: "38", label: "Large" }];
@@ -41,6 +43,18 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
   const [noteLen, setNoteLen] = useState(4);
   const [selected, setSelected] = useState<string | null>(beat.layers[0]?.id ?? null);
   const steps = totalSteps(beat);
+
+  // Recorded instruments download on first use; re-render when one is ready.
+  const [, setReady] = useState(0);
+  const [failed, setFailed] = useState<RecordedId[]>([]);
+  const recorded = recordedIn(beat);
+  const waiting = recorded.filter((id) => !isLoaded(id) && !failed.includes(id));
+  useEffect(() => {
+    for (const id of recordedIn(beat)) {
+      if (isLoaded(id)) continue;
+      loadInstrument(id).then(() => setReady((n) => n + 1), () => setFailed((f) => [...f, id]));
+    }
+  }, [beat]);
 
   const ctx = () => {
     const c = (ctxRef.current ??= new AudioContext({ sampleRate: 44100 }));
@@ -86,10 +100,11 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
     scheduleDrum(c, c.destination, id, c.currentTime + 0.02, l.gains[id] * l.level * master);
   };
   const previewNote = (l: Layer, note: string) => {
-    if (l.kind !== "melodic") return;
     const c = ctx();
-    scheduleMelodic(c, c.destination, l.instrument, noteFreq(note), c.currentTime + 0.02, l.level * master);
+    if (l.kind === "melodic") scheduleMelodic(c, c.destination, l.instrument, noteFreq(note), c.currentTime + 0.02, l.level * master);
+    else if (l.kind === "recorded") scheduleRecorded(c, c.destination, l.instrument, note, c.currentTime + 0.02, l.level * master, 0.8);
   };
+  const home = (l: NoteLayer) => (l.kind === "recorded" ? RECORDED.find((r) => r.id === l.instrument)?.home ?? "C4" : l.instrument === "bass" ? "C2" : "C4");
 
   const update = (l: Layer) => onChange({ ...beat, layers: beat.layers.map((x) => (x.id === l.id ? l : x)) });
   const patch = (l: Layer, p: Partial<Layer>) => update({ ...l, ...p } as Layer);
@@ -104,9 +119,18 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
   const addMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={beat.layers.length >= 24} />}><Plus /> Add layer</DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="start" className="max-h-96 w-56 overflow-y-auto">
         <DropdownMenuItem onClick={() => add(newDrumLayer(beat.layers.some((l) => l.kind === "drums") ? "Drums 2" : "Drums"))}><Drum /> Drum kit</DropdownMenuItem>
-        {MELODIC.map((m) => <DropdownMenuItem key={m.id} onClick={() => add(newMelodicLayer(m.id as MelodicTrackId))}>{m.label}</DropdownMenuItem>)}
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Built-in sounds</DropdownMenuLabel>
+          {MELODIC.map((m) => <DropdownMenuItem key={m.id} onClick={() => add(newMelodicLayer(m.id as MelodicTrackId))}>{m.label}</DropdownMenuItem>)}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Recorded instruments</DropdownMenuLabel>
+          {RECORDED.map((r) => <DropdownMenuItem key={r.id} onClick={() => add(newRecordedLayer(r.id))}>{r.label}</DropdownMenuItem>)}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -162,7 +186,10 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
                     <span className={cn("shrink-0 rounded-full px-1.5 text-[10px] leading-4", n ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")} title={`${n} ${l.kind === "drums" ? "hits" : "notes"}`}>{n}</span>
                   </div>
                   <div className="mt-1.5 flex items-center gap-1">
-                    <span className="mr-auto truncate text-[11px] text-muted-foreground">{layerLabel(l)}</span>
+                    <span className="mr-auto flex min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground">
+                      {l.kind === "recorded" && waiting.includes(l.instrument) && <Loader2 className="size-3 shrink-0 animate-spin" aria-label="Loading" />}
+                      {l.kind === "recorded" && failed.includes(l.instrument) ? <span className="text-destructive">Couldn&apos;t load</span> : layerLabel(l)}
+                    </span>
                     <button type="button" onClick={(e) => { e.stopPropagation(); patch(l, { muted: !l.muted }); }} title={l.muted ? "Unmute" : "Mute"} aria-pressed={l.muted}
                       className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", l.muted ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground")}>M</button>
                     <button type="button" onClick={(e) => { e.stopPropagation(); patch(l, { solo: !l.solo }); }} title="Solo: hear only soloed layers" aria-pressed={l.solo}
@@ -194,7 +221,7 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
                   count={beat.layers.length}>
                   {l.kind === "drums"
                     ? <DrumGrid layer={l} steps={steps} cell={cell} playStep={playStep} onChange={update} onPreview={(id) => previewDrum(l, id)} />
-                    : <PianoRoll layer={l} steps={steps} cell={cell} noteLen={noteLen} playStep={playStep} onChange={update} onPreview={(n) => previewNote(l, n)} />}
+                    : <PianoRoll layer={l} home={home(l)} steps={steps} cell={cell} noteLen={noteLen} playStep={playStep} onChange={update} onPreview={(n) => previewNote(l, n)} />}
                 </LayerPane>
               ))}
             </ResizablePanelGroup>
@@ -205,6 +232,12 @@ export function BeatMaker({ beat, onChange }: { beat: Beat; onChange: (b: Beat) 
       <p className="text-xs text-muted-foreground">
         Drag the dividers to resize, and the bottom-right corner to make the editor taller. In an instrument, click to add a note, click a note to remove it, drag its right edge to hold it longer. Notes on the same step play together as a chord.
       </p>
+      {recorded.length > 0 && (
+        <p className="text-[11px] text-muted-foreground">
+          {waiting.length > 0 && <>Loading {waiting.length === 1 ? "an instrument" : `${waiting.length} instruments`} (first time only)… </>}
+          {CREDIT.text} <a href={CREDIT.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">Source</a>
+        </p>
+      )}
     </div>
   );
 }

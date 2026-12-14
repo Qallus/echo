@@ -18,6 +18,7 @@ import {
   type MelodicTrackId,
   type Pattern,
 } from "./drum-engine.ts";
+import { isRecorded, loadInstrument, recordedLabel, scheduleRecorded, type RecordedId } from "./samples.ts";
 
 export const STEPS_PER_BAR = 16;
 export const BAR_CHOICES = [1, 2, 4, 8, 16] as const;
@@ -33,7 +34,10 @@ export type DrumLayer = LayerBase & {
   mutes: Record<DrumTrackId, boolean>;
 };
 export type MelodicLayer = LayerBase & { kind: "melodic"; instrument: MelodicTrackId; notes: Note[] };
-export type Layer = DrumLayer | MelodicLayer;
+/** A real recorded instrument (see samples.ts), played from the same kind of notes. */
+export type RecordedLayer = LayerBase & { kind: "recorded"; instrument: RecordedId; notes: Note[] };
+export type NoteLayer = MelodicLayer | RecordedLayer;
+export type Layer = DrumLayer | NoteLayer;
 
 export type Beat = { version: 2; bpm: number; bars: number; layers: Layer[] };
 
@@ -49,6 +53,10 @@ export function newDrumLayer(name = "Drums"): DrumLayer {
 }
 export function newMelodicLayer(instrument: MelodicTrackId, notes: Note[] = []): MelodicLayer {
   return { id: uid(), kind: "melodic", instrument, name: INSTRUMENT_LABEL[instrument], level: MEL_GAIN[instrument], muted: false, solo: false, locked: false, notes };
+}
+
+export function newRecordedLayer(instrument: RecordedId, notes: Note[] = []): RecordedLayer {
+  return { id: uid(), kind: "recorded", instrument, name: recordedLabel(instrument), level: 0.8, muted: false, solo: false, locked: false, notes };
 }
 
 /** The starting beat: a simple drum groove and a few piano notes. */
@@ -67,7 +75,9 @@ export function starterBeat(): Beat {
 }
 
 export const totalSteps = (b: Beat) => b.bars * STEPS_PER_BAR;
-export const layerLabel = (l: Layer) => (l.kind === "drums" ? "Drum kit" : INSTRUMENT_LABEL[l.instrument]);
+export const layerLabel = (l: Layer) => (l.kind === "drums" ? "Drum kit" : l.kind === "recorded" ? `${recordedLabel(l.instrument)} · recorded` : INSTRUMENT_LABEL[l.instrument]);
+/** The recorded instruments a beat uses (to load before playing). */
+export const recordedIn = (b: Beat): RecordedId[] => [...new Set(b.layers.flatMap((l) => (l.kind === "recorded" ? [l.instrument] : [])))];
 export const layerCount = (l: Layer) => (l.kind === "drums" ? Object.values(l.hits).reduce((n, h) => n + h.length, 0) : l.notes.length);
 
 /** The same layer with every hit or note removed. */
@@ -105,6 +115,8 @@ export function scheduleStep(ctx: BaseAudioContext, dest: AudioNode, b: Beat, la
   for (const l of layers) {
     if (l.kind === "drums") {
       for (const { id } of DRUMS) if (!l.mutes[id] && l.hits[id].includes(step)) scheduleDrum(ctx, dest, id, t, l.gains[id] * l.level * master);
+    } else if (l.kind === "recorded") {
+      for (const n of l.notes) if (n.step === step) scheduleRecorded(ctx, dest, l.instrument, n.note, t, l.level * master, n.len * stepDur);
     } else {
       for (const n of l.notes) if (n.step === step) scheduleMelodic(ctx, dest, l.instrument, noteFreq(n.note), t, l.level * master, n.len * stepDur);
     }
@@ -115,8 +127,9 @@ export function scheduleStep(ctx: BaseAudioContext, dest: AudioNode, b: Beat, la
 export async function renderBeat(b: Beat): Promise<AudioBuffer> {
   const stepDur = 60 / b.bpm / 4;
   const steps = totalSteps(b);
-  const ctx = new OfflineAudioContext(2, Math.ceil((steps * stepDur + 1) * 44100), 44100);
   const layers = audibleLayers(b);
+  await Promise.all(recordedIn({ ...b, layers }).map(loadInstrument));
+  const ctx = new OfflineAudioContext(2, Math.ceil((steps * stepDur + 1.5) * 44100), 44100);
   for (let s = 0; s < steps; s++) scheduleStep(ctx, ctx.destination, b, layers, s, s * stepDur);
   return ctx.startRendering();
 }
@@ -125,7 +138,8 @@ export async function renderBeat(b: Beat): Promise<AudioBuffer> {
 
 type SavedLayer =
   | { k: "d"; n: string; v: number; m?: 1; s?: 1; l?: 1; h: Partial<Record<DrumTrackId, number[]>>; g: Record<DrumTrackId, number>; x?: DrumTrackId[] }
-  | { k: "m"; i: MelodicTrackId; n: string; v: number; m?: 1; s?: 1; l?: 1; t: [number, string, number][] };
+  | { k: "m"; i: MelodicTrackId; n: string; v: number; m?: 1; s?: 1; l?: 1; t: [number, string, number][] }
+  | { k: "r"; i: RecordedId; n: string; v: number; m?: 1; s?: 1; l?: 1; t: [number, string, number][] };
 type SavedBeat = { version: 2; bpm: number; bars: number; layers: SavedLayer[] };
 
 export function toSaved(b: Beat): SavedBeat {
@@ -134,7 +148,9 @@ export function toSaved(b: Beat): SavedBeat {
     version: 2, bpm: b.bpm, bars: b.bars,
     layers: b.layers.map((l): SavedLayer => l.kind === "drums"
       ? { k: "d", n: l.name, v: l.level, ...flags(l), h: Object.fromEntries(DRUMS.filter(({ id }) => l.hits[id].length).map(({ id }) => [id, l.hits[id]])), g: l.gains, x: DRUMS.filter(({ id }) => l.mutes[id]).map(({ id }) => id) }
-      : { k: "m", i: l.instrument, n: l.name, v: l.level, ...flags(l), t: l.notes.map((n) => [n.step, n.note, n.len]) }),
+      : l.kind === "recorded"
+        ? { k: "r", i: l.instrument, n: l.name, v: l.level, ...flags(l), t: l.notes.map((n) => [n.step, n.note, n.len]) }
+        : { k: "m", i: l.instrument, n: l.name, v: l.level, ...flags(l), t: l.notes.map((n) => [n.step, n.note, n.len]) }),
   };
 }
 
@@ -155,11 +171,10 @@ export function fromSaved(raw: unknown): Beat {
         const l = newDrumLayer();
         return [{ ...l, ...base, name: base.name || "Drums", hits: perDrum((id) => (s.h?.[id] ?? []).filter(okStep)), gains: perDrum((id) => num(s.g?.[id], 0, 1, DRUM_GAINS[id])), mutes: perDrum((id) => !!s.x?.includes(id)) }];
       }
-      if (s?.k === "m" && isMel(s.i)) {
-        const notes = (Array.isArray(s.t) ? s.t : []).filter((t) => okStep(t?.[0]) && NOTE_RE.test(String(t?.[1])))
-          .map(([step, note, len]) => ({ step, note, len: Math.max(1, Math.min(steps - step, Math.round(Number(len) || 1))) }));
-        return [{ ...newMelodicLayer(s.i), ...base, name: base.name || INSTRUMENT_LABEL[s.i], notes }];
-      }
+      const notesOf = (t: unknown) => (Array.isArray(t) ? (t as [number, string, number][]) : []).filter((x) => okStep(x?.[0]) && NOTE_RE.test(String(x?.[1])))
+        .map(([step, note, len]) => ({ step, note, len: Math.max(1, Math.min(steps - step, Math.round(Number(len) || 1))) }));
+      if (s?.k === "m" && isMel(s.i)) return [{ ...newMelodicLayer(s.i), ...base, name: base.name || INSTRUMENT_LABEL[s.i], notes: notesOf(s.t) }];
+      if (s?.k === "r" && isRecorded(s.i)) return [{ ...newRecordedLayer(s.i), ...base, name: base.name || recordedLabel(s.i), notes: notesOf(s.t) }];
       return [];
     });
     return { version: 2, bpm: Math.round(num(r.bpm, 60, 180, 90)), bars, layers };
