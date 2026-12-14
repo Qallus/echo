@@ -1,6 +1,8 @@
 // The AI Call Assistant's Configuration and Speech choices (client + server).
 // Each guardrail is a plain rule added to the assistant's instructions.
 
+import type { Line } from "./types";
+
 export const GUARDRAILS = [
   { id: "no_prices", label: "No prices or offers", rule: "Never quote prices, discounts or offers, and never agree to a deal. Say {owner} will follow up." },
   { id: "no_booking", label: "Don't book anything", rule: "Never book, move or promise appointments or visits. Take a message and say {owner} will confirm." },
@@ -70,4 +72,48 @@ export function assistantRules(a: {
   const say = (a.pronunciations ?? []).filter((p) => p.word?.trim() && p.say?.trim()).slice(0, 30);
   if (say.length) lines.push(`Say these words this way: ${say.map((p) => `"${p.word.trim()}" as "${p.say.trim()}"`).join("; ")}.`);
   return lines.join("\n");
+}
+
+export function settingsFromLine(line: Line): AssistantSettings {
+  return {
+    assistant_name: line.assistant_name, voice: line.voice, greeting: line.greeting ?? "", about: line.about ?? "", max_seconds: line.max_seconds,
+    guardrails: line.guardrails ?? [], own_rules: line.own_rules ?? "", know_caller_number: line.know_caller_number !== false,
+    interrupt_greeting: line.interrupt_greeting !== false,
+    silence_followup: line.silence_followup === true, silence_checkin: line.silence_checkin ?? "", silence_goodbye: line.silence_goodbye ?? "",
+    language: line.language ?? "auto", speech_pace: line.speech_pace ?? "normal", keyterms: line.keyterms ?? "", pronunciations: line.pronunciations ?? [],
+    text_back: line.text_back === true, text_back_message: line.text_back_message ?? "",
+  };
+}
+
+// The sections of the Configuration and Speech tabs, and when each counts as
+// done (the owner has filled it in). A tab is done when its required sections are.
+export const ASSISTANT_SECTIONS = {
+  configuration: [
+    { id: "who", label: "Name and instructions", required: true },
+    { id: "greeting", label: "Welcome message", required: false },
+    { id: "rules", label: "Rules and tools", required: false },
+    { id: "missed", label: "Missed calls", required: false },
+  ],
+  speech: [
+    { id: "voice", label: "Voice", required: true },
+    { id: "pacing", label: "Speed and silence", required: false },
+    { id: "words", label: "Words and language", required: false },
+  ],
+} as const;
+export type AssistantTab = keyof typeof ASSISTANT_SECTIONS;
+
+export function sectionDone(id: string, s: AssistantSettings) {
+  switch (id) {
+    case "who": return Boolean(s.assistant_name.trim() && s.about.trim());
+    case "greeting": return Boolean(s.greeting.trim());
+    case "rules": return s.guardrails.length > 0 || Boolean(s.own_rules.trim());
+    case "missed": return s.text_back;
+    case "voice": return Boolean(s.voice);
+    case "pacing": return s.speech_pace !== "normal" || s.silence_followup;
+    case "words": return Boolean(s.keyterms.trim()) || s.language !== "auto" || s.pronunciations.some((p) => p.word.trim() && p.say.trim());
+    default: return false;
+  }
+}
+export function tabDone(tab: AssistantTab, s: AssistantSettings) {
+  return ASSISTANT_SECTIONS[tab].every((x) => !x.required || sectionDone(x.id, s));
 }

@@ -1,16 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Phone } from "lucide-react";
+import { ArrowLeft, Check, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AssistantForm } from "@/components/redial/assistant/assistant-form";
 import { GuidedSetup } from "@/components/redial/assistant/guided-setup";
 import { TryItLive } from "@/components/redial/assistant/try-it-live";
 import { Insights } from "@/components/redial/assistant/insights";
-import { LinkTabs } from "@/components/shell/link-tabs";
 import { PageTitle } from "@/components/shell/page-title";
 import { getMyProfile, requireUser } from "@/lib/data";
 import { assistantInsights, lineDetail, lineProtectionData, myLines } from "@/lib/redial/data";
-import { textBackFrom } from "@/lib/redial/assistant-options";
+import { settingsFromLine, tabDone, textBackFrom } from "@/lib/redial/assistant-options";
 import { STATUS_LABEL, allows, type Call } from "@/lib/redial/types";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +64,8 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
               ))}
             </nav>
           )}
+          {/* The settings tabs put "See what callers hear" here, next to Try it live. */}
+          <span id="assistant-actions" className="contents" />
           {line?.access.owner && <TryItLive lineId={line.id} name={line.assistant_name} />}
           <Button variant="outline" size="sm" nativeButton={false} render={<Link href={line ? `/calls?line=${line.id}` : "/calls"} />}><Phone /> Open Dialpad</Button>
         </div>
@@ -74,7 +75,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <p className="rounded-2xl border p-4 text-sm text-muted-foreground">Only a line&apos;s owner can change its assistant. You can still see its calls in the Dialpad.</p>
       ) : (
         <>
-          <LinkTabs label="Assistant" tabs={TABS.map((t) => ({ href: `/agents/ai/assistant?tab=${t.id}${lineQuery}`, label: t.label, defaultTab: t.id === start }))} />
+          <TabBar current={current} lineQuery={lineQuery} done={{ setup: !fresh, configuration: tabDone("configuration", settingsFromLine(line)), speech: tabDone("speech", settingsFromLine(line)) }} />
           {current === "setup" && <GuidedSetup key={line.id} line={line} ownerFirst={ownerFirst} dialpad={`/calls?line=${line.id}`} allSettings={`/agents/ai/assistant?tab=configuration${lineQuery}`} />}
           {(current === "configuration" || current === "speech") && <AssistantForm key={`${line.id}-${current}`} line={line} ownerFirst={ownerFirst} textFrom={textBackFrom(profile.company, ownerFirst)} section={current} protection={protection} />}
           {current === "calls" && <CallLog calls={calls} lineId={line.id} />}
@@ -82,6 +83,23 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         </>
       )}
     </div>
+  );
+}
+
+// Recording Studio style tabs. Setup, Configuration and Speech show a check
+// once they're done; each one can still be opened to change it.
+function TabBar({ current, lineQuery, done }: { current: Tab; lineQuery: string; done: Partial<Record<Tab, boolean>> }) {
+  return (
+    <nav aria-label="Assistant" className="flex w-full gap-1 overflow-x-auto rounded-lg border bg-muted/40 p-1 [scrollbar-width:none] sm:w-fit">
+      {TABS.map((t) => (
+        <Link key={t.id} href={`/agents/ai/assistant?tab=${t.id}${lineQuery}`} aria-current={t.id === current ? "page" : undefined}
+          className={cn("flex shrink-0 items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap sm:px-4",
+            t.id === current ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+          {t.label}
+          {done[t.id] && <span className="flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-label="Done"><Check className="size-2.5" /></span>}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

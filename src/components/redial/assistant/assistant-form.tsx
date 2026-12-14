@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useSyncExternalStore, useTransition } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Check, Eye, Plus, X } from "lucide-react";
+import { ArrowRight, Check, Eye, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,31 +14,22 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { saveAssistant } from "@/lib/redial/actions";
 import { defaultGreeting } from "@/lib/redial/assistant";
-import { GUARDRAILS, LANGUAGES, PACES, defaultTextBack, textBackBody, type AssistantSettings } from "@/lib/redial/assistant-options";
+import { ASSISTANT_SECTIONS, GUARDRAILS, LANGUAGES, PACES, defaultTextBack, sectionDone, settingsFromLine, textBackBody, type AssistantSettings } from "@/lib/redial/assistant-options";
 import { segmentsOf } from "@/lib/sms/pricing";
 import { VOICES, type Line } from "@/lib/redial/types";
 import { cn } from "@/lib/utils";
 import { VoicePicker } from "./voice-picker";
 
-function fromLine(line: Line): AssistantSettings {
-  return {
-    assistant_name: line.assistant_name, voice: line.voice, greeting: line.greeting ?? "", about: line.about ?? "", max_seconds: line.max_seconds,
-    guardrails: line.guardrails ?? [], own_rules: line.own_rules ?? "", know_caller_number: line.know_caller_number !== false,
-    interrupt_greeting: line.interrupt_greeting !== false,
-    silence_followup: line.silence_followup === true, silence_checkin: line.silence_checkin ?? "", silence_goodbye: line.silence_goodbye ?? "",
-    language: line.language ?? "auto", speech_pace: line.speech_pace ?? "normal", keyterms: line.keyterms ?? "", pronunciations: line.pronunciations ?? [],
-    text_back: line.text_back === true, text_back_message: line.text_back_message ?? "",
-  };
-}
-
 // The AI Call Assistant's settings, one tab at a time: Configuration (who it
 // is, what it says and the rules it follows) and Speech (how it sounds).
 // Plain words and roomy controls: anyone should be able to set this up.
 export function AssistantForm({ line, ownerFirst, textFrom, section, protection }: { line: Line; ownerFirst: string; textFrom: string; section: "configuration" | "speech"; protection: boolean }) {
-  const [s, setS] = useState(() => fromLine(line));
+  const [s, setS] = useState(() => settingsFromLine(line));
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
   const [preview, setPreview] = useState(false);
+  // The preview button sits in the page header, next to Try it live.
+  const actions = useSyncExternalStore(noSubscribe, () => document.getElementById("assistant-actions"), () => null);
   const set = (patch: Partial<AssistantSettings>) => { setS((x) => ({ ...x, ...patch })); setMsg({}); };
   const save = () => start(async () => setMsg(await saveAssistant(line.id, s)));
   const name = s.assistant_name.trim() || line.assistant_name;
@@ -46,15 +38,12 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
   const paceAt = Math.max(0, PACES.findIndex((p) => p.id === s.speech_pace));
   const pace = PACES[paceAt];
   const textBack = textBackBody(s.text_back_message, textFrom);
+  const sections = ASSISTANT_SECTIONS[section];
+  const [at, setAt] = useState(0);
+  const next = sections[at + 1];
   const toggleRail = (id: string) => set({ guardrails: s.guardrails.includes(id) ? s.guardrails.filter((g) => g !== id) : [...s.guardrails, id] });
-
-  return (
-    <div className="max-w-3xl">
-      <div className="space-y-10">
-        <div className="flex justify-end">
-          <Button variant="outline" onClick={() => setPreview(true)}><Eye /> What callers hear</Button>
-        </div>
-        {section === "configuration" ? (
+  const bodies: Record<string, React.ReactNode> = {
+    who: (
           <>
             <Field id="as-name" label="Assistant's name" help="Callers hear this name. Pick anything you like.">
               <Input id="as-name" className="h-11 max-w-md text-base md:text-base" maxLength={40} value={s.assistant_name} onChange={(e) => set({ assistant_name: e.target.value })} />
@@ -65,6 +54,26 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
                 placeholder={"e.g. I run a roofing company. Always put through calls about active jobs or storm damage. I'm not interested in solar, insurance or marketing offers. My wife is Sarah."} />
             </Field>
 
+            <section className="space-y-3">
+              <Heading title="Model" help={`The AI that powers ${name}.`} />
+              <p className="w-fit rounded-xl border bg-muted/30 px-4 py-2.5 text-sm">Grok Voice (latest) · the newest xAI voice model</p>
+            </section>
+          </>
+    ),
+    greeting: (
+          <>
+            <section className="space-y-3">
+              <Field id="as-greeting" label="Welcome message" help={`The first thing callers hear. Leave it blank to use the one shown. ${name} always says it's an AI if asked.`}>
+                <Textarea id="as-greeting" rows={3} maxLength={500} className="text-base md:text-base" value={s.greeting}
+                  placeholder={defaultGreeting({ assistant_name: name }, ownerFirst)} onChange={(e) => set({ greeting: e.target.value })} />
+              </Field>
+              <Toggle label="Caller can interrupt" help="When on, a caller who starts talking stops the welcome message. When off, callers hear all of it first."
+                checked={s.interrupt_greeting} onChange={(v) => set({ interrupt_greeting: v })} />
+            </section>
+          </>
+    ),
+    rules: (
+          <>
             <section className="space-y-3">
               <Heading title="Guardrails" help={`Rules ${name} always follows. Tap to turn one on or off. ${name} already sends emergencies to 911 and never shares your private details.`} />
               <div className="flex flex-wrap gap-2">
@@ -81,20 +90,6 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
               <Label htmlFor="as-rules" className="pt-2 text-sm font-medium">Your own rules <span className="font-normal text-muted-foreground">(optional)</span></Label>
               <Textarea id="as-rules" rows={3} maxLength={2000} className="text-base md:text-base" value={s.own_rules} onChange={(e) => set({ own_rules: e.target.value })}
                 placeholder="e.g. Never tell callers my office address. Always ask for a callback time." />
-            </section>
-
-            <section className="space-y-3">
-              <Heading title="Model" help={`The AI that powers ${name}.`} />
-              <p className="w-fit rounded-xl border bg-muted/30 px-4 py-2.5 text-sm">Grok Voice (latest) · the newest xAI voice model</p>
-            </section>
-
-            <section className="space-y-3">
-              <Field id="as-greeting" label="Welcome message" help={`The first thing callers hear. Leave it blank to use the one shown. ${name} always says it's an AI if asked.`}>
-                <Textarea id="as-greeting" rows={3} maxLength={500} className="text-base md:text-base" value={s.greeting}
-                  placeholder={defaultGreeting({ assistant_name: name }, ownerFirst)} onChange={(e) => set({ greeting: e.target.value })} />
-              </Field>
-              <Toggle label="Caller can interrupt" help="When on, a caller who starts talking stops the welcome message. When off, callers hear all of it first."
-                checked={s.interrupt_greeting} onChange={(v) => set({ interrupt_greeting: v })} />
             </section>
 
             <Toggle label="Know caller's phone number" help={`When on, ${name} sees the caller ID and can check it's the best number to call back.`}
@@ -118,6 +113,13 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
             </section>
 
             <section className="space-y-3">
+              <Heading title="Connectors and files" help={`Coming soon: let ${name} check your calendar and contacts, and answer from your own documents.`} />
+            </section>
+          </>
+    ),
+    missed: (
+          <>
+            <section className="space-y-3">
               <Heading title="When you miss a call" help="If nobody answers, or the caller leaves a voicemail, Redial can text them right away from this number so you don't lose them." />
               <Toggle label="Text back missed calls" help="One text per caller per day. Never to blocked numbers, scam calls, landlines, or anyone who replied STOP."
                 checked={s.text_back} onChange={(v) => set({ text_back: v })} />
@@ -135,18 +137,18 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
                 </div>
               )}
             </section>
-
-            <section className="space-y-3">
-              <Heading title="Connectors and files" help={`Coming soon: let ${name} check your calendar and contacts, and answer from your own documents.`} />
-            </section>
           </>
-        ) : (
+    ),
+    voice: (
           <>
             <section className="space-y-3">
               <Heading title="Voice" help="Press play to hear each voice, then pick the one you like. Eve and Leo have British accents." />
               <VoicePicker value={s.voice} onChange={(v) => set({ voice: v })} />
             </section>
-
+          </>
+    ),
+    pacing: (
+          <>
             <section className="space-y-3">
               <Heading title="Speaking speed" help={`How quickly ${name} talks.`} />
               <div className="max-w-md space-y-2 rounded-xl border bg-card p-4">
@@ -183,7 +185,10 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
                 </div>
               )}
             </section>
-
+          </>
+    ),
+    words: (
+          <>
             <Field id="as-keyterms" label="Keyterms" help={`Names and words callers often say, so ${name} hears and spells them right. Separate them with commas.`}>
               <Textarea id="as-keyterms" rows={2} maxLength={1000} className="text-base md:text-base" value={s.keyterms} onChange={(e) => set({ keyterms: e.target.value })}
                 placeholder="e.g. Qallus, Dr. Nguyen, Scottsdale, Sarah" />
@@ -211,9 +216,20 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
               )}
             </section>
           </>
-        )}
-        <div className="flex items-center gap-3">
+    ),
+  };
+  const body = bodies[sections[at].id];
+
+  return (
+    <div className="max-w-3xl">
+      <div className="space-y-10">
+        <SectionTabs label={section === "configuration" ? "Configuration sections" : "Speech sections"} at={at} onPick={setAt}
+          sections={sections.map((x) => ({ label: x.label, done: sectionDone(x.id, s) }))} />
+        {actions && createPortal(<Button variant="outline" size="sm" onClick={() => setPreview(true)}><Eye /> See what callers hear</Button>, actions)}
+        {body}
+        <div className="flex flex-wrap items-center gap-3">
           <Button size="lg" className="h-11 px-6 text-base" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save"}</Button>
+          {next && <Button size="lg" variant="outline" className="h-11 px-5 text-base" onClick={() => setAt(at + 1)}>Next: {next.label} <ArrowRight /></Button>}
           {(msg.ok || msg.error) && <p className={msg.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{msg.error ?? msg.ok}</p>}
         </div>
       </div>
@@ -276,5 +292,25 @@ function ToolRow({ title, detail, on, manage }: { title: string; detail: string;
       <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", on ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-muted text-muted-foreground")}>{on ? "On" : "Off"}</span>
       {manage && <span className="w-full text-sm text-muted-foreground sm:w-auto">{manage}</span>}
     </li>
+  );
+}
+
+const noSubscribe = () => () => {};
+
+// Recording Studio style section tabs: a number turns into a check once the
+// section is filled in; any tab can be opened again to edit it.
+function SectionTabs({ label, sections, at, onPick }: { label: string; sections: { label: string; done: boolean }[]; at: number; onPick: (i: number) => void }) {
+  return (
+    <div role="tablist" aria-label={label} className="flex w-full gap-1 overflow-x-auto rounded-lg border bg-muted/40 p-1 [scrollbar-width:none] sm:w-fit">
+      {sections.map((x, i) => (
+        <button key={x.label} type="button" role="tab" aria-selected={at === i} onClick={() => onPick(i)}
+          className={cn("flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap", at === i ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+          <span className={cn("flex size-5 items-center justify-center rounded-full text-[11px]", x.done ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
+            {x.done ? <Check className="size-3" aria-label="Done" /> : i + 1}
+          </span>
+          {x.label}
+        </button>
+      ))}
+    </div>
   );
 }
