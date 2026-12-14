@@ -30,7 +30,7 @@ test("an old Drum Machine pattern opens as layers, skipping empty instruments", 
   const empty = Array.from({ length: 16 }, () => null);
   const b = fromSaved({ bpm: 120, drums: { kick: row([0, 8]) }, melodic: { piano: ["C3", ...empty.slice(1)], guitar: empty, bass: empty, synth: empty } });
   assert.equal(b.bpm, 120);
-  assert.deepEqual(b.layers.map((l) => (l.kind === "drums" ? "drums" : l.instrument)), ["drums", "piano"]);
+  assert.deepEqual(b.layers.map((l) => (l.kind === "drums" ? "drums" : l.kind === "bed" ? l.bed : l.instrument)), ["drums", "piano"]);
   assert.deepEqual((b.layers[0] as DrumLayer).hits.kick, [0, 8]);
   assert.equal(fromPattern({}).layers.length, 1);
 });
@@ -86,4 +86,19 @@ test("the percussion kit names its rows and saves", async () => {
   d.hits.snare = [3];
   const back = fromSaved(JSON.parse(JSON.stringify(toSaved({ version: 2, bpm: 100, bars: 1, layers: [d] }))));
   assert.equal(back.layers[0].kind === "drums" && back.layers[0].kit, "percussion");
+});
+
+test("background beds save, reopen and survive length changes", async () => {
+  const { newBedLayer, fromSaved, toSaved, setBars, emptied, layerCount } = await import("./beat.ts");
+  const bed = { ...newBedLayer("rain"), level: 0.3, muted: true };
+  const b = { version: 2 as const, bpm: 80, bars: 2, layers: [bed] };
+  const back = fromSaved(JSON.parse(JSON.stringify(toSaved(b))));
+  const l = back.layers[0];
+  assert.equal(l.kind === "bed" && l.bed, "rain");
+  assert.equal(l.level, 0.3);
+  assert.equal(l.muted, true);
+  assert.deepEqual(setBars(b, 8).layers[0], bed);
+  assert.equal(emptied(bed), bed);
+  assert.equal(layerCount(bed), 1);
+  assert.equal(fromSaved({ version: 2, bpm: 80, bars: 1, layers: [{ k: "b", b: "lava", n: "", v: 1 }] }).layers.length, 0);
 });

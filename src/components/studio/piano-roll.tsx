@@ -11,10 +11,13 @@ import { cn } from "@/lib/utils";
 // Several notes on one step make a chord.
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 export const ROLL_NOTES = Array.from({ length: 61 }, (_, i) => `${NAMES[i % 12]}${1 + Math.floor(i / 12)}`).reverse(); // C6 at the top
-const ROW = 14;
+/** Default note row height in pixels (each layer has a Note size slider). */
+export const ROW = 18;
 
-export function PianoRoll({ layer, home, steps, cell, noteLen, playStep, onChange, onPreview }: {
+export function PianoRoll({ layer, home, row = ROW, steps, cell, noteLen, playStep, onChange, onPreview }: {
   layer: NoteLayer;
+  /** Note row height in pixels. */
+  row?: number;
   /** The note to open at when the layer is empty. */
   home: string;
   steps: number;
@@ -35,7 +38,7 @@ export function PianoRoll({ layer, home, steps, cell, noteLen, playStep, onChang
     const rows = layer.notes.map((n) => rowOf(n.note)).filter((r) => r >= 0);
     const mid = rows.length ? (Math.min(...rows) + Math.max(...rows)) / 2 : rowOf(home);
     // After the panels have their sizes.
-    const id = requestAnimationFrame(() => { box.scrollTop = Math.max(0, mid * ROW - box.clientHeight / 2); });
+    const id = requestAnimationFrame(() => { box.scrollTop = Math.max(0, mid * row - box.clientHeight / 2); });
     return () => cancelAnimationFrame(id);
     // Only when the layer first appears.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,7 +49,7 @@ export function PianoRoll({ layer, home, steps, cell, noteLen, playStep, onChang
     if (ro || e.target !== e.currentTarget) return;
     const r = e.currentTarget.getBoundingClientRect();
     const step = Math.floor((e.clientX - r.left) / cell);
-    const note = ROLL_NOTES[Math.floor((e.clientY - r.top) / ROW)];
+    const note = ROLL_NOTES[Math.floor((e.clientY - r.top) / row)];
     if (!note || step < 0 || step >= steps) return;
     if (layer.notes.some((n) => n.note === note && n.step === step)) return;
     onPreview(note);
@@ -75,28 +78,36 @@ export function PianoRoll({ layer, home, steps, cell, noteLen, playStep, onChang
 
   return (
     <div ref={ref} className="flex w-max min-w-full">
+      {/* A keyboard down the side: black keys dark and shorter, click a key to hear it. */}
       <div className="sticky left-0 z-20 w-44 shrink-0 border-r bg-background">
-        {ROLL_NOTES.map((note) => (
-          <button key={note} type="button" onClick={() => onPreview(note)} style={{ height: ROW }}
-            className={cn("block w-full pr-2 text-right text-[10px] leading-none", isSharp(note) ? "bg-muted/60 text-muted-foreground/70" : "text-muted-foreground", note.startsWith("C") && !isSharp(note) && "font-semibold text-foreground")}>
-            {note}
-          </button>
-        ))}
+        {ROLL_NOTES.map((note) => {
+          const black = isSharp(note);
+          const c = note.startsWith("C") && !black;
+          return (
+            <button key={note} type="button" onClick={() => onPreview(note)} style={{ height: row }} title={`${note}: hear it`}
+              className="flex w-full items-stretch border-b border-border/50 text-left leading-none hover:bg-primary/10">
+              <span className={cn("flex items-center px-2", row >= 16 ? "text-[11px]" : "text-[9px]",
+                black ? "w-[62%] rounded-r-sm bg-foreground/80 text-background" : "w-full text-foreground/80", c && "font-semibold text-foreground")}>
+                {row >= 12 || c ? note : ""}
+              </span>
+            </button>
+          );
+        })}
       </div>
       <div
         onPointerDown={add}
         className={cn("relative shrink-0", ro ? "cursor-not-allowed" : "cursor-cell")}
         style={{
           width: steps * cell,
-          height: ROLL_NOTES.length * ROW,
+          height: ROLL_NOTES.length * row,
           backgroundImage: [
             `repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px ${cell}px)`,
             `repeating-linear-gradient(to right, color-mix(in oklab, var(--foreground) 25%, transparent) 0 1px, transparent 1px ${cell * 4}px)`,
-            `repeating-linear-gradient(to bottom, transparent 0 ${ROW - 1}px, color-mix(in oklab, var(--border) 60%, transparent) ${ROW - 1}px ${ROW}px)`,
+            `repeating-linear-gradient(to bottom, transparent 0 ${row - 1}px, color-mix(in oklab, var(--border) 60%, transparent) ${row - 1}px ${row}px)`,
           ].join(","),
         }}
       >
-        {ROLL_NOTES.map((note, r) => isSharp(note) && <div key={note} className="pointer-events-none absolute inset-x-0 bg-muted/50" style={{ top: r * ROW, height: ROW }} />)}
+        {ROLL_NOTES.map((note, r) => isSharp(note) && <div key={note} className="pointer-events-none absolute inset-x-0 bg-muted/50" style={{ top: r * row, height: row }} />)}
         {playStep >= 0 && <div className="pointer-events-none absolute inset-y-0 bg-primary/10" style={{ left: playStep * cell, width: cell }} />}
         {layer.notes.map((n, i) => {
           const r = rowOf(n.note);
@@ -106,7 +117,8 @@ export function PianoRoll({ layer, home, steps, cell, noteLen, playStep, onChang
               onPointerDown={(e) => e.stopPropagation()}
               onClick={() => set(layer.notes.filter((_, j) => j !== i))}
               className={cn("absolute rounded-[3px] border border-primary-foreground/30 bg-primary text-left disabled:cursor-not-allowed", layer.muted && "opacity-40")}
-              style={{ top: r * ROW + 1, height: ROW - 2, left: n.step * cell + 1, width: n.len * cell - 2 }}>
+              style={{ top: r * row + 1, height: row - 2, left: n.step * cell + 1, width: n.len * cell - 2 }}>
+              {row >= 14 && n.len * cell >= 34 && <span className="pointer-events-none absolute inset-y-0 left-1.5 flex items-center text-[10px] font-medium leading-none text-primary-foreground">{n.note}</span>}
               {!ro && <span onPointerDown={(e) => stretch(e, i)} onClick={(e) => e.stopPropagation()} className="absolute inset-y-0 right-0 w-2 cursor-ew-resize rounded-r-[3px] bg-primary-foreground/25" />}
             </button>
           );

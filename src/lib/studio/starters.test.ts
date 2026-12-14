@@ -16,13 +16,13 @@ test("every starter is a valid beat that saves and reopens unchanged", () => {
     assert.ok(b.layers.length > 0, s.id);
     for (const l of b.layers) {
       assert.ok(layerCount(l) > 0, `${s.id} ${l.name} is empty`);
-      if (l.kind !== "drums") {
+      if (l.kind === "melodic" || l.kind === "recorded") {
         for (const n of l.notes) {
           assert.ok(n.step >= 0 && n.step + n.len <= steps, `${s.id} ${l.name} note past the end`);
           const oct = Number(n.note.slice(-1));
           assert.ok(oct >= 1 && oct <= 5 || n.note === "C6", `${s.id} ${l.name} ${n.note} off the piano roll`);
         }
-      } else {
+      } else if (l.kind === "drums") {
         for (const hits of Object.values(l.hits)) for (const h of hits) assert.ok(h >= 0 && h < steps, `${s.id} hit past the end`);
       }
     }
