@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Pick } from "@/components/ui/pick";
 import { fromPattern, fromSaved, renderBeat, starterBeat, toSaved, type Beat } from "@/lib/studio/beat";
 import { newTrack, type Track } from "@/lib/studio/mix";
+import { STARTERS, starterById } from "@/lib/studio/starters";
 import type { StudioAudio } from "@/lib/studio/types";
 import { encodeWav } from "@/lib/studio/wav";
 
@@ -34,6 +35,19 @@ export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSa
     setBeatName(a.name);
     setMsg({ text: `Opened "${a.name}". Saving makes a new copy.` });
   }
+
+  function openStarter(id: string) {
+    const s = starterById(id);
+    if (!s) return;
+    setBeat(s.build());
+    setBeatName("");
+    setMsg({ text: `Started from "${s.label}". ${s.hint} Add layers on top, or change anything.` });
+  }
+
+  const starterPick = (className: string) => (
+    <Pick label="Start from a starter beat" className={className} value="" onChange={openStarter}
+      options={[{ value: "", label: "Start from a starter beat…" }, ...STARTERS.map((s) => ({ value: s.id, label: s.label }))]} />
+  );
 
   async function addToMix() {
     setBusy("mix");
@@ -80,12 +94,14 @@ export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSa
             <CardTitle>Beat maker</CardTitle>
             <CardDescription>Build a beat in layers: drums, piano, guitar, bass and synth. Describe one for AI to write, or tap it in yourself.</CardDescription>
           </div>
+          {starterPick("hidden w-60 sm:flex")}
           {savedBeats.length > 0 && (
             <Pick label="Open a saved beat" className="hidden w-48 sm:flex" value="" onChange={openBeat}
               options={[{ value: "", label: "Open a saved beat…" }, ...savedBeats.map((a) => ({ value: a.id, label: a.name }))]} />
           )}
         </CardHeader>
         <CardContent className="space-y-4">
+          {starterPick("sm:hidden")}
           {savedBeats.length > 0 && (
             <Pick label="Open a saved beat" className="sm:hidden" value="" onChange={openBeat}
               options={[{ value: "", label: "Open a saved beat…" }, ...savedBeats.map((a) => ({ value: a.id, label: a.name }))]} />
