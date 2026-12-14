@@ -65,6 +65,7 @@ export async function saveAssistant(lineId: string, a: AssistantSettings): Promi
     guardrails: GUARDRAILS.map((g) => g.id).filter((id) => a.guardrails.includes(id)),
     own_rules: a.own_rules.trim().slice(0, 2000) || null,
     know_caller_number: Boolean(a.know_caller_number), interrupt_greeting: Boolean(a.interrupt_greeting), silence_followup: Boolean(a.silence_followup),
+    silence_checkin: a.silence_checkin.trim().slice(0, 200) || null, silence_goodbye: a.silence_goodbye.trim().slice(0, 200) || null,
     language: LANGUAGES.some((l) => l.id === a.language) ? a.language : "auto",
     speech_pace: PACES.some((p) => p.id === a.speech_pace) ? a.speech_pace : "normal",
     keyterms: a.keyterms.trim().slice(0, 1000) || null,

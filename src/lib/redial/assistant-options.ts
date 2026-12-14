@@ -45,7 +45,8 @@ export function textBackBody(message: string | null | undefined, from: string) {
 
 export type AssistantSettings = {
   assistant_name: string; voice: string; greeting: string; about: string; max_seconds: number;
-  guardrails: string[]; own_rules: string; know_caller_number: boolean; interrupt_greeting: boolean; silence_followup: boolean;
+  guardrails: string[]; own_rules: string; know_caller_number: boolean; interrupt_greeting: boolean;
+  silence_followup: boolean; silence_checkin: string; silence_goodbye: string;
   language: string; speech_pace: string; keyterms: string; pronunciations: Pronunciation[];
   text_back: boolean; text_back_message: string;
 };

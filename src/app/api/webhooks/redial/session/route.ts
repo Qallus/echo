@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     return Response.json({
       callId: id, xaiKey, model: "grok-voice-latest", voice: line.voice, maxSeconds: TRY_SECONDS, browser: true,
       instructions: `${instructions(line as Line, first, null, false)}\n\nThis is a practice call: ${first} is testing you from the Redial dashboard and may pretend to be any kind of caller. Treat them exactly like a real caller.`,
-      tools: tools(false), interruptGreeting: line.interrupt_greeting !== false, silenceFollowup: line.silence_followup === true,
+      tools: tools(false), interruptGreeting: line.interrupt_greeting !== false, ...silence(line as Line),
     });
   }
   const { data: call } = await db.from("redial_calls").select("id, status, from_number, owner_id, stir_verstat, line_type, risk_signals, line:redial_lines(*)").eq("id", id).maybeSingle();
@@ -64,6 +64,14 @@ export async function POST(req: Request) {
       + (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : ""),
     tools: tools(canConnect, protect),
     // Gateway behavior from the assistant's settings (older gateways ignore these).
-    interruptGreeting: line.interrupt_greeting !== false, silenceFollowup: line.silence_followup === true,
+    interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
   });
+}
+
+// Follow up after silence, with the owner's own words when they wrote some.
+function silence(line: Line) {
+  return {
+    silenceFollowup: line.silence_followup === true,
+    silenceCheckin: line.silence_checkin?.trim() || null, silenceGoodbye: line.silence_goodbye?.trim() || null,
+  };
 }

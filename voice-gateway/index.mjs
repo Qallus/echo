@@ -201,9 +201,11 @@ wss.on("connection", (tw) => {
     quietTimer = setTimeout(() => {
       if (responding || callerSpeaking || ending || stopped || finished) return;
       nudges++;
+      // The owner's own words when they wrote some (silenceCheckin / silenceGoodbye).
+      const say = (words) => (words ? ` Say exactly this: "${words}"` : "");
       const text = nudges <= 2
-        ? "(The caller has been quiet for a while. Gently check whether they're still there, in one short sentence.)"
-        : "(No one has answered for a while. Save the call details, say a brief goodbye, and end the call.)";
+        ? `(The caller has been quiet for a while. Gently check whether they're still there, in one short sentence.${say(session.silenceCheckin)})`
+        : `(No one has answered for a while. Save the call details, say a brief goodbye, and end the call.${say(session.silenceGoodbye)})`;
       toXai({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
       toXai({ type: "response.create" });
     }, 8000);

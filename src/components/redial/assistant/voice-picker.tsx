@@ -35,25 +35,19 @@ export function VoicePicker({ value, onChange, className }: { value: string; onC
 
   return (
     <div className={className}>
-      <div role="radiogroup" aria-label="Voice" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div role="radiogroup" aria-label="Voice" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
         {VOICES.map((v) => {
           const on = value === v.id, busy = loading === v.id, live = playing === v.id;
           return (
-            <div key={v.id} className={cn("flex items-stretch overflow-hidden rounded-2xl border transition-colors", on ? "border-foreground bg-muted/50" : "hover:bg-muted/30")}>
+            <div key={v.id} className={cn("relative flex items-center gap-2 rounded-xl border bg-card py-2 pr-2 pl-3 transition-colors", on ? "border-primary ring-1 ring-primary" : "hover:bg-muted/40")}>
               <button type="button" role="radio" aria-checked={on} onClick={() => { onChange(v.id); play(v.id); }}
-                className="flex min-h-20 flex-1 items-center gap-3 p-4 text-left">
-                <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border", on && "border-foreground bg-foreground text-background")}>
-                  {on && <Check className="size-4" aria-hidden />}
-                </span>
-                <span>
-                  <span className="block text-base font-semibold">{v.label}</span>
-                  <span className="block text-sm text-muted-foreground">{v.detail}</span>
-                </span>
+                className="min-w-0 flex-1 text-left after:absolute after:inset-0 after:rounded-xl">
+                <span className="flex items-center gap-1.5 text-sm font-semibold">{v.label}{on && <Check className="size-3.5 text-primary" aria-hidden />}</span>
+                <span className="block text-xs leading-snug text-muted-foreground">{v.detail}</span>
               </button>
-              <button type="button" onClick={() => (live || busy ? stop() : play(v.id))} aria-label={live ? `Stop ${v.label}` : `Play ${v.label}`}
-                className="flex w-20 shrink-0 flex-col items-center justify-center gap-1 border-l text-xs font-medium hover:bg-muted/60">
-                {busy ? <Loader2 className="size-6 animate-spin" /> : live ? <Square className="size-5 fill-current" /> : <Play className="size-6 fill-current" />}
-                {busy ? "Loading" : live ? "Stop" : "Listen"}
+              <button type="button" onClick={() => (live || busy ? stop() : play(v.id))} aria-label={live ? `Stop ${v.label}` : `Play ${v.label}`} title={live ? "Stop" : "Listen"}
+                className={cn("relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border transition-colors hover:bg-muted", live && "border-primary text-primary")}>
+                {busy ? <Loader2 className="size-3.5 animate-spin" /> : live ? <Square className="size-3 fill-current" /> : <Play className="size-3.5 translate-x-px" />}
               </button>
             </div>
           );

@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Eye, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pick } from "@/components/ui/pick";
+import { ResponsivePanel } from "@/components/ui/responsive-panel";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { saveAssistant } from "@/lib/redial/actions";
@@ -21,7 +23,8 @@ function fromLine(line: Line): AssistantSettings {
   return {
     assistant_name: line.assistant_name, voice: line.voice, greeting: line.greeting ?? "", about: line.about ?? "", max_seconds: line.max_seconds,
     guardrails: line.guardrails ?? [], own_rules: line.own_rules ?? "", know_caller_number: line.know_caller_number !== false,
-    interrupt_greeting: line.interrupt_greeting !== false, silence_followup: line.silence_followup === true,
+    interrupt_greeting: line.interrupt_greeting !== false,
+    silence_followup: line.silence_followup === true, silence_checkin: line.silence_checkin ?? "", silence_goodbye: line.silence_goodbye ?? "",
     language: line.language ?? "auto", speech_pace: line.speech_pace ?? "normal", keyterms: line.keyterms ?? "", pronunciations: line.pronunciations ?? [],
     text_back: line.text_back === true, text_back_message: line.text_back_message ?? "",
   };
@@ -34,18 +37,23 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
   const [s, setS] = useState(() => fromLine(line));
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
+  const [preview, setPreview] = useState(false);
   const set = (patch: Partial<AssistantSettings>) => { setS((x) => ({ ...x, ...patch })); setMsg({}); };
   const save = () => start(async () => setMsg(await saveAssistant(line.id, s)));
   const name = s.assistant_name.trim() || line.assistant_name;
   const greeting = s.greeting.trim() || defaultGreeting({ assistant_name: name }, ownerFirst);
   const voice = VOICES.find((v) => v.id === s.voice);
-  const pace = PACES.find((p) => p.id === s.speech_pace);
+  const paceAt = Math.max(0, PACES.findIndex((p) => p.id === s.speech_pace));
+  const pace = PACES[paceAt];
   const textBack = textBackBody(s.text_back_message, textFrom);
   const toggleRail = (id: string) => set({ guardrails: s.guardrails.includes(id) ? s.guardrails.filter((g) => g !== id) : [...s.guardrails, id] });
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="max-w-3xl">
       <div className="space-y-10">
+        <div className="flex justify-end">
+          <Button variant="outline" onClick={() => setPreview(true)}><Eye /> What callers hear</Button>
+        </div>
         {section === "configuration" ? (
           <>
             <Field id="as-name" label="Assistant's name" help="Callers hear this name. Pick anything you like.">
@@ -135,37 +143,55 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
         ) : (
           <>
             <section className="space-y-3">
-              <Heading title="Voice" help="Press Listen to hear each voice, then pick the one you like." />
+              <Heading title="Voice" help="Press play to hear each voice, then pick the one you like. Eve and Leo have British accents." />
               <VoicePicker value={s.voice} onChange={(v) => set({ voice: v })} />
             </section>
 
             <section className="space-y-3">
               <Heading title="Speaking speed" help={`How quickly ${name} talks.`} />
-              <div role="radiogroup" aria-label="Speaking speed" className="grid gap-3 sm:grid-cols-3">
-                {PACES.map((p) => {
-                  const on = s.speech_pace === p.id;
-                  return (
-                    <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => set({ speech_pace: p.id })}
-                      className={cn("rounded-2xl border p-4 text-left transition-colors", on ? "border-foreground bg-muted/50" : "hover:bg-muted/30")}>
-                      <span className="block text-base font-semibold">{p.label}</span>
-                      <span className="block text-sm text-muted-foreground">{p.detail}</span>
-                    </button>
-                  );
-                })}
+              <div className="max-w-md space-y-2 rounded-xl border bg-card p-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-semibold">{pace.label}</span>
+                  <span className="text-xs text-muted-foreground">{pace.detail}</span>
+                </div>
+                <Slider aria-label="Speaking speed" min={0} max={PACES.length - 1} step={1} value={paceAt} onValueChange={(i) => set({ speech_pace: PACES[i].id })} />
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  {PACES.map((p) => (
+                    <button key={p.id} type="button" onClick={() => set({ speech_pace: p.id })} className={cn("hover:text-foreground", p.id === pace.id && "font-medium text-foreground")}>{p.label}</button>
+                  ))}
+                </div>
               </div>
             </section>
 
-            <Field id="as-lang" label="Language" help={`The language ${name} speaks. Automatic answers in whatever language the caller uses.`}>
-              <Pick id="as-lang" label="Language" className="max-w-sm" value={s.language} onChange={(v) => set({ language: v })}
-                options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} />
-            </Field>
-
-            <Toggle label="Follow up after silence" help={`When on, ${name} gently checks in if the caller goes quiet, and politely ends the call if no one answers.`}
-              checked={s.silence_followup} onChange={(v) => set({ silence_followup: v })} />
+            <section className="space-y-3">
+              <Toggle label="Follow up after silence" help={`When on, ${name} checks in if the caller goes quiet, and politely ends the call if no one answers.`}
+                checked={s.silence_followup} onChange={(v) => set({ silence_followup: v })} />
+              {s.silence_followup && (
+                <div className="space-y-4 rounded-2xl border p-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="as-checkin" className="text-sm font-semibold">What {name} says to check in</Label>
+                    <Input id="as-checkin" className="h-11 text-base md:text-base" maxLength={200} value={s.silence_checkin}
+                      placeholder="e.g. Are you still there? Take your time." onChange={(e) => set({ silence_checkin: e.target.value })} />
+                    <p className="text-xs text-muted-foreground">Said after about 8 seconds of quiet, up to twice.</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="as-goodbye" className="text-sm font-semibold">What {name} says before hanging up</Label>
+                    <Input id="as-goodbye" className="h-11 text-base md:text-base" maxLength={200} value={s.silence_goodbye}
+                      placeholder={`e.g. It sounds like we got cut off. I'll let ${ownerFirst || "them"} know you called. Goodbye!`} onChange={(e) => set({ silence_goodbye: e.target.value })} />
+                    <p className="text-xs text-muted-foreground">Leave either one blank and {name} uses its own short words.</p>
+                  </div>
+                </div>
+              )}
+            </section>
 
             <Field id="as-keyterms" label="Keyterms" help={`Names and words callers often say, so ${name} hears and spells them right. Separate them with commas.`}>
               <Textarea id="as-keyterms" rows={2} maxLength={1000} className="text-base md:text-base" value={s.keyterms} onChange={(e) => set({ keyterms: e.target.value })}
                 placeholder="e.g. Qallus, Dr. Nguyen, Scottsdale, Sarah" />
+            </Field>
+
+            <Field id="as-lang" label="Language" help={`The language ${name} speaks. Automatic answers in whatever language the caller uses.`}>
+              <Pick id="as-lang" label="Language" className="max-w-sm" value={s.language} onChange={(v) => set({ language: v })}
+                options={LANGUAGES.map((l) => ({ value: l.id, label: l.label }))} />
             </Field>
 
             <section className="space-y-3">
@@ -192,17 +218,25 @@ export function AssistantForm({ line, ownerFirst, textFrom, section, protection 
         </div>
       </div>
 
-      <aside className="h-fit space-y-3 rounded-2xl border bg-card p-5 lg:sticky lg:top-4">
-        <h2 className="text-sm font-medium text-muted-foreground">What callers hear</h2>
-        <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-base">{greeting}</div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Name</dt><dd>{name}</dd>
-          <dt className="text-muted-foreground">Voice</dt><dd>{voice ? `${voice.label} · ${voice.detail}` : s.voice}</dd>
-          <dt className="text-muted-foreground">Speed</dt><dd>{pace?.label ?? "Normal"}</dd>
-          <dt className="text-muted-foreground">Language</dt><dd>{LANGUAGES.find((l) => l.id === s.language)?.label ?? "Automatic"}</dd>
-          <dt className="text-muted-foreground">Guardrails</dt><dd>{s.guardrails.length ? `${s.guardrails.length} on` : "Standard only"}</dd>
-        </dl>
-      </aside>
+      <ResponsivePanel id="assistant-preview" open={preview} onOpenChange={setPreview} title="What callers hear" description={`How ${name} answers, with your current settings (saved or not).`}>
+        <div className="space-y-4">
+          <div className="rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-base">{greeting}</div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-muted-foreground">Name</dt><dd>{name}</dd>
+            <dt className="text-muted-foreground">Voice</dt><dd>{voice ? `${voice.label} · ${voice.detail}` : s.voice}</dd>
+            <dt className="text-muted-foreground">Speed</dt><dd>{pace.label}</dd>
+            <dt className="text-muted-foreground">Language</dt><dd>{LANGUAGES.find((l) => l.id === s.language)?.label ?? "Automatic"}</dd>
+            <dt className="text-muted-foreground">Guardrails</dt><dd>{s.guardrails.length ? `${s.guardrails.length} on` : "Standard only"}</dd>
+            <dt className="text-muted-foreground">Silence</dt><dd>{s.silence_followup ? "Checks in, then ends the call" : "Waits quietly"}</dd>
+          </dl>
+          {s.silence_followup && (s.silence_checkin.trim() || s.silence_goodbye.trim()) && (
+            <div className="space-y-2">
+              {s.silence_checkin.trim() && <div className="w-fit max-w-full rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm">{s.silence_checkin.trim()}</div>}
+              {s.silence_goodbye.trim() && <div className="w-fit max-w-full rounded-2xl rounded-tl-sm bg-muted px-4 py-3 text-sm">{s.silence_goodbye.trim()}</div>}
+            </div>
+          )}
+        </div>
+      </ResponsivePanel>
     </div>
   );
 }

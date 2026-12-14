@@ -17,6 +17,8 @@ export type Line = {
   language?: string; speech_pace?: string; keyterms?: string | null; pronunciations?: { word: string; say: string }[];
   // Missed-call text back (migration 20261218090000).
   text_back?: boolean; text_back_message?: string | null;
+  // The owner's own silence check-in and goodbye (migration 20261219090000).
+  silence_checkin?: string | null; silence_goodbye?: string | null;
 };
 export type ListEntry = { id: string; line_id: string; number: string; kind: ListKind; label: string | null; created_at: string };
 export type Turn = { role: "caller" | "assistant"; text: string };
@@ -49,9 +51,9 @@ export const MODES: { id: Mode; label: string; detail: string; needsSpamCheck?: 
 ];
 
 export const VOICES = [
-  { id: "ara", label: "Ara", detail: "Warm and friendly" }, { id: "eve", label: "Eve", detail: "Bright and upbeat" },
+  { id: "ara", label: "Ara", detail: "Warm and friendly" }, { id: "eve", label: "Eve", detail: "Bright, British accent" },
   { id: "rex", label: "Rex", detail: "Calm and confident" }, { id: "sal", label: "Sal", detail: "Smooth and even" },
-  { id: "leo", label: "Leo", detail: "Clear and direct" },
+  { id: "leo", label: "Leo", detail: "Clear, British accent" },
 ] as const;
 
 export const STATUS_LABEL: Record<CallStatus, string> = {
