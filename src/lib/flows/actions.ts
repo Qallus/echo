@@ -7,7 +7,7 @@ import { toE164 } from "@/lib/notify/senders";
 import { memberIdentity } from "@/lib/redial/live";
 import { createClient } from "@/lib/supabase/server";
 import { sampleFlow, starterFlow } from "./blocks";
-import { flowRuns } from "./data";
+import { flowInsights, flowRuns } from "./data";
 import { makeTestTicket } from "./test-call";
 import { flowSchema } from "./schema";
 import { publishCallTree } from "./publish";
@@ -124,6 +124,11 @@ export async function detachFlowLine(id: string, lineId: string): Promise<{ ok?:
 export async function loadFlowRuns(id: string) {
   await requireUser();
   return flowRuns(id);
+}
+
+export async function loadFlowInsights(id: string, days: number) {
+  await requireUser();
+  return flowInsights(id, [7, 30, 90].includes(days) ? days : 30);
 }
 
 // A browser test call of the draft: a voice token that can only place calls,

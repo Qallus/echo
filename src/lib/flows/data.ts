@@ -114,3 +114,34 @@ export async function flowRuns(flowId: string): Promise<FlowRun[]> {
     steps: (steps ?? []).filter((s) => s.run_id === r.id).map((s) => ({ seq: s.seq, node: s.node_id, type: s.node_type, transition: s.transition, data: (s.data ?? {}) as Record<string, unknown>, at: s.started_at })),
   }));
 }
+
+// Path insights: how real calls (not studio tests) moved through the call
+// tree over the last `days`: how many reached each block and which way
+// they went from it. AI steps count the path the AI chose.
+export type FlowInsights = {
+  days: number; calls: number; truncated: boolean;
+  nodes: Record<string, { reached: number; outs: Record<string, number>; ai: number }>;
+};
+
+export async function flowInsights(flowId: string, days: number): Promise<FlowInsights> {
+  const supabase = await createClient();
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  const { data: runs } = await supabase.from("call_flow_runs").select("id")
+    .eq("flow_id", flowId).not("version_id", "is", null).gte("started_at", since).order("started_at", { ascending: false }).limit(2000);
+  const ids = (runs ?? []).map((r) => r.id);
+  const nodes: FlowInsights["nodes"] = {};
+  const seen = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: steps } = await supabase.from("call_flow_run_steps").select("run_id, node_id, transition, data").in("run_id", ids.slice(i, i + 200)).limit(10000);
+    for (const s of steps ?? []) {
+      const n = (nodes[s.node_id] ??= { reached: 0, outs: {}, ai: 0 });
+      const key = `${s.run_id}:${s.node_id}`;
+      if (!seen.has(key)) { seen.add(key); n.reached += 1; }
+      // "handoff" only says the call went to the AI; its choice is logged separately.
+      if (!s.transition || s.transition === "handoff" && (s.data as { by?: string } | null)?.by !== "ai") continue;
+      n.outs[s.transition] = (n.outs[s.transition] ?? 0) + 1;
+      if ((s.data as { by?: string } | null)?.by === "ai") n.ai += 1;
+    }
+  }
+  return { days, calls: ids.length, truncated: ids.length >= 2000, nodes };
+}
