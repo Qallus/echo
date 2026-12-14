@@ -42,7 +42,11 @@ export async function returnFromAi(db: SupabaseClient, callId: string, out: stri
   const vars = run.vars as Vars;
   if (collected && Object.keys(collected).length) vars.blocks = { ...vars.blocks, [node]: { ...vars.blocks?.[node], ...collected } };
   await db.from("call_flow_runs").update({ status: "running", ended_at: null, vars }).eq("id", run.id);
-  return `<Redirect method="POST">${hook(run.id, node, "next", `&out=${encodeURIComponent(out)}`)}</Redirect>`;
+  // AI transfer: ring the person it chose; any other path goes on as usual.
+  const person = /^person_(\d+)$/.exec(out);
+  return person
+    ? `<Redirect method="POST">${hook(run.id, node, "transfer", `&i=${person[1]}`)}</Redirect>`
+    : `<Redirect method="POST">${hook(run.id, node, "next", `&out=${encodeURIComponent(out)}`)}</Redirect>`;
 }
 
 // The published call tree on a line, if there is one.
@@ -316,6 +320,20 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       await logStep(ctx, node, "handoff");
       await complete(ctx);
       return assistant(ctx);
+    case "ai_transfer":
+      // The assistant works out who the caller needs, says a short line and
+      // transfers; the person answering hears its summary first (whisper).
+      ctx.run.vars.flow.ai_instructions = render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000);
+      ctx.run.vars.flow.ai_max_minutes = String(Number(cfg.maxMinutes) || 3);
+      ctx.run.vars.flow.ai_node = node.id;
+      ctx.run.vars.flow.ai_collect = "";
+      ctx.run.vars.flow.ai_routes = [
+        ...((cfg.people as { label: string }[] | undefined) ?? []).map((p, i) => `person_${i}|${p.label}`),
+        ...(node.next.noMatch ? ["noMatch|Nobody on the list fits"] : []),
+      ].join("\n");
+      await logStep(ctx, node, "handoff");
+      await complete(ctx);
+      return assistant(ctx);
     case "ai_collect":
       // The assistant asks for these details, then the call goes on down
       // "done" with them saved as {{blocks.<this block>.<key>}}.
@@ -397,7 +415,21 @@ async function resume(ctx: Ctx, node: FlowNode, ev: string, p: Record<string, st
 
   switch (ev) {
     case "next": return advance(ctx, node.next[extra.get("out") ?? "next"]);
-    case "whisper": return `<Say>${xml(render(String(cfg.whisper ?? ""), vars))}</Say>`;
+    case "whisper": {
+      if (node.type !== "ai_transfer") return `<Say>${xml(render(String(cfg.whisper ?? ""), vars))}</Say>`;
+      // AI transfer: what the assistant learned, before the caller joins.
+      const b = (vars.blocks[node.id] ?? {}) as { caller_name?: string; summary?: string };
+      const who = b.caller_name ? ` from ${b.caller_name}` : "";
+      return `<Say>${xml(`Redial transfer${who}. ${b.summary ?? ""} Connecting you now.`.replace(/\s+/g, " ").slice(0, 600))}</Say>`;
+    }
+    case "transfer": {
+      const people = (cfg.people as { label: string; target: Record<string, unknown> }[] | undefined) ?? [];
+      const person = people[Number(extra.get("i") ?? -1)];
+      if (!person) return go(node.next.noMatch ? "noMatch" : "noAnswer", { reason: "unknown person" });
+      await logStep(ctx, node, "dialing", { person: person.label });
+      const ghost: FlowNode = { ...node, config: { targets: [person.target], mode: "one", ringSeconds: Number(cfg.ringSeconds) || 20, whisper: "summary" } };
+      return dialTargets(ctx, ghost, 0);
+    }
     case "gather":
     case "noinput": {
       const digits = (p.Digits ?? "").replace(/[^0-9*#]/g, "");
@@ -469,7 +501,7 @@ async function resume(ctx: Ctx, node: FlowNode, ev: string, p: Record<string, st
           ? `${greeting}<Record maxLength="120" playBeep="true" trim="trim-silence" recordingStatusCallback="${xml(redialUrl("recording", ctx.run.call_id!))}" recordingStatusCallbackEvent="completed"/><Hangup/>`
           : voicemail(ctx.run.call_id!, `${e?.name ?? "They"} can't take your call right now. Please leave a message after the tone.`);
       }
-      const out = node.type === "directory" ? "noAnswer" : status === "busy" ? "busy" : status === "no-answer" ? "noAnswer" : "failed";
+      const out = node.type === "directory" || node.type === "ai_transfer" ? "noAnswer" : status === "busy" ? "busy" : status === "no-answer" ? "noAnswer" : "failed";
       return go(out, { status });
     }
     case "record": {

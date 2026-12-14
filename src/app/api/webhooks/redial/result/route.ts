@@ -67,7 +67,7 @@ export async function POST(req: Request) {
   }
   if (body.connect) patch.connect_requested = true;
   // A call tree's AI step chose where the call goes next (see flows/ai-routes.ts).
-  if (typeof body.route === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(body.route)) patch.flow_route = body.route;
+  if (typeof body.route === "string" && /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(body.route)) patch.flow_route = body.route;
   // AI collect: the details the caller gave (plain text values only).
   if (body.collected && typeof body.collected === "object") {
     const entries = Object.entries(body.collected).filter(([k, v]) => /^[a-z][a-z0-9_]{0,39}$/.test(k) && typeof v === "string" && v.trim()).slice(0, 12);

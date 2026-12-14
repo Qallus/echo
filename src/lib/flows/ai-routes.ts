@@ -10,7 +10,7 @@ export function aiRoutes(flowVars: Record<string, string>): AiRoute[] {
   return (flowVars.ai_routes ?? "").split("\n").filter(Boolean).map((l) => {
     const [out, ...label] = l.split("|");
     return { out, label: label.join("|") };
-  }).filter((r) => /^[a-z][a-z0-9_]{0,39}$/.test(r.out));
+  }).filter((r) => /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(r.out));
 }
 
 export function routeTool(routes: AiRoute[]) {
@@ -61,4 +61,31 @@ export function collectInstructions(fields: CollectField[], canRefuse: boolean) 
     + "Ask naturally, one or two at a time. Read back names, numbers and addresses to check them. "
     + "When you have every required detail, say a short line and use collect_details. Don't hang up yourself."
     + (canRefuse ? " If the caller won't give them, use route_call with path refused." : "");
+}
+
+// AI transfer: the people the block can put the caller through to
+// (routes person_0, person_1, …). The summary is whispered to whoever answers.
+export const isPerson = (r: AiRoute) => /^person_\d+$/.test(r.out);
+
+export function transferTool(people: AiRoute[]) {
+  return {
+    type: "function", name: "transfer_call",
+    description: "Put the caller through to the right person. Say a short line first (for example \"I'll put you through to Mike now\").",
+    parameters: {
+      type: "object",
+      properties: {
+        person: { type: "string", enum: people.map((p) => p.out), description: "Who to transfer to." },
+        caller_name: { type: "string", description: "The caller's name, if they gave it." },
+        summary: { type: "string", description: "One or two sentences for the person answering: who is calling and what they need." },
+      },
+      required: ["person", "summary"],
+    },
+  };
+}
+
+export function transferInstructions(people: AiRoute[], canSayNone: boolean) {
+  const list = people.map((p) => `- ${p.out}: ${p.label}`).join("\n");
+  return `Your job at this step of the phone menu is to put the caller through to the right person:\n${list}\n`
+    + "Find out who they're calling for or what they need (ask their name too), then say a short line and use transfer_call. Don't hang up yourself."
+    + (canSayNone ? " If nobody on the list fits, use route_call with path noMatch." : " If nobody on the list fits, take a message instead.");
 }

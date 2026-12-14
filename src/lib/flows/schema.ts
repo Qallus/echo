@@ -91,6 +91,15 @@ export const BLOCKS = {
       maxMinutes: z.number().int().min(1).max(30).default(3),
     }),
   },
+  ai_transfer: {
+    label: "AI transfer", icon: "route", caller: true, outs: ["connected", "noAnswer", "noMatch"],
+    config: z.object({
+      people: z.array(z.object({ label: text(80).min(1, "Say who this is and what they handle."), target })).min(1, "Add someone to transfer to.").max(10),
+      ringSeconds: z.number().int().min(5).max(60).default(20),
+      instructions: text(2000).default(""),
+      maxMinutes: z.number().int().min(1).max(30).default(3),
+    }),
+  },
   human: { label: "Human assistant", icon: "headset", caller: true, outs: ["connected", "none"], config: z.object({ pool: z.array(uuid).max(10).default([]) }) },
   queue: {
     label: "Queue / wait", icon: "list-ordered", caller: true, outs: ["answered", "timedOut", "pressed"],

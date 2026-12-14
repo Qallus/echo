@@ -313,6 +313,12 @@ wss.on("connection", (tw) => {
       reply({ saved: true });
       endAfterResponse = true;
       hangUpSoon();
+    } else if (item.name === "transfer_call") {
+      // Call tree AI transfer: ring the chosen person; they hear the summary first.
+      await report({ route: String(args.person || ""), collected: { caller_name: String(args.caller_name || ""), summary: String(args.summary || "") } });
+      reply({ transferring: true });
+      endAfterResponse = true;
+      hangUpSoon();
     } else if (item.name === "route_call") {
       // Call tree: send the caller down the path the AI chose (after the stream ends).
       await report({ route: String(args.path || "") });

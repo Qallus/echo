@@ -1,4 +1,4 @@
-import { aiCollect, aiRoutes, collectInstructions, collectTool, routeInstructions, routeTool } from "@/lib/flows/ai-routes";
+import { aiCollect, aiRoutes, collectInstructions, collectTool, isPerson, routeInstructions, routeTool, transferInstructions, transferTool } from "@/lib/flows/ai-routes";
 import { instructions, tools } from "@/lib/redial/assistant";
 import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
 import { gatewayConfig, readCallToken, verifyGateway } from "@/lib/redial/gateway";
@@ -59,9 +59,15 @@ export async function POST(req: Request) {
   const treeMax = Number(flowVars.ai_max_minutes) * 60 || 0;
   // A call tree's AI step: paths it can send the caller down, or details to collect.
   const fields = aiCollect(flowVars);
-  const routes = aiRoutes(flowVars).filter((r) => r.out !== "done");
-  const flowTools = [...(fields.length ? [collectTool(fields)] : []), ...(routes.length ? [routeTool(routes)] : [])];
-  const flowNote = fields.length ? collectInstructions(fields, routes.some((r) => r.out === "refused")) : routes.length ? routeInstructions(routes) : "";
+  const all = aiRoutes(flowVars);
+  const people = all.filter(isPerson);
+  const routes = all.filter((r) => r.out !== "done" && !isPerson(r));
+  const flowTools = [
+    ...(fields.length ? [collectTool(fields)] : []), ...(people.length ? [transferTool(people)] : []), ...(routes.length ? [routeTool(routes)] : []),
+  ];
+  const flowNote = fields.length ? collectInstructions(fields, routes.some((r) => r.out === "refused"))
+    : people.length ? transferInstructions(people, routes.some((r) => r.out === "noMatch"))
+    : routes.length ? routeInstructions(routes) : "";
   const limit = treeMax ? Math.max(MIN_SECONDS_TO_SCREEN, Math.min(maxSeconds, treeMax)) : maxSeconds;
 
   return Response.json({

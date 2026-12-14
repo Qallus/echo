@@ -232,38 +232,48 @@ function HoursForm({ config, onChange }: FormProps) {
 }
 
 type Target = { directoryId?: string; extensionId?: string; number?: string; owner?: true };
-function ConnectForm({ config, onChange }: FormProps) {
+// One person or number to ring: My phones, an extension, a Directory contact or a number.
+function TargetEditor({ target: t, onChange, onRemove }: { target: Target; onChange: (t: Target) => void; onRemove?: () => void }) {
   const { directory, extensions, lines } = useBuilder();
+  const lineLabel = (id: string) => (lines.length > 1 ? ` · ${lines.find((l) => l.id === id)?.label ?? ""}` : "");
+  const kind = t.owner ? "owner" : t.extensionId !== undefined ? "extension" : t.directoryId !== undefined ? "directory" : "number";
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <div className="flex-1"><Seg value={kind} options={[["owner", "My phones"], ["extension", "Extension"], ["directory", "Directory"], ["number", "Number"]]}
+          onChange={(k) => onChange(k === "owner" ? { owner: true as const } : k === "extension" ? { extensionId: extensions[0]?.id ?? "" } : k === "directory" ? { directoryId: directory[0]?.id ?? "" } : { number: "" })} /></div>
+        {onRemove && <Button variant="ghost" size="icon-sm" aria-label="Remove" onClick={onRemove}><X /></Button>}
+      </div>
+      {kind === "owner" ? (
+        <p className="text-xs text-muted-foreground">Your cell (the line&apos;s ring-my-phone number) and your desk phones ring together. Calls are recorded and transcribed when the line records calls.</p>
+      ) : kind === "extension" ? (
+        extensions.length ? (
+          <Pick label="Extension" value={t.extensionId ?? ""} onChange={(v) => onChange({ extensionId: v })}
+            options={extensions.map((x) => ({ value: x.id, label: `${x.ext} · ${x.name}${lineLabel(x.lineId)}` }))} />
+        ) : <p className="text-xs text-muted-foreground">No extensions yet. Add them with the Extensions button at the top.</p>
+      ) : kind === "directory" ? (
+        directory.length ? (
+          <Pick label="Directory contact" value={t.directoryId ?? ""} onChange={(v) => onChange({ directoryId: v })}
+            options={directory.map((d) => ({ value: d.id, label: `${d.label}${lineLabel(d.lineId)}` }))} />
+        ) : <p className="text-xs text-muted-foreground">No Directory contacts yet. Add them in Calls → Directory.</p>
+      ) : (
+        <Input inputMode="tel" placeholder="+14805550142" value={t.number ?? ""} onChange={(e) => onChange({ number: e.target.value.replace(/[^\d+]/g, "") })} aria-label="Number to ring" />
+      )}
+    </>
+  );
+}
+
+function ConnectForm({ config, onChange }: FormProps) {
+  const { directory, extensions } = useBuilder();
   const targets = (config.targets as Target[]) ?? [];
   const set = (t: Target[]) => onChange({ ...config, targets: t });
-  const lineLabel = (id: string) => (lines.length > 1 ? ` · ${lines.find((l) => l.id === id)?.label ?? ""}` : "");
-  const kind = (t: Target) => (t.owner ? "owner" : t.extensionId !== undefined ? "extension" : t.directoryId !== undefined ? "directory" : "number");
   return (
     <div className="space-y-4">
       <Field label="Who to ring">
         <div className="space-y-2">
           {targets.map((t, i) => (
             <div key={i} className="space-y-2 rounded-lg border p-2.5">
-              <div className="flex items-center gap-2">
-                <div className="flex-1"><Seg value={kind(t)} options={[["owner", "My phones"], ["extension", "Extension"], ["directory", "Directory"], ["number", "Number"]]}
-                  onChange={(k) => set(targets.map((x, j) => (j === i ? (k === "owner" ? { owner: true as const } : k === "extension" ? { extensionId: extensions[0]?.id ?? "" } : k === "directory" ? { directoryId: directory[0]?.id ?? "" } : { number: "" }) : x)))} /></div>
-                <Button variant="ghost" size="icon-sm" aria-label="Remove" onClick={() => set(targets.filter((_, j) => j !== i))}><X /></Button>
-              </div>
-              {kind(t) === "owner" ? (
-                <p className="text-xs text-muted-foreground">Your cell (the line&apos;s ring-my-phone number) and your desk phones ring together. Calls are recorded and transcribed when the line records calls.</p>
-              ) : kind(t) === "extension" ? (
-                extensions.length ? (
-                  <Pick label="Extension" value={t.extensionId ?? ""} onChange={(v) => set(targets.map((x, j) => (j === i ? { extensionId: v } : x)))}
-                    options={extensions.map((x) => ({ value: x.id, label: `${x.ext} · ${x.name}${lineLabel(x.lineId)}` }))} />
-                ) : <p className="text-xs text-muted-foreground">No extensions yet. Add them with the Extensions button at the top.</p>
-              ) : kind(t) === "directory" ? (
-                directory.length ? (
-                  <Pick label="Directory contact" value={t.directoryId ?? ""} onChange={(v) => set(targets.map((x, j) => (j === i ? { directoryId: v } : x)))}
-                    options={directory.map((d) => ({ value: d.id, label: `${d.label}${lineLabel(d.lineId)}` }))} />
-                ) : <p className="text-xs text-muted-foreground">No Directory contacts yet. Add them in Calls → Directory.</p>
-              ) : (
-                <Input inputMode="tel" placeholder="+14805550142" value={t.number ?? ""} onChange={(e) => set(targets.map((x, j) => (j === i ? { number: e.target.value.replace(/[^\d+]/g, "") } : x)))} aria-label="Number to ring" />
-              )}
+              <TargetEditor target={t} onChange={(n) => set(targets.map((x, j) => (j === i ? n : x)))} onRemove={() => set(targets.filter((_, j) => j !== i))} />
             </div>
           ))}
           <Button variant="outline" size="sm" disabled={targets.length >= 10} onClick={() => set([...targets, extensions[0] ? { extensionId: extensions[0].id } : directory[0] ? { directoryId: directory[0].id } : { number: "" }])}><Plus /> Add who to ring</Button>
@@ -461,7 +471,47 @@ function AiCollectForm({ config, onChange, nodeId }: FormProps) {
   );
 }
 
+type Person = { label: string; target: Target };
+
+function AiTransferForm({ config, onChange }: FormProps) {
+  const people = (config.people as Person[] | undefined) ?? [];
+  const set = (p: Person[]) => onChange({ ...config, people: p });
+  return (
+    <div className="space-y-4">
+      <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+        Your AI assistant finds out who the caller needs, says a short line and puts them through. Whoever answers hears a quick summary
+        (who&apos;s calling and why) before the caller joins. No answer goes down &ldquo;No answer&rdquo;; connect &ldquo;No match&rdquo; for callers nobody here can help.
+      </p>
+      <Field label="Who it can transfer to" hint="Describe each person the way a caller might ask for them, e.g. “Mike, sales and new quotes” or “Front desk, appointments and billing”.">
+        <div className="space-y-2">
+          {people.map((p, i) => (
+            <div key={i} className="space-y-2 rounded-lg border p-2.5">
+              <Input aria-label="Who and what they handle" placeholder="e.g. Mike, sales and new quotes" maxLength={80} value={p.label}
+                onChange={(e) => set(people.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+              <TargetEditor target={p.target} onChange={(t) => set(people.map((x, j) => (j === i ? { ...x, target: t } : x)))}
+                onRemove={people.length > 1 ? () => set(people.filter((_, j) => j !== i)) : undefined} />
+            </div>
+          ))}
+          <Button variant="outline" size="sm" disabled={people.length >= 10} onClick={() => set([...people, { label: "", target: { owner: true } }])}><Plus /> Add a person</Button>
+        </div>
+      </Field>
+      <Field label="Ring for">
+        <Pick label="Ring for" value={String(config.ringSeconds ?? 20)} onChange={(v) => onChange({ ...config, ringSeconds: Number(v) })}
+          options={[10, 15, 20, 25, 30, 45, 60].map((n) => ({ value: String(n), label: `${n} seconds` }))} />
+      </Field>
+      <Field label="Extra instructions for this step" hint="Optional, e.g. who handles what when it isn't obvious.">
+        <Textarea rows={3} maxLength={2000} value={String(config.instructions ?? "")} placeholder="Billing questions go to the front desk. Anything about a job in progress goes to Mike."
+          onChange={(e) => onChange({ ...config, instructions: e.target.value })} />
+      </Field>
+      <Field label="Longest time for this step">
+        <Pick label="Longest time for this step" value={String(config.maxMinutes ?? 3)} onChange={(v) => onChange({ ...config, maxMinutes: Number(v) })}
+          options={[1, 2, 3, 5, 10].map((m) => ({ value: String(m), label: m === 1 ? "1 minute" : `${m} minutes` }))} />
+      </Field>
+    </div>
+  );
+}
+
 export const FORMS: Partial<Record<BlockType, (p: FormProps) => React.ReactNode>> = {
   say: SayForm, gather: GatherForm, split: SplitForm, hours: HoursForm, connect: ConnectForm, voicemail: VoicemailForm, hangup: HangupForm,
-  crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm, ai_collect: AiCollectForm,
+  crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm, ai_collect: AiCollectForm, ai_transfer: AiTransferForm,
 };
