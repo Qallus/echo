@@ -4,6 +4,7 @@ import { verifyGateway } from "@/lib/redial/gateway";
 import { alertScam } from "@/lib/redial/alerts";
 import { demoRowId } from "@/lib/redial/demo-ara";
 import { tryLineId } from "@/lib/redial/try-live";
+import { cleanCollected, isRoute, treeTestRunId } from "@/lib/flows/tree-test";
 import { reviewCall } from "@/lib/redial/protection";
 import type { Category, Turn } from "@/lib/redial/types";
 import { redialUsage } from "@/lib/redial/usage";
@@ -31,6 +32,9 @@ export async function POST(req: Request) {
   if (body && demo) return demoResult(demo, body);
   // A practice call from the dashboard: nothing is kept.
   if (body?.callId && tryLineId(body.callId)) return Response.json({ ok: true });
+  // A studio test call's AI step: keep only its choice, on the test run.
+  const treeRun = body?.callId ? treeTestRunId(body.callId) : null;
+  if (body && treeRun) return treeTestResult(treeRun, body);
   if (!body?.callId || !isUuid(body.callId)) return Response.json({ error: "Not allowed." }, { status: 403 });
   const db = createAdminClient();
   if (body.turn) return liveTurn(db, body.callId, body.turn);
@@ -67,12 +71,10 @@ export async function POST(req: Request) {
   }
   if (body.connect) patch.connect_requested = true;
   // A call tree's AI step chose where the call goes next (see flows/ai-routes.ts).
-  if (typeof body.route === "string" && /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(body.route)) patch.flow_route = body.route;
+  if (isRoute(body.route)) patch.flow_route = body.route;
   // AI collect: the details the caller gave (plain text values only).
-  if (body.collected && typeof body.collected === "object") {
-    const entries = Object.entries(body.collected).filter(([k, v]) => /^[a-z][a-z0-9_]{0,39}$/.test(k) && typeof v === "string" && v.trim()).slice(0, 12);
-    if (entries.length) patch.flow_collected = Object.fromEntries(entries.map(([k, v]) => [k, (v as string).trim().slice(0, 500)]));
-  }
+  const collected = cleanCollected(body.collected);
+  if (collected) patch.flow_collected = collected;
   if (!Object.keys(patch).length) return Response.json({ ok: true });
   // A call taken over from the assistant (Gavel) still gets its transcript
   // up to that point, but nothing the assistant decided.
@@ -123,5 +125,17 @@ async function demoResult(id: string, body: Body) {
   }
   if (typeof body.aiSeconds === "number") patch.status = "completed";
   if (Object.keys(patch).length) await createAdminClient().from("demo_calls").update(patch).eq("id", id).eq("status", "calling");
+  return Response.json({ ok: true });
+}
+
+// A studio test call's AI step chose a path (runner.ts picks it up on "aitest").
+async function treeTestResult(runId: string, body: Body) {
+  if (!isRoute(body.route)) return Response.json({ ok: true });
+  const db = createAdminClient();
+  const { data: run } = await db.from("call_flow_runs").select("vars, version_id").eq("id", runId).maybeSingle();
+  if (!run || run.version_id) return Response.json({ ok: true });
+  const vars = run.vars as { flow?: Record<string, string> };
+  vars.flow = { ...vars.flow, ai_result: JSON.stringify({ route: body.route, collected: cleanCollected(body.collected) ?? undefined }) };
+  await db.from("call_flow_runs").update({ vars }).eq("id", runId);
   return Response.json({ ok: true });
 }

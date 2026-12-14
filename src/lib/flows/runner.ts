@@ -11,6 +11,8 @@ import { callWebhook } from "./http";
 import { DIRECTORY_CONNECTING, DIRECTORY_NOT_FOUND, PHRASES, sayVoice, voiceKey } from "./voices";
 import { aiSlots, openSlots, type Hours } from "./ai-book";
 import { workspacesFor } from "@/lib/line/server";
+import { callToken, gatewayConfig } from "@/lib/redial/gateway";
+import { treeTestCallId } from "./tree-test";
 import { crmLookup, crmUpdate, matchName, namesOnLine, sendFlowMessage } from "./live-blocks";
 
 // Runs a call through its line's published call tree. Twilio asks what to do
@@ -36,15 +38,20 @@ const hook = (run: string, node: string, ev: string, extra = "") => xml(stepUrl(
 // call tree down the path it chose from its AI block.
 export async function returnFromAi(db: SupabaseClient, callId: string, out: string, collected?: Record<string, string> | null): Promise<string | null> {
   const { data: run } = await db.from("call_flow_runs").select("id, vars").eq("call_id", callId).order("started_at", { ascending: false }).limit(1).maybeSingle();
-  const flow = (run?.vars as { flow?: Record<string, string> } | null)?.flow;
+  return run ? continueAi(db, run as { id: string; vars: Vars }, out, collected, false) : null;
+}
+
+// Shared by real calls and studio test calls (which book nothing).
+async function continueAi(db: SupabaseClient, run: { id: string; vars: Vars }, out: string, collected: Record<string, string> | null | undefined, test: boolean): Promise<string | null> {
+  const flow = run.vars?.flow;
   const node = flow?.ai_node;
   const allowed = (flow?.ai_routes ?? "").split("\n").map((l) => l.split("|")[0]);
-  if (!run || !node || !allowed.includes(out)) return null;
+  if (!node || !allowed.includes(out)) return null;
   // AI collect: what the caller gave, for later blocks ({{blocks.<node>.<key>}}).
-  const vars = run.vars as Vars;
+  const vars = run.vars;
   // AI book: put the caller's pick on the owner's calendar (or "noTime" if it's gone).
   if (out === "booked") {
-    const booked = await bookSlot(db, flow, collected ?? {});
+    const booked = test ? testBooking(flow, collected ?? {}) : await bookSlot(db, flow, collected ?? {});
     if (!booked) out = "noTime";
     else collected = booked;
     if (!allowed.includes(out)) return null;
@@ -64,6 +71,12 @@ export async function returnFromAi(db: SupabaseClient, callId: string, out: stri
   return person
     ? `<Redirect method="POST">${hook(run.id, node, "transfer", `&i=${person[1]}`)}</Redirect>`
     : `<Redirect method="POST">${hook(run.id, node, "next", `&out=${encodeURIComponent(out)}`)}</Redirect>`;
+}
+
+// A test call books nothing: just what would have been booked.
+function testBooking(flow: Record<string, string>, picked: Record<string, string>): Record<string, string> | null {
+  const slot = aiSlots(flow).find((x) => x.id === picked.slot);
+  return slot ? { when: slot.label, caller_name: (picked.caller_name ?? "").slice(0, 120), reason: (picked.reason ?? "").slice(0, 300) } : null;
 }
 
 // AI book: the slot the caller picked goes on the owner's Redial calendar,
@@ -255,6 +268,17 @@ const testVoicemail = (prompt = "") => `${prompt || "<Say>This is where callers 
 
 // The AI assistant and voicemail, or their stand-ins on a test call.
 const assistant = (ctx: Ctx) => (ctx.test ? Promise.resolve(TEST_AI) : assistantTwiml(ctx.db, ctx.line, ctx.run.call_id!, ctx.run.call_sid));
+// An AI block: on a test call, the real assistant when the voice gateway is
+// set up (see tree-test.ts), then the test carries on from this block.
+async function aiAssistant(ctx: Ctx): Promise<string> {
+  if (!ctx.test) return assistant(ctx);
+  const gw = await gatewayConfig();
+  const node = ctx.run.vars.flow.ai_node;
+  if (!gw.ready || !node) return TEST_AI;
+  const token = callToken(gw.secret!, treeTestCallId(ctx.run.id));
+  return `<Connect><Stream url="${xml(`${gw.url}/twilio`)}"><Parameter name="token" value="${xml(token)}"/></Stream></Connect>`
+    + `<Redirect method="POST">${hook(ctx.run.id, node, "aitest")}</Redirect>`;
+}
 const lineVoicemail = (ctx: Ctx, prompt: string) => (ctx.test ? testVoicemail() : voicemail(ctx.run.call_id!, prompt));
 
 // An output with nothing connected: the call tree's fallback setting.
@@ -308,7 +332,7 @@ async function promptTwiml(ctx: Ctx, prompt: Prompt, loop = 1): Promise<string> 
 function aiStep(ctx: Ctx, node: FlowNode, minutes: number) {
   const cfg = node.config as Record<string, unknown>;
   Object.assign(ctx.run.vars.flow, {
-    ai_node: node.id, ai_type: node.type,
+    ai_node: node.id, ai_type: node.type, ai_result: "",
     ai_instructions: render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000),
     ai_max_minutes: String(Number(cfg.maxMinutes) || minutes),
     ai_voice: typeof cfg.voice === "string" ? cfg.voice : "",
@@ -372,7 +396,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       ].join("\n");
       await logStep(ctx, node, "handoff");
       await complete(ctx);
-      return assistant(ctx);
+      return aiAssistant(ctx);
     case "ai_transfer":
       // The assistant works out who the caller needs, says a short line and
       // transfers; the person answering hears its summary first (whisper).
@@ -385,7 +409,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       ].join("\n");
       await logStep(ctx, node, "handoff");
       await complete(ctx);
-      return assistant(ctx);
+      return aiAssistant(ctx);
     case "ai_book": {
       // Open times from the block's hours and the owner's Redial calendar;
       // the assistant offers them and books the caller's pick (returnFromAi).
@@ -411,7 +435,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       ctx.run.vars.flow.ai_routes = ["booked|Booked a time", ...(node.next.noTime ? ["noTime|None of the times work"] : [])].join("\n");
       await logStep(ctx, node, "handoff", { open: slots.length });
       await complete(ctx);
-      return assistant(ctx);
+      return aiAssistant(ctx);
     }
     case "ai_collect":
       // The assistant asks for these details, then the call goes on down
@@ -425,7 +449,7 @@ async function enter(ctx: Ctx, node: FlowNode): Promise<string> {
       ].join("\n");
       await logStep(ctx, node, "handoff");
       await complete(ctx);
-      return assistant(ctx);
+      return aiAssistant(ctx);
     case "hangup":
       await logStep(ctx, node, null);
       await complete(ctx);
@@ -493,6 +517,16 @@ async function resume(ctx: Ctx, node: FlowNode, ev: string, p: Record<string, st
 
   switch (ev) {
     case "next": return advance(ctx, node.next[extra.get("out") ?? "next"]);
+    case "aitest": {
+      // A studio test call is back from the real assistant (tree-test.ts).
+      let r: { route?: string; collected?: Record<string, string> } = {};
+      try { r = JSON.parse(ctx.run.vars.flow.ai_result || "{}"); } catch { /* nothing chosen */ }
+      ctx.run.vars.flow.ai_result = "";
+      const next = r.route ? await continueAi(ctx.db, ctx.run, r.route, r.collected ?? null, true) : null;
+      if (next) return next;
+      await logStep(ctx, node, "ended", { by: "ai", label: "Ended without choosing a path" });
+      return "<Say>The AI step ended without sending the call on. On a real call, it would save a message. The test call ends here.</Say><Hangup/>";
+    }
     case "whisper": {
       if (node.type !== "ai_transfer") return `<Say>${xml(render(String(cfg.whisper ?? ""), vars))}</Say>`;
       // AI transfer: what the assistant learned, before the caller joins.

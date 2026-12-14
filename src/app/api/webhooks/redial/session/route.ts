@@ -1,4 +1,5 @@
 import { aiSlots, bookInstructions, bookTool } from "@/lib/flows/ai-book";
+import { TREE_TEST_SECONDS, treeTestRunId } from "@/lib/flows/tree-test";
 import { aiCollect, aiRoutes, collectInstructions, collectTool, isPerson, routeInstructions, routeTool, transferInstructions, transferTool } from "@/lib/flows/ai-routes";
 import { instructions, tools } from "@/lib/redial/assistant";
 import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
@@ -31,6 +32,26 @@ export async function POST(req: Request) {
       instructions: demoInstructions(row.first_name ?? ""), tools: demoTools,
     });
   }
+  const treeRun = treeTestRunId(id);
+  if (treeRun) {
+    // A studio test call reached an AI step: the real assistant, for a few minutes.
+    const { data: run } = await db.from("call_flow_runs").select("vars, line_id, version_id, flow:call_flows(owner_id, name)").eq("id", treeRun).maybeSingle();
+    const tree = run?.flow as unknown as { owner_id: string; name: string } | null;
+    if (!run || run.version_id || !tree) return Response.json({ error: "Test call not found." }, { status: 404 });
+    const lineQuery = db.from("redial_lines").select("*");
+    const { data: line } = await (run.line_id ? lineQuery.eq("id", run.line_id) : lineQuery.eq("owner_id", tree.owner_id).order("created_at").limit(1)).maybeSingle<Line>();
+    if (!line) return Response.json({ error: "Add a Redial line to test AI steps." }, { status: 404 });
+    const { data: owner } = await db.from("profiles").select("full_name").eq("id", tree.owner_id).maybeSingle();
+    const first = owner?.full_name?.trim().split(/\s+/)[0] || "the person you answer for";
+    const flowVars = ((run.vars as { flow?: Record<string, string> } | null)?.flow) ?? {};
+    const step = flowStep(flowVars, line, first);
+    const treeMax = Number(flowVars.ai_max_minutes) * 60 || TREE_TEST_SECONDS;
+    return Response.json({
+      callId: id, xaiKey, model: "grok-voice-latest", voice: step.voice, maxSeconds: Math.min(TREE_TEST_SECONDS, treeMax),
+      instructions: `${instructions(line, first, null, false)}\n\nThis is a test call of the call tree "${tree.name}": ${first} is testing it from the studio and may pretend to be any kind of caller. Treat them exactly like a real caller.${step.note}`,
+      tools: [...tools(false), ...step.tools], interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
+    });
+  }
   const practice = tryLineId(id);
   if (practice) {
     // "Try it live": the owner practicing with their own assistant in the browser.
@@ -57,8 +78,24 @@ export async function POST(req: Request) {
   // A call tree's AI receptionist block can add instructions and a time limit.
   const { data: run } = await db.from("call_flow_runs").select("vars").eq("call_id", call.id).order("started_at", { ascending: false }).limit(1).maybeSingle();
   const flowVars = ((run?.vars as { flow?: Record<string, string> } | null)?.flow) ?? {};
-  const extra = flowVars.ai_instructions?.trim();
+  const step = flowStep(flowVars, line, first);
   const treeMax = Number(flowVars.ai_max_minutes) * 60 || 0;
+  const limit = treeMax ? Math.max(MIN_SECONDS_TO_SCREEN, Math.min(maxSeconds, treeMax)) : maxSeconds;
+
+  return Response.json({
+    callId: call.id, xaiKey, model: "grok-voice-latest", voice: step.voice, maxSeconds: limit,
+    instructions: instructions(line, first, call.from_number, canConnect, callFacts(call as { risk_signals?: Signal[] | null }), protect) + step.note,
+    tools: [...tools(canConnect, protect), ...step.tools],
+    // Gateway behavior from the assistant's settings (older gateways ignore these).
+    interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
+  });
+}
+
+// A call tree's AI step (runner.ts aiStep): the paths it can send the caller
+// down, details to collect, people to transfer to or times to book, plus the
+// step's own instructions, voice, guardrails and facts.
+function flowStep(flowVars: Record<string, string>, line: Line, first: string) {
+  const extra = flowVars.ai_instructions?.trim();
   // A call tree's AI step: paths it can send the caller down, or details to collect.
   const fields = aiCollect(flowVars);
   const all = aiRoutes(flowVars);
@@ -80,17 +117,10 @@ export async function POST(req: Request) {
   const knows = flowVars.ai_knowledge?.trim();
   const stepNote = (rails.length ? `\n\nExtra rules at this step of the phone menu:\n${rails.join("\n")}` : "")
     + (knows ? `\n\nWhat you know at this step (use it to answer; if something isn't here or in your other instructions, say ${first} will follow up):\n${knows}` : "");
-  const limit = treeMax ? Math.max(MIN_SECONDS_TO_SCREEN, Math.min(maxSeconds, treeMax)) : maxSeconds;
-
-  return Response.json({
-    callId: call.id, xaiKey, model: "grok-voice-latest", voice, maxSeconds: limit,
-    instructions: instructions(line, first, call.from_number, canConnect, callFacts(call as { risk_signals?: Signal[] | null }), protect)
-      + (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : "")
-      + stepNote + (flowNote ? `\n\n${flowNote}` : ""),
-    tools: [...tools(canConnect, protect), ...flowTools],
-    // Gateway behavior from the assistant's settings (older gateways ignore these).
-    interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
-  });
+  return {
+    voice, tools: flowTools,
+    note: (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : "") + stepNote + (flowNote ? `\n\n${flowNote}` : ""),
+  };
 }
 
 // Follow up after silence, with the owner's own words when they wrote some.

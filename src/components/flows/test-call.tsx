@@ -9,7 +9,8 @@ import type { FlowRun } from "@/lib/flows/data";
 
 // Call the draft from the browser: hear it, press keys on the keypad, and
 // watch the path light up on the canvas. Connect blocks ring real numbers;
-// the AI assistant and voicemail are stood in for.
+// AI steps talk with the real assistant (nothing is saved or booked);
+// voicemail is stood in for.
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 
@@ -61,7 +62,7 @@ export function TestCall({ flowId, saved, onClose, onRun }: { flowId: string; sa
         <p className="font-semibold">Test call</p>
         <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => { call?.disconnect(); onRun(null); onClose(); }}><X /></Button>
       </div>
-      <p className="text-xs text-muted-foreground">Calls your saved draft from this browser. Connect blocks ring real numbers; your AI assistant and voicemail are stood in for.</p>
+      <p className="text-xs text-muted-foreground">Calls your saved draft from this browser. Connect blocks ring real numbers. AI steps talk with your real assistant, up to 3 minutes each; nothing is saved to your calls or calendar.</p>
       {state === "live" && (
         <div className="grid grid-cols-3 gap-1.5">
           {KEYS.map((k) => <Button key={k} variant="outline" size="sm" onClick={() => call?.sendDigits(k)}>{k}</Button>)}
