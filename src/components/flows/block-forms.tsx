@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ExternalLink, Plus, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { ExternalLink, Plus, Upload, X } from "lucide-react";
 import { useBuilder } from "@/components/flows/builder-context";
 import { AudioPlayer } from "@/components/studio/audio-player";
 import { Button } from "@/components/ui/button";
@@ -399,9 +400,9 @@ function AiForm({ config, onChange }: FormProps) {
   return (
     <div className="space-y-4">
       <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
-        Your AI receptionist answers here, live, with the name, voice (xAI: Ara, Eve, Leo, Rex or Sal), greeting and business details set in{" "}
+        Your AI receptionist answers here, live, with the name, greeting, voice and business details set in{" "}
         <Link href="/agents/ai/assistant" className="font-medium text-foreground underline underline-offset-2">AI Agents → Your AI Call Assistant</Link>.
-        It can answer questions, take a message, book a callback and transfer to your Directory.
+        It can answer questions, take a message, book a callback and transfer to your Directory. You can give this step its own voice, facts and rules below.
       </p>
       <Field label="Extra instructions for this spot" hint="Added to your assistant's usual instructions, e.g. what the caller chose in the menu.">
         <Textarea rows={4} maxLength={4000} value={String(config.instructions ?? "")} placeholder="The caller asked for Sales. Find out what they need and offer a callback." onChange={(e) => onChange({ ...config, instructions: e.target.value })} />
@@ -581,8 +582,22 @@ function AiBookForm({ config, onChange, nodeId = "this_block" }: FormProps) {
 
 // Every AI block: its own voice, extra guardrails and facts (on top of the
 // AI Call Assistant's). A booking step can't turn on "Don't book anything".
+const KNOWLEDGE_MAX = 12000;
 function AiStepExtras({ config, onChange, book = false }: FormProps & { book?: boolean }) {
   const rails = (config.rails as string[] | undefined) ?? [];
+  const knowledge = String(config.knowledge ?? "");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fileNote, setFileNote] = useState<string | null>(null);
+  // A text, Markdown or CSV file is read here in the browser and added to the box (nothing is uploaded).
+  async function addFile(file: File | undefined) {
+    if (fileRef.current) fileRef.current.value = "";
+    if (!file) return;
+    if (file.size > 2_000_000 || !/\.(txt|md|csv)$/i.test(file.name)) { setFileNote("Use a .txt, .md or .csv file under 2 MB."); return; }
+    const text = (await file.text()).replace(/\r\n/g, "\n").trim();
+    const joined = [knowledge.trim(), `From ${file.name}:\n${text}`].filter(Boolean).join("\n\n");
+    onChange({ ...config, knowledge: joined.slice(0, KNOWLEDGE_MAX) });
+    setFileNote(joined.length > KNOWLEDGE_MAX ? `Added ${file.name}, but it was cut to fit ${KNOWLEDGE_MAX.toLocaleString()} characters.` : `Added ${file.name}.`);
+  }
   const toggle = (id: string, on: boolean) => onChange({ ...config, rails: on ? [...rails, id] : rails.filter((r) => r !== id) });
   return (
     <div className="space-y-4 border-t pt-4">
@@ -590,9 +605,17 @@ function AiStepExtras({ config, onChange, book = false }: FormProps & { book?: b
         <Pick label="Voice for this step" value={String(config.voice ?? "")} onChange={(v) => onChange({ ...config, voice: v || undefined })}
           options={[{ value: "", label: "Same as my assistant" }, ...VOICES.map((v) => ({ value: v.id, label: `${v.label} · ${v.detail}` }))]} />
       </Field>
-      <Field label="What this step knows" hint="Facts the assistant can use only here, e.g. prices, service area or FAQs for this department.">
-        <Textarea rows={4} maxLength={4000} value={String(config.knowledge ?? "")} placeholder={"Estimates are free within 20 miles of Phoenix.\nWe service all makes of AC units."}
-          onChange={(e) => onChange({ ...config, knowledge: e.target.value })} />
+      <Field label="What this step knows" hint="Facts the assistant can use only here, e.g. prices, service area or FAQs for this department. Your business details from the AI Call Assistant are always included.">
+        <div className="space-y-2">
+          <Textarea rows={5} maxLength={KNOWLEDGE_MAX} value={knowledge} placeholder={"Estimates are free within 20 miles of Phoenix.\nWe service all makes of AC units."}
+            onChange={(e) => onChange({ ...config, knowledge: e.target.value })} />
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}><Upload /> Add from a file</Button>
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums">{knowledge.length.toLocaleString()} / {KNOWLEDGE_MAX.toLocaleString()}</span>
+          </div>
+          <input ref={fileRef} type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" className="hidden" onChange={(e) => void addFile(e.target.files?.[0])} />
+          {fileNote && <p className="text-xs text-muted-foreground">{fileNote}</p>}
+        </div>
       </Field>
       <Field label="Extra guardrails for this step" hint="Added to the rules your assistant already follows.">
         <div className="space-y-1.5">

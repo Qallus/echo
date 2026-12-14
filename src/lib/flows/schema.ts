@@ -35,7 +35,7 @@ const target = z.union([z.object({ directoryId: uuid }), z.object({ extensionId:
 const aiStep = {
   voice: z.string().regex(/^[a-z]{2,12}$/).optional(),
   rails: z.array(z.string().regex(/^[a-z_]{2,30}$/)).max(10).default([]),
-  knowledge: text(4000).default(""),
+  knowledge: text(12000).default(""),
 };
 
 export const BLOCKS = {

@@ -349,7 +349,7 @@ function aiStep(ctx: Ctx, node: FlowNode, minutes: number) {
     ai_max_minutes: String(Number(cfg.maxMinutes) || minutes),
     ai_voice: typeof cfg.voice === "string" ? cfg.voice : "",
     ai_rails: Array.isArray(cfg.rails) ? cfg.rails.join(",") : "",
-    ai_knowledge: render(String(cfg.knowledge ?? ""), ctx.run.vars).trim().slice(0, 4000),
+    ai_knowledge: render(String(cfg.knowledge ?? ""), ctx.run.vars).trim().slice(0, 12000),
   });
 }
 
