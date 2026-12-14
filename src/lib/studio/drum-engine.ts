@@ -99,6 +99,33 @@ export function defaultPattern(steps = 16): Pattern {
   };
 }
 
+/** A pattern with every drum hit and note cleared (levels and mutes kept). */
+export function clearPattern(p: Pattern): Pattern {
+  const off = () => Array.from({ length: p.steps }, () => false);
+  const none = () => Array.from({ length: p.steps }, () => null as string | null);
+  return {
+    ...p,
+    drums: Object.fromEntries(DRUMS.map(({ id }) => [id, off()])) as Pattern["drums"],
+    melodic: Object.fromEntries(MELODIC.map(({ id }) => [id, none()])) as Pattern["melodic"],
+  };
+}
+
+const octaveOf = (note: string) => Number(/(-?\d)$/.exec(note)?.[1] ?? 3);
+
+/** How many notes an instrument has, and how many sit below or above the
+ *  13 rows shown for the given octave (so hidden notes are never a surprise). */
+export function noteCounts(row: (string | null)[], octave: number) {
+  let total = 0, below = 0, above = 0;
+  for (const n of row) {
+    if (!n) continue;
+    total++;
+    const o = octaveOf(n);
+    if (o < octave) below++;
+    else if (o > octave + 1 || (o === octave + 1 && !/^C-?\d$/.test(n))) above++;
+  }
+  return { total, below, above };
+}
+
 function noise(ctx: BaseAudioContext, dur: number): AudioBufferSourceNode {
   const len = Math.max(1, Math.ceil(ctx.sampleRate * dur));
   const b = ctx.createBuffer(1, len, ctx.sampleRate);

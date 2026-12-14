@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Eraser, Play, Square, Volume2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Eraser, Play, Square, Volume2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
   DRUMS,
   MELODIC,
-  defaultPattern,
+  clearPattern,
   isSharp,
+  noteCounts,
   noteFreq,
   rollNotes,
   scheduleDrum,
@@ -21,6 +22,8 @@ import { cn } from "@/lib/utils";
 
 // The beat maker: a step grid for 10 drums and a piano roll for piano,
 // guitar, bass and synth. Sound System renders and saves what's made here.
+// Every instrument plays together, so each tab shows how many notes it has,
+// and notes above or below the octave on screen are flagged with a jump.
 export function DrumMachine({ pattern, onChange }: { pattern: Pattern; onChange: (p: Pattern) => void }) {
   const ctxRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -114,6 +117,8 @@ export function DrumMachine({ pattern, onChange }: { pattern: Pattern; onChange:
   const toggleMelMute = () => onChange({ ...pattern, melodicMutes: { ...pattern.melodicMutes, [melInst]: !pattern.melodicMutes[melInst] } });
 
   const notes = rollNotes(octave).slice().reverse(); // high on top
+  const counts = noteCounts(pattern.melodic[melInst], octave);
+  const clearMel = () => onChange({ ...pattern, melodic: { ...pattern.melodic, [melInst]: pattern.melodic[melInst].map(() => null) } });
 
   return (
     <div className="space-y-4">
@@ -132,8 +137,8 @@ export function DrumMachine({ pattern, onChange }: { pattern: Pattern; onChange:
           <Volume2 className="h-4 w-4" />
           <input type="range" min={0} max={1} step={0.05} value={master} onChange={(e) => setMaster(Number(e.target.value))} className="w-20 accent-primary" />
         </label>
-        <Button variant="ghost" size="sm" onClick={() => onChange(defaultPattern(pattern.steps))} title="Reset pattern">
-          <Eraser className="h-4 w-4" /> Reset
+        <Button variant="ghost" size="sm" onClick={() => onChange(clearPattern(pattern))} title="Clear every drum hit and note">
+          <Eraser className="h-4 w-4" /> Clear all
         </Button>
       </div>
 
@@ -159,9 +164,16 @@ export function DrumMachine({ pattern, onChange }: { pattern: Pattern; onChange:
       <div className="rounded-lg border border-border p-3">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <div className="flex gap-1 rounded-md border bg-muted/40 p-1">
-            {MELODIC.map((m) => (
-              <button key={m.id} onClick={() => setMelInst(m.id)} className={cn("rounded px-2.5 py-1 text-xs font-medium transition-colors", melInst === m.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{m.label}</button>
-            ))}
+            {MELODIC.map((m) => {
+              const n = pattern.melodic[m.id].filter(Boolean).length;
+              return (
+                <button key={m.id} onClick={() => setMelInst(m.id)} title={n ? `${n} note${n === 1 ? "" : "s"}${pattern.melodicMutes[m.id] ? " (muted)" : ""}` : "No notes"}
+                  className={cn("flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors", melInst === m.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                  {m.label}
+                  {n > 0 && <span className={cn("rounded-full px-1.5 text-[10px] leading-4", pattern.melodicMutes[m.id] ? "bg-muted text-muted-foreground line-through" : "bg-primary text-primary-foreground")}>{n}</span>}
+                </button>
+              );
+            })}
           </div>
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
             Octave
@@ -169,12 +181,27 @@ export function DrumMachine({ pattern, onChange }: { pattern: Pattern; onChange:
             <span className="w-4 text-center font-medium text-foreground">{octave}</span>
             <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setOctave((o) => Math.min(6, o + 1))}>+</Button>
           </div>
+          {counts.above > 0 && (
+            <button onClick={() => setOctave((o) => Math.min(6, o + 1))} className="flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+              <ChevronUp className="size-3" /> {counts.above} higher
+            </button>
+          )}
+          {counts.below > 0 && (
+            <button onClick={() => setOctave((o) => Math.max(1, o - 1))} className="flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+              <ChevronDown className="size-3" /> {counts.below} lower
+            </button>
+          )}
           <button onClick={() => previewMel(melInst)} className="text-xs font-medium text-foreground hover:text-primary">Preview</button>
           <button onClick={toggleMelMute} className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", pattern.melodicMutes[melInst] ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground")}>{pattern.melodicMutes[melInst] ? "Muted" : "On"}</button>
           <label className="flex items-center gap-1 text-xs text-muted-foreground">
             Level
             <input type="range" min={0} max={1} step={0.05} value={pattern.melodicGains[melInst]} onChange={(e) => setMelGain(Number(e.target.value))} className="w-16 accent-primary" />
           </label>
+          {counts.total > 0 && (
+            <button onClick={clearMel} className="ml-auto flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+              <Eraser className="size-3.5" /> Clear {MELODIC.find((m) => m.id === melInst)?.label.toLowerCase()}
+            </button>
+          )}
         </div>
         <div className="overflow-x-auto">
           <div className="min-w-[760px] space-y-0.5">
