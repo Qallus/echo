@@ -37,7 +37,7 @@ export function wavSeconds(bytes: Uint8Array): number | null {
 export async function saveStudioFile(supabase: SupabaseClient, ownerId: string, f: {
   bytes: ArrayBuffer | Buffer; mime: string; name: string; source: StudioSource; kind?: StudioKind;
   description?: string | null; image?: string | null; duration?: number | null; aiProvider?: string | null; aiVoice?: string | null;
-  pattern?: object | null; // a beat's Drum Machine pattern
+  pattern?: object | null; // a beat's layers
 }): Promise<StudioAudio | { error: string }> {
   const id = crypto.randomUUID();
   const path = `${ownerId}/${id}.${EXT[f.mime] ?? "wav"}`;

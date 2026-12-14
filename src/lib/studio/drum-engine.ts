@@ -1,4 +1,4 @@
-/** Synthesized drum + melodic engine and step-pattern renderer (Web Audio). */
+/** Synthesized drum and melodic sounds (Web Audio). Beats and layers live in beat.ts. */
 
 export type DrumTrackId =
   | "kick"
@@ -46,7 +46,6 @@ export const MELODIC: { id: MelodicTrackId; label: string }[] = [
   { id: "synth", label: "Synth" },
 ];
 
-const CHROMA = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const SEMI: Record<string, number> = {
   C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11,
 };
@@ -58,73 +57,7 @@ export function noteFreq(note: string): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-/** 13 notes (an octave incl. both C's) starting at the given octave. */
-export function rollNotes(octave: number): string[] {
-  return Array.from({ length: 13 }, (_, i) => `${CHROMA[i % 12]}${octave + Math.floor(i / 12)}`);
-}
 export const isSharp = (note: string) => note.includes("#");
-
-const nullRow = () => Array.from({ length: 16 }, () => null as string | null);
-
-export function defaultPattern(steps = 16): Pattern {
-  const row = (on: number[]) => Array.from({ length: steps }, (_, i) => on.includes(i));
-  const off = () => Array.from({ length: steps }, () => false);
-  const piano = nullRow();
-  [
-    [0, "C3"],
-    [4, "E3"],
-    [8, "G3"],
-    [12, "E3"],
-  ].forEach(([i, n]) => (piano[i as number] = n as string));
-  return {
-    bpm: 90,
-    steps,
-    drums: {
-      kick: row([0, 4, 8, 12]),
-      snare: row([4, 12]),
-      hihat: row([0, 2, 4, 6, 8, 10, 12, 14]),
-      openhat: off(),
-      clap: off(),
-      tom: off(),
-      rimshot: off(),
-      cowbell: off(),
-      ride: off(),
-      crash: off(),
-    },
-    drumGains: { kick: 0.9, snare: 0.7, hihat: 0.5, openhat: 0.4, clap: 0.6, tom: 0.6, rimshot: 0.5, cowbell: 0.4, ride: 0.4, crash: 0.5 },
-    drumMutes: { kick: false, snare: false, hihat: false, openhat: false, clap: false, tom: false, rimshot: false, cowbell: false, ride: false, crash: false },
-    melodic: { piano, guitar: nullRow(), bass: nullRow(), synth: nullRow() },
-    melodicGains: { piano: 0.5, guitar: 0.5, bass: 0.6, synth: 0.45 },
-    melodicMutes: { piano: false, guitar: false, bass: false, synth: false },
-  };
-}
-
-/** A pattern with every drum hit and note cleared (levels and mutes kept). */
-export function clearPattern(p: Pattern): Pattern {
-  const off = () => Array.from({ length: p.steps }, () => false);
-  const none = () => Array.from({ length: p.steps }, () => null as string | null);
-  return {
-    ...p,
-    drums: Object.fromEntries(DRUMS.map(({ id }) => [id, off()])) as Pattern["drums"],
-    melodic: Object.fromEntries(MELODIC.map(({ id }) => [id, none()])) as Pattern["melodic"],
-  };
-}
-
-const octaveOf = (note: string) => Number(/(-?\d)$/.exec(note)?.[1] ?? 3);
-
-/** How many notes an instrument has, and how many sit below or above the
- *  13 rows shown for the given octave (so hidden notes are never a surprise). */
-export function noteCounts(row: (string | null)[], octave: number) {
-  let total = 0, below = 0, above = 0;
-  for (const n of row) {
-    if (!n) continue;
-    total++;
-    const o = octaveOf(n);
-    if (o < octave) below++;
-    else if (o > octave + 1 || (o === octave + 1 && !/^C-?\d$/.test(n))) above++;
-  }
-  return { total, below, above };
-}
 
 function noise(ctx: BaseAudioContext, dur: number): AudioBufferSourceNode {
   const len = Math.max(1, Math.ceil(ctx.sampleRate * dur));
@@ -228,99 +161,62 @@ export function scheduleDrum(ctx: BaseAudioContext, dest: AudioNode, id: DrumTra
   }
 }
 
-export function scheduleMelodic(ctx: BaseAudioContext, dest: AudioNode, id: MelodicTrackId, freq: number, t: number, gain: number) {
+// How each melodic instrument sounds when a note is held: how fast it starts,
+// how far it fades while held (piano and guitar die away, bass and synth hold),
+// and its natural length when no length is given.
+const VOICE: Record<MelodicTrackId, { attack: number; sustain: number; natural: number }> = {
+  piano: { attack: 0.01, sustain: 0.3, natural: 0.45 },
+  guitar: { attack: 0.005, sustain: 0.25, natural: 0.5 },
+  bass: { attack: 0.005, sustain: 0.7, natural: 0.35 },
+  synth: { attack: 0.02, sustain: 0.85, natural: 0.45 },
+};
+const RELEASE = 0.12;
+
+/** Play one note. `dur` is how long it's held in seconds (defaults to the
+ *  instrument's natural length). */
+export function scheduleMelodic(ctx: BaseAudioContext, dest: AudioNode, id: MelodicTrackId, freq: number, t: number, gain: number, dur?: number) {
+  const v = VOICE[id];
+  const end = t + Math.max(0.05, dur ?? v.natural);
+  const stopAt = end + RELEASE + 0.02;
   const g = ctx.createGain();
   g.connect(dest);
-  if (id === "piano") {
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(gain, t + v.attack);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.001, gain * v.sustain), end);
+  g.gain.exponentialRampToValueAtTime(0.001, end + RELEASE);
+  const osc = (type: OscillatorType, f: number, to: AudioNode, level = 1) => {
     const o = ctx.createOscillator();
-    o.type = "triangle";
-    o.frequency.value = freq;
-    const o2 = ctx.createOscillator();
-    o2.type = "sine";
-    o2.frequency.value = freq * 2;
-    const o2g = ctx.createGain();
-    o2g.gain.value = 0.3;
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(gain, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-    o.connect(g);
-    o2.connect(o2g).connect(g);
+    o.type = type;
+    o.frequency.value = f;
+    if (level === 1) o.connect(to);
+    else {
+      const og = ctx.createGain();
+      og.gain.value = level;
+      o.connect(og).connect(to);
+    }
     o.start(t);
-    o.stop(t + 0.47);
-    o2.start(t);
-    o2.stop(t + 0.47);
+    o.stop(stopAt);
+  };
+  if (id === "piano") {
+    osc("triangle", freq, g);
+    osc("sine", freq * 2, g, 0.3);
   } else if (id === "guitar") {
-    const o = ctx.createOscillator();
-    o.type = "sawtooth";
-    o.frequency.value = freq;
-    const o2 = ctx.createOscillator();
-    o2.type = "sawtooth";
-    o2.frequency.value = freq * 1.005;
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
     lp.frequency.setValueAtTime(3200, t);
-    lp.frequency.exponentialRampToValueAtTime(700, t + 0.4);
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(gain, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    o.connect(lp);
-    o2.connect(lp);
+    lp.frequency.exponentialRampToValueAtTime(700, Math.min(end, t + 0.4));
     lp.connect(g);
-    o.start(t);
-    o.stop(t + 0.52);
-    o2.start(t);
-    o2.stop(t + 0.52);
+    osc("sawtooth", freq, lp);
+    osc("sawtooth", freq * 1.005, lp);
   } else if (id === "bass") {
-    const o = ctx.createOscillator();
-    o.type = "triangle";
-    o.frequency.value = freq / 2;
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(gain, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-    o.connect(g);
-    o.start(t);
-    o.stop(t + 0.37);
+    osc("triangle", freq / 2, g);
   } else {
-    // synth lead — saw + sub through lowpass, slight sustain
-    const o = ctx.createOscillator();
-    o.type = "sawtooth";
-    o.frequency.value = freq;
-    const sub = ctx.createOscillator();
-    sub.type = "sawtooth";
-    sub.frequency.value = freq / 2;
-    const subg = ctx.createGain();
-    subg.gain.value = 0.4;
+    // synth lead: saw + sub through a lowpass
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
     lp.frequency.value = 1600;
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(gain, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-    o.connect(lp);
-    sub.connect(subg).connect(lp);
     lp.connect(g);
-    o.start(t);
-    o.stop(t + 0.47);
-    sub.start(t);
-    sub.stop(t + 0.47);
+    osc("sawtooth", freq, lp);
+    osc("sawtooth", freq / 2, lp, 0.4);
   }
-}
-
-export async function renderPatternToBuffer(pattern: Pattern, bars = 2): Promise<AudioBuffer> {
-  const stepDur = 60 / pattern.bpm / 4;
-  const totalSteps = pattern.steps * bars;
-  const duration = totalSteps * stepDur + 1.0;
-  const ctx = new OfflineAudioContext(2, Math.ceil(duration * 44100), 44100);
-  for (let s = 0; s < totalSteps; s++) {
-    const step = s % pattern.steps;
-    const t = s * stepDur;
-    for (const { id } of DRUMS) {
-      if (pattern.drums[id][step] && !pattern.drumMutes[id]) scheduleDrum(ctx, ctx.destination, id, t, pattern.drumGains[id]);
-    }
-    for (const { id } of MELODIC) {
-      const note = pattern.melodic[id][step];
-      if (note && !pattern.melodicMutes[id]) scheduleMelodic(ctx, ctx.destination, id, noteFreq(note), t, pattern.melodicGains[id]);
-    }
-  }
-  return ctx.startRendering();
 }

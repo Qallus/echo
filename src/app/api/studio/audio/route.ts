@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 // POST /api/studio/audio (multipart: file, name?, description?, kind?,
 // source, image?, duration?, pattern?): saves an upload, a microphone
-// recording, a rendered mix or a beat (with its Drum Machine pattern as JSON)
+// recording, a rendered mix or a beat (with its layers as JSON)
 // to the person's studio.
 export async function POST(req: Request) {
   const user = await getUser();

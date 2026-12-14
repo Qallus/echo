@@ -33,7 +33,7 @@ export type StudioAudio = {
   extension: string | null; // the extension or person it was made for, e.g. "101" or "Sales"
   used_in: string[]; // call trees and extensions that play it (worked out on load)
   url: string | null; // short-lived signed URL for playback and download
-  pattern?: unknown; // a beat's Drum Machine pattern (source "beat"), to reopen it
+  pattern?: unknown; // a beat's layers (source "beat"), to reopen it
 };
 
 export const AI_PROVIDERS = [{ id: "gemini", label: "Gemini" }, { id: "openai", label: "OpenAI" }, { id: "xai", label: "xAI" }] as const;

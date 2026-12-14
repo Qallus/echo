@@ -4,12 +4,12 @@ import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { defaultPattern, type Pattern } from "@/lib/studio/drum-engine";
+import type { Pattern } from "@/lib/studio/drum-engine";
 
 const IDEAS = ["Calm lo-fi for a hold message, 80 BPM, soft piano", "Upbeat pop groove with claps and bass, 110 BPM", "Gentle acoustic guitar, warm and slow"];
 
-// AI Beats: describe a beat, and the AI writes it into the Drum Machine.
-export function AiBeats({ onPattern }: { onPattern: (p: Pattern) => void }) {
+// AI Beats: describe a beat, and the AI writes it into the beat maker as layers.
+export function AiBeats({ onPattern }: { onPattern: (p: Partial<Pattern>) => void }) {
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -21,8 +21,8 @@ export function AiBeats({ onPattern }: { onPattern: (p: Pattern) => void }) {
       const res = await fetch("/api/studio/beats", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description }) });
       const data = await res.json();
       if (data.drums && data.melodic) {
-        onPattern({ ...defaultPattern(16), bpm: data.bpm, drums: data.drums, melodic: data.melodic });
-        setMsg("Done. It's in the Drum Machine below: press Play, then tweak it.");
+        onPattern({ bpm: data.bpm, drums: data.drums, melodic: data.melodic });
+        setMsg("Done. It's in the layers below: press Play, then tweak it.");
       } else {
         setMsg(data.hint || data.error || "Couldn't make a beat.");
       }

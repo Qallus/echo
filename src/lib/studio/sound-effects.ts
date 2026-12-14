@@ -1,5 +1,5 @@
 /**
- * Built-in sound effects, synthesized with Web Audio like the Drum Machine's
+ * Built-in sound effects, synthesized with Web Audio like the beat maker's
  * instruments, so there are no files to license and nothing to pay for.
  */
 

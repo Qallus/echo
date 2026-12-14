@@ -150,7 +150,7 @@ export function Mixer({ library, tracks, onTracks, onSaved }: {
           </div>
         ) : (
           <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            Add a voice, music or a sound effect to start. A beat from the Drum Machine can go in with &ldquo;Add to mix&rdquo;.
+            Add a voice, music or a sound effect to start. A beat from the beat maker above can go in with &ldquo;Add to mix&rdquo;.
           </p>
         )}
 
