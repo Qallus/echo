@@ -5,8 +5,7 @@ import {
 import { FaqSection } from "@/components/marketing/faq-list";
 import { FinalCta } from "@/components/marketing/home/final-cta";
 import { CompareTable } from "@/components/marketing/phones/compare-table";
-import { HOME_FRAMES } from "@/components/marketing/phones/frames";
-import { CordlessPhone } from "@/components/marketing/phones/phone-art";
+import { PhonePhoto } from "@/components/marketing/phones/phone-photos";
 import { PlanCompare } from "@/components/marketing/phones/plan-compare";
 import { EmergencyNotice, FaqJsonLd, FeatureGrid, SectionHead, StepsSection, SupportedPhones } from "@/components/marketing/phones/sections";
 import { Button } from "@/components/ui/button";
@@ -67,7 +66,7 @@ export default function HomePhonePage() {
           </div>
           <p className="mt-4 text-sm text-muted-foreground">Unlimited US and Canada calling. No contract. Keep your number.</p>
         </div>
-        <CordlessPhone frames={HOME_FRAMES} />
+        <PhonePhoto kind="home" priority sizes="(min-width: 1024px) 280px, 60vw" className="mx-auto max-h-[36rem] w-auto" />
       </section>
 
       <StepsSection id="how" eyebrow="How it works" title="From landline to Redial in an afternoon." steps={STEPS} />

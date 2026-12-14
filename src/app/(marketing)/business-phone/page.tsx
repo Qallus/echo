@@ -6,8 +6,7 @@ import { FaqSection } from "@/components/marketing/faq-list";
 import { FinalCta } from "@/components/marketing/home/final-cta";
 import { LiveControlsSection } from "@/components/marketing/home/live-controls";
 import { CompareTable } from "@/components/marketing/phones/compare-table";
-import { BUSINESS_FRAMES } from "@/components/marketing/phones/frames";
-import { DeskPhone } from "@/components/marketing/phones/phone-art";
+import { PhonePhoto } from "@/components/marketing/phones/phone-photos";
 import { PlanCompare } from "@/components/marketing/phones/plan-compare";
 import { EmergencyNotice, FaqJsonLd, FeatureGrid, SectionHead, StepsSection, SupportedPhones } from "@/components/marketing/phones/sections";
 import { Button } from "@/components/ui/button";
@@ -77,7 +76,7 @@ export default function BusinessPhonePage() {
           </div>
           <p className="mt-4 text-sm text-muted-foreground">Per line pricing. Unlimited US and Canada calling. No contract.</p>
         </div>
-        <DeskPhone frames={BUSINESS_FRAMES} className="mt-16 max-w-2xl" />
+        <PhonePhoto kind="business" view="angle" priority sizes="(min-width: 768px) 672px, 92vw" className="mx-auto mt-16 max-w-2xl" />
       </section>
 
       <StepsSection id="how" eyebrow="How it works" title="A phone system without the phone closet." steps={STEPS} />
