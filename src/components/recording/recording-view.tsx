@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
-  ArrowRightLeft, Briefcase, CalendarPlus, ChevronRight, Download, FileText, Flag, Lock, MoreHorizontal, Palette, Plus, RotateCcw, Share2, Sparkles, StickyNote, ThumbsDown, ThumbsUp, Wand2,
+  ArrowRightLeft, Briefcase, CalendarPlus, ChevronRight, Download, FileCode, FileText, Flag, Lock, MoreHorizontal, Palette, Plus, RotateCcw, Share2, Sparkles, StickyNote, ThumbsDown, ThumbsUp, Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +26,8 @@ import { ShareDialog } from "@/components/share/share-dialog";
 import { LocalDate } from "@/components/local-date";
 import { RecordingLinks } from "@/components/recording/recording-links";
 import { SendToPlan } from "@/components/recording/send-to-plan";
+import { MarkdownTab } from "@/components/recording/markdown-tab";
+import { markdownFilename, recordingMarkdown } from "@/lib/recording-markdown";
 import { exportRecordings, moveRecordings, toggleActionItem } from "@/lib/actions";
 import { formatClock, formatDuration, spaceLabel } from "@/lib/format";
 import type { PersonCard, Recording, RecordingDetail, Workspace } from "@/lib/types";
@@ -59,6 +61,12 @@ export function RecordingView({ detail, list, space, moveTargets, audioSrc, proc
       Object.assign(document.createElement("a"), { href: url, download: filename }).click();
       URL.revokeObjectURL(url);
     });
+  const exportMarkdown = () => {
+    const md = recordingMarkdown(detail, undefined, spaceLabel(space));
+    const url = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
+    Object.assign(document.createElement("a"), { href: url, download: markdownFilename(r.title, r.createdAt) }).click();
+    URL.revokeObjectURL(url);
+  };
   const move = (to: Workspace) =>
     startMove(async () => {
       const res = await moveRecordings([r.id], to.id);
@@ -123,6 +131,7 @@ export function RecordingView({ detail, list, space, moveTargets, audioSrc, proc
               <DropdownMenuContent align="end">
                 <DropdownMenuItem render={<Link href={`/recordings/${r.id}/report`} />}><FileText /> Branded summary (PDF)</DropdownMenuItem>
                 <DropdownMenuItem disabled={exporting} onClick={exportText}><FileText /> {exporting ? "Exporting…" : "Transcript and summary (.txt)"}</DropdownMenuItem>
+                <DropdownMenuItem onClick={exportMarkdown}><FileCode /> Markdown (.md)</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
             <DropdownMenu>
@@ -145,6 +154,7 @@ export function RecordingView({ detail, list, space, moveTargets, audioSrc, proc
               <TabsTrigger value="transcript">Transcript</TabsTrigger>
               <TabsTrigger value="highlights">Highlights</TabsTrigger>
               <TabsTrigger value="summary">Summary</TabsTrigger>
+              <TabsTrigger value="markdown">Markdown</TabsTrigger>
             </TabsList>
             {segments.length > 0 && (
               <Button variant="secondary" size="icon-sm" aria-label="Choose a template" title="Choose a template"
@@ -252,6 +262,10 @@ export function RecordingView({ detail, list, space, moveTargets, audioSrc, proc
                 ) : segments.length ? (
                   <Empty label="No summary yet" action="Generate summary" onAction={() => setPickerOpen(true)} />
                 ) : <Empty label="No summary yet. Transcribe the recording first." />}
+              </TabsContent>
+
+              <TabsContent value="markdown">
+                <MarkdownTab detail={detail} workspace={spaceLabel(space)} />
               </TabsContent>
             </div>
           </div>

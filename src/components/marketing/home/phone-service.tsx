@@ -24,10 +24,11 @@ export function PhoneServiceSection() {
         <p className="text-sm font-medium text-muted-foreground">Phone service</p>
         <h2 className="mt-2 max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">Redial can be your phone line, too.</h2>
         <p className="mt-3 max-w-2xl text-muted-foreground">Real desk and cordless phones on a Redial number, with the same assistant answering for you.</p>
+        {/* Each card spans two shared rows (photo, text), so both cards line up at every width. */}
         <div className="mt-10 grid gap-6 md:grid-cols-2">
           {CARDS.map((c) => (
-            <Link key={c.href} href={c.href} className="group flex flex-col overflow-hidden rounded-3xl border bg-muted/30 transition-colors hover:bg-muted/50">
-              <div className="flex h-[24rem] items-end md:h-[30rem] justify-center overflow-hidden px-6 pt-8">{c.art}</div>
+            <Link key={c.href} href={c.href} className="group row-span-2 grid grid-rows-subgrid gap-0 overflow-hidden rounded-3xl border bg-muted/30 transition-colors hover:bg-muted/50">
+              <div className="flex h-[24rem] items-end justify-center overflow-hidden px-6 pt-8 md:h-[30rem]">{c.art}</div>
               <div className="border-t bg-background p-6">
                 <p className="text-sm font-medium text-muted-foreground">{c.eyebrow}</p>
                 <h3 className="mt-1 text-xl font-semibold">{c.title}</h3>
