@@ -42,11 +42,12 @@ export async function listContacts(filter?: { companyId?: string; leads?: boolea
   const supabase = await createClient();
   const scope = await scopeFor("crm_contacts");
   // Read 1,000 at a time: one request stops at 1,000 rows, which hid everyone after "F".
-  return pagedRows<Contact>((from, to) => {
-    let q = scope(supabase.from("crm_contacts").select(`*, ${COMPANY_REF}`)).order("first_name").order("id").range(from, to);
+  return pagedRows<Contact>(async (from, to) => {
+    let q = supabase.from("crm_contacts").select(`*, ${COMPANY_REF}`).order("first_name").order("id").range(from, to);
     if (filter?.companyId) q = q.eq("company_id", filter.companyId);
     if (filter?.leads) q = q.not("lead_status", "is", null);
-    return q;
+    const { data, error } = await scope(q);
+    return { data: data as Contact[] | null, error };
   }, 10000);
 }
 
