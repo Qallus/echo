@@ -10,7 +10,11 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: "security" },
   // /support is the support link on receipts and in Stripe; help lives on Contact.
   async redirects() {
-    return [{ source: "/support", destination: "/contact", permanent: false }];
+    return [
+      { source: "/support", destination: "/contact", permanent: false },
+      // Recording Studio was renamed Sound Studio.
+      { source: "/recording-studio", destination: "/sound-studio", permanent: true },
+    ];
   },
 };
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Drum, Loader2, Plus, Save } from "lucide-react";
+import { Drum, Loader2, Plus, Save, SlidersHorizontal, Sparkles } from "lucide-react";
 import { AiBeats } from "@/components/studio/ai-beats";
 import { BeatMaker } from "@/components/studio/beat-maker";
 import { Mixer } from "@/components/studio/mixer";
@@ -9,16 +9,23 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pick } from "@/components/ui/pick";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { fromPattern, fromSaved, renderBeat, starterBeat, toSaved, type Beat } from "@/lib/studio/beat";
 import { newTrack, type Track } from "@/lib/studio/mix";
 import { STARTERS, starterById } from "@/lib/studio/starters";
 import type { StudioAudio } from "@/lib/studio/types";
 import { encodeWav } from "@/lib/studio/wav";
 
-// Sound Studio → Drum Machine: make beats in layers (the beat maker and AI Beats),
-// save them to the library, and blend them with greetings and sound effects
-// in the Mixer. Everything is made in the browser with Web Audio.
-export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSaved: (a: StudioAudio) => void }) {
+export type SoundPanel = "ai" | "mixer" | null;
+
+// Sound Studio → Drum Machine: make beats in layers, save them to the library,
+// and blend them with greetings and sound effects. AI Beats opens in a side
+// sheet and the Mixer in a bottom sheet (buttons beside the Sound Studio tabs).
+// Everything is made in the browser with Web Audio.
+export function SoundSystem({ library, onSaved, panel, onPanel }: {
+  library: StudioAudio[]; onSaved: (a: StudioAudio) => void;
+  panel: SoundPanel; onPanel: (p: SoundPanel) => void;
+}) {
   const [beat, setBeat] = useState<Beat>(() => starterBeat());
   const [beatName, setBeatName] = useState("");
   const [busy, setBusy] = useState<"mix" | "save" | null>(null);
@@ -54,7 +61,8 @@ export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSa
     try {
       const buf = await renderBeat(beat);
       setTracks((t) => [...t, newTrack("music", beatName.trim() || defaultName, buf)]);
-      setMsg({ text: "Added to the Mixer below." });
+      setMsg({ text: "Added to the Mixer." });
+      onPanel("mixer");
     } finally {
       setBusy(null);
     }
@@ -92,7 +100,7 @@ export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSa
           <Drum className="size-5" />
           <div className="min-w-0 flex-1">
             <CardTitle>Beat maker</CardTitle>
-            <CardDescription>Build a beat in layers: drum kits, synths and recorded instruments. Describe one for AI to write, or tap it in yourself.</CardDescription>
+            <CardDescription>Build a beat in layers: drum kits, synths and recorded instruments. Tap it in yourself, or open AI Beats to describe one.</CardDescription>
           </div>
           {starterPick("hidden w-60 sm:flex")}
           {savedBeats.length > 0 && (
@@ -106,7 +114,6 @@ export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSa
             <Pick label="Open a saved beat" className="sm:hidden" value="" onChange={openBeat}
               options={[{ value: "", label: "Open a saved beat…" }, ...savedBeats.map((a) => ({ value: a.id, label: a.name }))]} />
           )}
-          <AiBeats onPattern={(p) => { setBeat(fromPattern(p)); setMsg(null); }} />
           <BeatMaker beat={beat} onChange={setBeat} />
 
           <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/20 p-3">
@@ -125,7 +132,35 @@ export function SoundSystem({ library, onSaved }: { library: StudioAudio[]; onSa
         </CardContent>
       </Card>
 
-      <Mixer library={library} tracks={tracks} onTracks={setTracks} onSaved={onSaved} />
+      <Sheet open={panel === "ai"} onOpenChange={(o) => onPanel(o ? "ai" : null)}>
+        <SheetContent side="right" keepMounted className="w-full overflow-y-auto data-[side=right]:sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5"><Sparkles className="size-4" /> AI Beats</SheetTitle>
+            <SheetDescription>Describe a beat and AI writes it into the beat maker as layers. It replaces the beat you have open.</SheetDescription>
+          </SheetHeader>
+          <div className="px-4 pb-4">
+            <AiBeats bare onPattern={(p) => {
+              setBeat(fromPattern(p));
+              setBeatName("");
+              setMsg({ text: "AI Beats wrote a new beat. Press Play, then tweak it." });
+              onPanel(null);
+            }} />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Kept mounted so the mix, its settings and playback survive closing the sheet. */}
+      <Sheet open={panel === "mixer"} onOpenChange={(o) => onPanel(o ? "mixer" : null)}>
+        <SheetContent side="bottom" keepMounted className="max-h-[90vh] overflow-y-auto">
+          <SheetHeader className="mx-auto w-full max-w-6xl">
+            <SheetTitle className="flex items-center gap-1.5"><SlidersHorizontal className="size-4" /> Mixer</SheetTitle>
+            <SheetDescription>Blend a greeting with music and sound effects. Saving makes a new recording; the originals stay as they are.</SheetDescription>
+          </SheetHeader>
+          <div className="mx-auto w-full max-w-6xl px-4 pb-6">
+            <Mixer bare library={library} tracks={tracks} onTracks={setTracks} onSaved={onSaved} />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import type { Pattern } from "@/lib/studio/drum-engine";
 const IDEAS = ["Calm lo-fi for a hold message, 80 BPM, soft piano", "Upbeat pop groove with claps and bass, 110 BPM", "Gentle acoustic guitar, warm and slow"];
 
 // AI Beats: describe a beat, and the AI writes it into the beat maker as layers.
-export function AiBeats({ onPattern }: { onPattern: (p: Partial<Pattern>) => void }) {
+export function AiBeats({ onPattern, bare }: { onPattern: (p: Partial<Pattern>) => void; bare?: boolean }) {
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export function AiBeats({ onPattern }: { onPattern: (p: Partial<Pattern>) => voi
       const data = await res.json();
       if (data.drums && data.melodic) {
         onPattern({ bpm: data.bpm, drums: data.drums, melodic: data.melodic });
-        setMsg("Done. It's in the layers below: press Play, then tweak it.");
+        setMsg("Done. It's in the beat maker as layers: press Play, then tweak it.");
       } else {
         setMsg(data.hint || data.error || "Couldn't make a beat.");
       }
@@ -34,8 +34,8 @@ export function AiBeats({ onPattern }: { onPattern: (p: Partial<Pattern>) => voi
   }
 
   return (
-    <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
-      <p className="flex items-center gap-1.5 text-sm font-medium"><Sparkles className="size-4" /> AI Beats</p>
+    <div className={bare ? "space-y-3" : "space-y-2 rounded-lg border bg-muted/20 p-3"}>
+      {!bare && <p className="flex items-center gap-1.5 text-sm font-medium"><Sparkles className="size-4" /> AI Beats</p>}
       <Textarea value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} className="min-h-16"
         placeholder="Describe the beat: style, mood, tempo, instruments…" />
       <div className="flex flex-wrap gap-1.5">

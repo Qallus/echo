@@ -43,7 +43,7 @@ export const SITE_PAGES: SearchEntry[] = [
   { cat: "business", title: "Desk phones", desc: "Grandstream, Yealink, Poly and more, set up automatically", href: "/business-phone#phones", words: "handset hardware desk phone provisioning" },
   { cat: "business", title: "Phone plans", desc: "Home Phone and Business Phone plans", href: "/pricing#phone-service", words: "price cost lines minutes" },
   { cat: "business", title: "Business pricing", desc: "Business and Team plans, bolt-ons and minute packs", href: "/pricing#plans", words: "price cost team seats bolt-on" },
-  { cat: "business", title: "Recording Studio", desc: "Professional greetings, phone menus and hold messages", href: "/recording-studio", words: "greeting voicemail ivr menu hold music voice over" },
+  { cat: "business", title: "Sound Studio", desc: "Professional greetings, phone menus and hold messages", href: "/sound-studio", words: "greeting voicemail ivr menu hold music voice over" },
   { cat: "business", title: "Use cases", desc: "How offices, clinics, trades and agencies use Redial", href: "/#use-cases", words: "examples industries" },
   { cat: "business", title: "Book a demo", desc: "Talk to us about Redial for your business", href: "/contact", words: "sales demo contact call us quote" },
 
@@ -66,7 +66,7 @@ export const SITE_PAGES: SearchEntry[] = [
   { cat: "ai-agents", title: "Your AI call assistant", desc: "Redial answers, screens, takes messages and transfers calls", href: "/#redial", words: "ai agent receptionist answering bot assistant" },
   { cat: "ai-agents", title: "How a call is handled", desc: "From the first ring to the summary", href: "/#how-redial", words: "call flow screening steps" },
   { cat: "ai-agents", title: "Live call controls", desc: "Listen in, whisper, take over or end any call", href: "/#controls", words: "insider audible gavel listen whisper barge take over" },
-  { cat: "ai-agents", title: "AI voices", desc: "Name your assistant and pick its voice", href: "/recording-studio", words: "voice ara rex eve leo name tts" },
+  { cat: "ai-agents", title: "AI voices", desc: "Name your assistant and pick its voice", href: "/sound-studio", words: "voice ara rex eve leo name tts" },
   { cat: "ai-agents", title: "Privacy and security", desc: "How Redial keeps calls and recordings private", href: "/#trust", words: "secure private data encryption" },
   { cat: "ai-agents", title: "How Redial spots a scam", desc: "Verdicts: looks legit, can't verify, likely scam", href: "/protect#how", words: "verdict scam script ai voice detection" },
   { cat: "ai-agents", title: "AI with your recordings", desc: "Ask questions about any call or meeting", href: "/#how-echo", words: "chat claude gpt summary action items" },

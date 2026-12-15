@@ -170,7 +170,7 @@ const ALL: Landing[] = [
       { q: "Can the menu send a text?", a: "Yes. A text step can send callers a link or details, from your own line." },
     ],
     cta: { title: "Build your phone menu today.", sub: "Start free and publish your first call tree in minutes." },
-    related: ["/recording-studio", "/features/ai-receptionist", "/business-phone", "/pricing"],
+    related: ["/sound-studio", "/features/ai-receptionist", "/business-phone", "/pricing"],
   },
   {
     slug: "call-recording", kind: "feature", name: "Call recording and transcripts",

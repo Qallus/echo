@@ -5,7 +5,7 @@ import { Mic, Music, Sparkles, Wand2 } from "lucide-react";
 import { Waveform } from "@/components/marketing/hero-demo/scenes";
 import { cn } from "@/lib/utils";
 
-// The Recording Studio drawn as a black console (same body style as the
+// The Sound Studio drawn as a black console (same body style as the
 // drawn phones). The screen follows the theme tokens. It spends most of its
 // time on the AI voice, stepping through the three engines, then switches to
 // the Background music tab to show the drum machine. Held on the first frame
@@ -48,7 +48,7 @@ export function StudioArt({ className }: { className?: string }) {
   const engine = ENGINES[music ? ENGINES.length - 1 : frame];
   const step = useTick(220, 16);
   return (
-    <div className={cn("relative mx-auto w-full max-w-xl", className)} role="img" aria-label="The Recording Studio making a phone menu greeting with an AI voice, then adding a drum beat">
+    <div className={cn("relative mx-auto w-full max-w-xl", className)} role="img" aria-label="The Sound Studio making a phone menu greeting with an AI voice, then adding a drum beat">
       <div className="rounded-[1.75rem] bg-gradient-to-b from-neutral-800 to-neutral-900 p-3 shadow-[0_0_0_1px_rgba(0,0,0,.12),inset_0_1px_0_rgba(255,255,255,.09),0_30px_50px_-20px_rgba(0,0,0,.45)] sm:p-4 dark:from-neutral-700 dark:to-neutral-800 dark:shadow-[0_0_0_1px_rgba(255,255,255,.14),inset_0_1px_0_rgba(255,255,255,.14),0_30px_50px_-20px_rgba(0,0,0,.9)]">
         <div className="flex items-center justify-between px-2 pb-2.5">
           <span className="flex items-center gap-1.5"><span className="led-pulse size-1.5 rounded-full bg-emerald-400" /><span className="text-[9px] font-bold tracking-[0.3em] text-neutral-400">REDIAL STUDIO</span></span>

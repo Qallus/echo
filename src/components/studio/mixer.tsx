@@ -18,8 +18,10 @@ import { encodeWav } from "@/lib/studio/wav";
 // The Mixer: blend any library recording with music and sound effects,
 // set levels, timing, fades and effects, preview, and save a new recording.
 // The originals are never changed.
-export function Mixer({ library, tracks, onTracks, onSaved }: {
+export function Mixer({ library, tracks, onTracks, onSaved, bare }: {
   library: StudioAudio[]; tracks: Track[]; onTracks: (t: Track[]) => void; onSaved: (a: StudioAudio) => void;
+  /** Leave out the card frame (used inside the Mixer bottom sheet). */
+  bare?: boolean;
 }) {
   const [settings, setSettings] = useState<MixSettings>(DEFAULT_MIX);
   const [loading, setLoading] = useState(false);
@@ -104,16 +106,8 @@ export function Mixer({ library, tracks, onTracks, onSaved }: {
     }
   }
 
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center gap-2">
-        <SlidersHorizontal className="size-5" />
-        <div>
-          <CardTitle>Mixer</CardTitle>
-          <CardDescription>Blend a greeting with music and sound effects. Saving makes a new recording; the originals stay as they are.</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
+  const body = (
+      <CardContent className={bare ? "space-y-4 px-0" : "space-y-4"}>
         {/* Add tracks */}
         <div className="grid gap-3 md:grid-cols-3">
           <AddBox title="Voice" hint="A greeting, menu or message from your library.">
@@ -123,7 +117,7 @@ export function Mixer({ library, tracks, onTracks, onSaved }: {
           </AddBox>
           <AddBox title="Music" hint="A saved beat, or your own music file.">
             <Pick label="Add a music track" value="" onChange={(id) => addLibrary("music", id)}
-              options={[{ value: "", label: music.length ? "Pick a saved beat or track…" : "Save a beat above first" }, ...music.map((a) => ({ value: a.id, label: a.name }))]} />
+              options={[{ value: "", label: music.length ? "Pick a saved beat or track…" : "Save a beat first" }, ...music.map((a) => ({ value: a.id, label: a.name }))]} />
             <UploadButton label="Upload a music file" onFile={(f) => addFile("music", f)} />
           </AddBox>
           <AddBox title="Sound effect" hint="Built in, or from your library.">
@@ -150,7 +144,7 @@ export function Mixer({ library, tracks, onTracks, onSaved }: {
           </div>
         ) : (
           <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            Add a voice, music or a sound effect to start. A beat from the beat maker above can go in with &ldquo;Add to mix&rdquo;.
+            Add a voice, music or a sound effect to start. A beat from the beat maker can go in with &ldquo;Add to mix&rdquo;.
           </p>
         )}
 
@@ -191,6 +185,18 @@ export function Mixer({ library, tracks, onTracks, onSaved }: {
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {saved && <p className="text-sm">{saved}</p>}
       </CardContent>
+  );
+  if (bare) return body;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center gap-2">
+        <SlidersHorizontal className="size-5" />
+        <div>
+          <CardTitle>Mixer</CardTitle>
+          <CardDescription>Blend a greeting with music and sound effects. Saving makes a new recording; the originals stay as they are.</CardDescription>
+        </div>
+      </CardHeader>
+      {body}
     </Card>
   );
 }

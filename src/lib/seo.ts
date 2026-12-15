@@ -21,7 +21,7 @@ export const PUBLIC_PAGES: PublicPage[] = [
   { path: "/numbers", title: "Phone numbers", summary: "Choose a local or toll-free number, or keep yours by porting it.", priority: 0.7, change: "monthly" },
   { path: "/phones", title: "Shop phones", summary: "Desk and cordless phones that work with Redial out of the box.", priority: 0.6, change: "monthly" },
   { path: "/compatibility", title: "Phones that work", summary: "Which phones and carriers work with Redial, and how call forwarding is set up.", priority: 0.6, change: "monthly" },
-  { path: "/recording-studio", title: "Recording Studio", summary: "Record greetings and hold messages with AI voices or your own.", priority: 0.6, change: "monthly" },
+  { path: "/sound-studio", title: "Sound Studio", summary: "Record greetings and hold messages with AI voices or your own.", priority: 0.6, change: "monthly" },
   { path: "/live-agents", title: "Live Agents", summary: "Hire a vetted human receptionist to take calls when you want a person on the line.", priority: 0.7, change: "daily" },
   { path: "/live-agents/how-it-works", title: "How Live Agents work", summary: "How hiring, scheduling and paying a Live Agent works.", priority: 0.5, change: "monthly" },
   { path: "/become-a-live-agent", title: "Become a Live Agent", summary: "Answer calls for businesses from home and set your own rate.", priority: 0.5, change: "monthly" },

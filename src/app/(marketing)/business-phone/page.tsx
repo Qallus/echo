@@ -6,7 +6,7 @@ import { FaqSection } from "@/components/marketing/faq-list";
 import { FinalCta } from "@/components/marketing/home/final-cta";
 import { LiveControlsSection } from "@/components/marketing/home/live-controls";
 import { CompareTable } from "@/components/marketing/phones/compare-table";
-import { PhonePhoto } from "@/components/marketing/phones/phone-photos";
+import { PhoneGallery, PhonePhoto } from "@/components/marketing/phones/phone-photos";
 import { PlanCompare } from "@/components/marketing/phones/plan-compare";
 import { EmergencyNotice, FaqJsonLd, FeatureGrid, SectionHead, StepsSection, SupportedPhones } from "@/components/marketing/phones/sections";
 import { Button } from "@/components/ui/button";
@@ -81,6 +81,13 @@ export default function BusinessPhonePage() {
 
       <StepsSection id="how" eyebrow="How it works" title="A phone system without the phone closet." steps={STEPS} />
 
+      <section className="border-t">
+        <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+          <SectionHead eyebrow="The phone" title="A desk phone that tells you who's calling and why." sub="A large color screen shows the caller and what your assistant learned before it transfers the call, with line keys, a full keypad and a speakerphone." />
+          <PhoneGallery kind="business" className="mt-10" />
+        </div>
+      </section>
+
       <section className="border-t bg-muted/30">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
           <SectionHead eyebrow="SIP, in plain words" title="Any standard internet phone. Your settings, delivered." sub="SIP is the standard internet phones use to connect to a phone service. Add a phone in Redial by its model and MAC address (it's on the sticker), and the phone downloads its own settings the first time it starts up." />
@@ -119,7 +126,7 @@ export default function BusinessPhonePage() {
           {[
             { icon: Building2, title: "Keeping your phone system?", desc: "Redial for business screens the calls your current system forwards.", href: "/redial/business" },
             { icon: CalendarClock, title: "Phone service at home too", desc: "Redial Home Phone puts the same assistant on the house phone.", href: "/home-phone" },
-            { icon: AudioWaveform, title: "Greetings and phone menus", desc: "Make them in the Recording Studio with your voice or an AI voice, plus music.", href: "/recording-studio" },
+            { icon: AudioWaveform, title: "Greetings and phone menus", desc: "Make them in the Sound Studio with your voice or an AI voice, plus music.", href: "/sound-studio" },
           ].map(({ icon: Icon, title, desc, href }) => (
             <Link key={title} href={href} className="rounded-2xl border p-6 transition-colors hover:bg-muted/40">
               <Icon className="size-5" />

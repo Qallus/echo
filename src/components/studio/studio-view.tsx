@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { MediaStudio } from "@/components/studio/media-studio";
-import { SoundSystem } from "@/components/studio/sound-system";
+import { SlidersHorizontal, Sparkles } from "lucide-react";
+import { SoundSystem, type SoundPanel } from "@/components/studio/sound-system";
+import { Button } from "@/components/ui/button";
 import { StudioLibrary } from "@/components/studio/studio-library";
 import { QuickGreeting, type GreetingPrefill } from "@/components/studio/quick-greeting";
 import type { StudioAudio } from "@/lib/studio/types";
@@ -27,6 +29,7 @@ export function StudioView({ items, initialTab, prefill, agents }: { items: Stud
   const router = useRouter();
   const [tab, setTab] = useState<StudioTab>(initialTab);
   const [soundOpened, setSoundOpened] = useState(initialTab === "sound");
+  const [panel, setPanel] = useState<SoundPanel>(null);
   const open = (t: StudioTab) => {
     setTab(t);
     if (t === "sound") setSoundOpened(true);
@@ -39,6 +42,7 @@ export function StudioView({ items, initialTab, prefill, agents }: { items: Stud
       <PageTitle title="Sound Studio">
         <p>{TAB_INTRO[tab]}</p>
       </PageTitle>
+      <div className="flex flex-wrap items-center gap-3">
       <div className="grid w-full grid-cols-2 gap-1 rounded-lg border bg-muted/40 p-1 sm:flex sm:w-fit" role="tablist" aria-label="Sound Studio">
         {TABS.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => open(t)}
@@ -46,6 +50,14 @@ export function StudioView({ items, initialTab, prefill, agents }: { items: Stud
             {t === "library" && items.length ? `Library (${items.filter((a) => !a.archived_at).length})` : TAB_LABEL[t]}
           </button>
         ))}
+      </div>
+      {/* Drum Machine tools, at the far right of the tabs. */}
+      {tab === "sound" && (
+        <div className="ml-auto flex gap-2">
+          <Button variant="outline" onClick={() => setPanel("ai")}><Sparkles /> AI Beats</Button>
+          <Button variant="outline" onClick={() => setPanel("mixer")}><SlidersHorizontal /> Mixer</Button>
+        </div>
+      )}
       </div>
       {/* The studio stays mounted so a voiceover or beat in progress isn't lost when checking the library. */}
       <div hidden={tab !== "library"}><StudioLibrary items={items} onChanged={refresh} /></div>
@@ -64,7 +76,7 @@ export function StudioView({ items, initialTab, prefill, agents }: { items: Stud
         </details>
       </div>
       {/* Mounted only once opened, then kept, so a beat or mix in progress survives switching tabs. */}
-      {soundOpened && <div hidden={tab !== "sound"}><SoundSystem library={items} onSaved={refresh} /></div>}
+      {soundOpened && <div hidden={tab !== "sound"}><SoundSystem library={items} onSaved={refresh} panel={panel} onPanel={setPanel} /></div>}
       <div hidden={tab !== "agents"}>{agents}</div>
     </div>
   );

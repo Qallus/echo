@@ -5,7 +5,7 @@ import {
 import { FaqSection } from "@/components/marketing/faq-list";
 import { FinalCta } from "@/components/marketing/home/final-cta";
 import { CompareTable } from "@/components/marketing/phones/compare-table";
-import { PhonePhoto } from "@/components/marketing/phones/phone-photos";
+import { PhoneGallery, PhonePhoto } from "@/components/marketing/phones/phone-photos";
 import { PlanCompare } from "@/components/marketing/phones/plan-compare";
 import { EmergencyNotice, FaqJsonLd, FeatureGrid, SectionHead, StepsSection, SupportedPhones } from "@/components/marketing/phones/sections";
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,13 @@ export default function HomePhonePage() {
       </section>
 
       <StepsSection id="how" eyebrow="How it works" title="From landline to Redial in an afternoon." steps={STEPS} />
+
+      <section className="border-t">
+        <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
+          <SectionHead eyebrow="The phone" title="A cordless phone that looks at home anywhere." sub="A color screen that shows who's calling, real buttons, and a charging stand. Set it on a table, a desk or the kitchen counter, anywhere your Wi-Fi reaches." />
+          <PhoneGallery kind="home" className="mt-10" />
+        </div>
+      </section>
 
       <section className="border-t bg-muted/30">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">

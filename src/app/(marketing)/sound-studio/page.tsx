@@ -12,9 +12,9 @@ import { Button } from "@/components/ui/button";
 import { FAQ_TOPICS } from "@/lib/faq";
 
 export const metadata = {
-  title: "Redial Recording Studio · Greetings and hold messages",
+  title: "Redial Sound Studio · Greetings and hold messages",
   description: "Make professional greetings, phone menus and hold messages in minutes. Record your voice, upload a file or pick an AI voice, then add music.",
-  alternates: { canonical: "/recording-studio" },
+  alternates: { canonical: "/sound-studio" },
 };
 
 const VOICE_WAYS = [
@@ -74,7 +74,7 @@ export default function RecordingStudioPage() {
       <FaqJsonLd items={FAQ} />
       <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pt-16 pb-20 sm:px-6 sm:pt-24 lg:grid-cols-[1fr_32rem] lg:gap-16">
         <div>
-          <p className="text-sm font-medium text-muted-foreground">Redial Recording Studio</p>
+          <p className="text-sm font-medium text-muted-foreground">Redial Sound Studio</p>
           <h1 className="mt-3 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">Studio-quality greetings in minutes.</h1>
           <p className="mt-5 max-w-2xl text-lg text-muted-foreground">
             Make the greetings, phone menus, extension prompts and hold messages your callers hear. Record your voice, upload a file, or pick an AI voice, then add music and save it.
@@ -151,9 +151,9 @@ export default function RecordingStudioPage() {
 
       <section className="border-t bg-muted/30">
         <div className="mx-auto w-full max-w-6xl px-4 py-20 sm:px-6">
-          <SectionHead eyebrow="Compare" title="Faster than a voice studio. Better than your phone's recorder." sub="How the Recording Studio compares with hiring a voice studio and with recording a greeting on your phone." />
+          <SectionHead eyebrow="Compare" title="Faster than a voice studio. Better than your phone's recorder." sub="How the Sound Studio compares with hiring a voice studio and with recording a greeting on your phone." />
           <div className="mt-10">
-            <CompareTable caption="Redial Recording Studio compared with a voice studio and recording on your phone" columns={["Redial Recording Studio", "Hiring a voice studio", "Recording on your phone"]} rows={COMPARE} />
+            <CompareTable caption="Redial Sound Studio compared with a voice studio and recording on your phone" columns={["Redial Sound Studio", "Hiring a voice studio", "Recording on your phone"]} rows={COMPARE} />
           </div>
         </div>
       </section>
@@ -173,7 +173,7 @@ export default function RecordingStudioPage() {
         </div>
       </section>
 
-      <FaqSection items={FAQ} title="Recording Studio questions" />
+      <FaqSection items={FAQ} title="Sound Studio questions" />
       <FinalCta title="Sound like a big company on the first ring." sub="Make your greeting and phone menu today. It takes a few minutes." business />
     </>
   );

@@ -27,7 +27,7 @@ const plain = (s: string) => s.replace(/\{agent\}/g, "Redial's assistant");
 const titleOf = (path: string) => LANDINGS.find((l) => landingPath(l) === path)?.name;
 const RELATED_NAMES: Record<string, string> = {
   "/redial/business": "Redial for business", "/protect": "Fraud protection", "/home-phone": "Home phone", "/business-phone": "Business phone",
-  "/pricing": "Pricing", "/pricing?product=echo": "Echo plans", "/recording-studio": "Recording Studio", "/numbers": "Phone numbers",
+  "/pricing": "Pricing", "/pricing?product=echo": "Echo plans", "/sound-studio": "Sound Studio", "/numbers": "Phone numbers",
   "/live-agents": "Live Agents", "/developers": "Developers", "/faq": "Questions and answers",
 };
 
