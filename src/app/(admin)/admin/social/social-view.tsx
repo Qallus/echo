@@ -40,6 +40,8 @@ export function SocialView({ accounts, posts, setup, ready, notice, canSettings 
   const [editing, setEditing] = useState<SocialPost | "new" | null>(null);
   const [pending, start] = useTransition();
   const act = (fn: () => Promise<Msg>, ask?: string) => { if (ask && !confirm(ask)) return; start(async () => { const r = await fn(); setMsg(r); router.refresh(); }); };
+  // Read once, so LinkedIn sign-ins close to running out are flagged.
+  const [now] = useState(() => Date.now());
   const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? "Removed account";
 
   if (!setup) return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Run <code>supabase/migrations/20261124110000_social_posting.sql</code> in Supabase to turn on social posting.</p>;
@@ -55,8 +57,8 @@ export function SocialView({ accounts, posts, setup, ready, notice, canSettings 
       <section className="space-y-3 rounded-xl border p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="mr-auto font-semibold">Accounts</h2>
-          <Button size="sm" variant="outline" nativeButton={false} disabled={!ready.linkedin} render={<a href="/api/integrations/linkedin/start" />}>Connect LinkedIn</Button>
-          <Button size="sm" variant="outline" nativeButton={false} disabled={!ready.meta} render={<a href="/api/integrations/meta/start" />}>Connect Facebook / Instagram</Button>
+          <ConnectButton ready={ready.linkedin} href="/api/integrations/linkedin/start">Connect LinkedIn</ConnectButton>
+          <ConnectButton ready={ready.meta} href="/api/integrations/meta/start">Connect Facebook / Instagram</ConnectButton>
         </div>
         {(!ready.linkedin || !ready.meta) && (
           <p className="text-xs text-muted-foreground">
@@ -72,8 +74,9 @@ export function SocialView({ accounts, posts, setup, ready, notice, canSettings 
                 {a.picture ? <img src={a.picture} alt="" className="size-9 rounded-full object-cover" /> : <span className={cn("flex size-9 items-center justify-center rounded-full text-xs font-bold text-white", PROVIDER_TONE[a.provider])}>{PROVIDER_LABEL[a.provider][0]}</span>}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{a.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">{PROVIDER_LABEL[a.provider]} · {a.kind === "person" ? "Profile" : "Page"}
-                    {a.status !== "active" ? <span className="text-destructive"> · reconnect</span> : a.expires_at ? <> · until <LocalDate iso={a.expires_at} short /></> : null}</p>
+                  <p className="truncate text-xs text-muted-foreground">{PROVIDER_LABEL[a.provider]} · {a.kind === "person" ? "Profile" : a.provider === "instagram" ? "Business account" : "Page"}
+                    {a.status !== "active" ? <span className="text-destructive"> · reconnect</span>
+                      : a.expires_at ? <span className={expiresSoon(a.expires_at, now) ? "text-amber-600 dark:text-amber-500" : undefined}> · {expiresSoon(a.expires_at, now) ? "reconnect by" : "until"} <LocalDate iso={a.expires_at} short /></span> : null}</p>
                 </div>
                 <Button size="icon-sm" variant="ghost" aria-label={`Disconnect ${a.name}`} onClick={() => act(() => removeSocialAccount(a.id), `Disconnect ${a.name}? Scheduled posts to it will fail until you reconnect.`)}><X /></Button>
               </li>
@@ -191,3 +194,14 @@ function Composer({ post, accounts, onClose, onSaved }: { post: SocialPost | nul
     </ResponsivePanel>
   );
 }
+
+// A Connect button that is a plain disabled button until its keys are saved
+// (a disabled link still looks clickable and silently does nothing).
+function ConnectButton({ ready, href, children }: { ready: boolean; href: string; children: React.ReactNode }) {
+  return ready
+    ? <Button size="sm" variant="outline" nativeButton={false} render={<a href={href} />}>{children}</Button>
+    : <Button size="sm" variant="outline" disabled title="Add its keys in Integrations first">{children}</Button>;
+}
+
+// LinkedIn sign-ins last 60 days; flag the last week.
+const expiresSoon = (iso: string, now: number) => new Date(iso).getTime() - now < 7 * 86_400_000;

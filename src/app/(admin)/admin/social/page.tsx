@@ -11,7 +11,7 @@ export const metadata = { title: "Social · Admin · Redial" };
 const ERRORS: Record<string, string> = {
   linkedin_not_configured: "Add the LinkedIn Client ID and secret in Settings → Integrations → Social media first.",
   meta_not_configured: "Add the Meta App ID and secret in Settings → Integrations → Social media first.",
-  linkedin_denied: "LinkedIn wasn't connected (you cancelled or declined).", meta_denied: "Facebook wasn't connected (you cancelled or declined).",
+  linkedin_denied: "LinkedIn wasn't connected (you cancelled or declined).", meta_denied: "Facebook didn't connect: it was cancelled, declined, or Facebook showed an error. If it said \"Invalid Scopes\", add those permissions to the app's use cases in Meta, then try again.",
   linkedin_state: "That LinkedIn sign-in expired. Try Connect LinkedIn again.", meta_state: "That Facebook sign-in expired. Try Connect Facebook again.",
   linkedin_failed: "LinkedIn connection failed. Check the redirect URL in the LinkedIn app, then try again.",
   meta_failed: "Facebook connection failed. Check the redirect URL and permissions in the Meta app, then try again.",

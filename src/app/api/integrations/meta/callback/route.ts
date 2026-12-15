@@ -11,10 +11,12 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(req: NextRequest) {
   await requireStaff("social.manage");
   const p = req.nextUrl.searchParams;
-  if (p.get("error")) return backToSocial("error=meta_denied", "meta");
-  const state = req.cookies.get(socialCookie("meta"))?.value;
   const code = p.get("code");
-  if (!code || !state || p.get("state") !== state) return backToSocial("error=meta_state", "meta");
+  // Cancelled, declined, or Facebook showed an error (it can come back with
+  // error_code / error_message, or with nothing at all).
+  if (!code || p.get("error") || p.get("error_code")) return backToSocial("error=meta_denied", "meta");
+  const state = req.cookies.get(socialCookie("meta"))?.value;
+  if (!state || p.get("state") !== state) return backToSocial("error=meta_state", "meta");
   try {
     const accounts = await metaAccounts(code);
     const supabase = await createClient();
