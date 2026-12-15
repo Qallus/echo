@@ -135,8 +135,9 @@ export function CollectionView<T>(p: CollectionProps<T>) {
 
   return (
     <div className="space-y-4">
-      {/* Phones: search and Sort on one line; the views and the page's buttons
-          slide sideways on the next. Desktop: all on one line. */}
+      {/* First line: search, Sort and the filter (the filter drops below on
+          phones). Next line: the views and the page's buttons, which slide
+          sideways on phones. */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 md:min-w-56">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -157,18 +158,19 @@ export function CollectionView<T>(p: CollectionProps<T>) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        <div className="slide-row flex min-w-0 flex-wrap items-center gap-2 max-md:w-full">
-          <ViewSwitcher views={VIEWS.filter((x) => allowed.includes(x.id))} value={view} onChange={setView} />
-          {p.toolbar}
-        </div>
+        {p.filters && p.filters.length > 1 && (
+          // One searchable multi-select (picked filters: any of them matches).
+          <div className="w-full md:w-80 md:shrink-0">
+            <MultiCombobox label={`Filter ${many}`} placeholder={`${p.filters[0].label} ${many}: type to filter…`}
+              options={p.filters.slice(1).map((f) => ({ value: f.id, label: f.label, group: f.group, icon: f.icon, count: p.items.filter(f.test).length }))}
+              value={chosen} onChange={setChosen} />
+          </div>
+        )}
       </div>
-
-      {p.filters && p.filters.length > 1 && (
-        // One searchable multi-select (picked filters: any of them matches).
-        <MultiCombobox className="md:max-w-md" label={`Filter ${many}`} placeholder={`${p.filters[0].label} ${many}: type to filter…`}
-          options={p.filters.slice(1).map((f) => ({ value: f.id, label: f.label, group: f.group, icon: f.icon, count: p.items.filter(f.test).length }))}
-          value={chosen} onChange={setChosen} />
-      )}
+      <div className="slide-row flex min-w-0 flex-wrap items-center gap-2">
+        <ViewSwitcher views={VIEWS.filter((x) => allowed.includes(x.id))} value={view} onChange={setView} />
+        {p.toolbar}
+      </div>
 
       {view !== "table" && shown.length > 0 && p.actions?.length ? (
         <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">

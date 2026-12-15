@@ -5,6 +5,7 @@ import { queueAutomations } from "@/lib/comms/automations";
 import type { ContactAddress, Labeled } from "./types";
 import { date, email, list, text, type Result } from "./validate";
 import { scopeFor, scopeStamp, workspaceCrmReady } from "@/lib/crm/scope";
+import { pagedRows } from "@/lib/crm/paged";
 
 // CSV, phone and MCP import. Matches clients by name (creating missing ones)
 // and keeps unmapped fields in `details`. People already in Echo (same email
@@ -68,7 +69,12 @@ export async function importContactRows(
 ): Promise<ImportResult> {
   const input = (Array.isArray(rows) ? rows : []).slice(0, 2000);
   const stamp = await scopeStamp();
-  const { data: people } = await (await scopeFor("crm_contacts"))(supabase.from("crm_contacts").select("id, email, phone").limit(20000));
+  // Everyone already saved (1,000 per request), so repeats are caught past the first 1,000.
+  const scope = await scopeFor("crm_contacts");
+  const people = await pagedRows<Existing>(async (from, to) => {
+    const { data, error } = await scope(supabase.from("crm_contacts").select("id, email, phone").order("id").range(from, to));
+    return { data: data as Existing[] | null, error };
+  });
   const byEmail = new Map<string, Existing>(), byPhone = new Map<string, Existing>();
   for (const p of (people ?? []) as Existing[]) {
     if (p.email) byEmail.set(p.email.toLowerCase(), p);

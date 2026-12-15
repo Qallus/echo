@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { listMembers } from "@/lib/data";
 import { crmScope, scopeFor } from "./scope";
+import { pagedRows } from "./paged";
 import { parseStageConfig, type StageConfig } from "./guidance";
 import type { Activity, Company, Contact, Deal, DealHistory, StaffOption } from "./types";
 
@@ -39,12 +40,14 @@ export async function getCompany(id: string): Promise<Company | null> {
 
 export async function listContacts(filter?: { companyId?: string; leads?: boolean }): Promise<Contact[]> {
   const supabase = await createClient();
-  let q = (await scopeFor("crm_contacts"))(supabase.from("crm_contacts").select(`*, ${COMPANY_REF}`).order("first_name").limit(5000));
-  if (filter?.companyId) q = q.eq("company_id", filter.companyId);
-  if (filter?.leads) q = q.not("lead_status", "is", null);
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return data as Contact[];
+  const scope = await scopeFor("crm_contacts");
+  // Read 1,000 at a time: one request stops at 1,000 rows, which hid everyone after "F".
+  return pagedRows<Contact>((from, to) => {
+    let q = scope(supabase.from("crm_contacts").select(`*, ${COMPANY_REF}`)).order("first_name").order("id").range(from, to);
+    if (filter?.companyId) q = q.eq("company_id", filter.companyId);
+    if (filter?.leads) q = q.not("lead_status", "is", null);
+    return q;
+  }, 10000);
 }
 
 export async function getContact(id: string): Promise<Contact | null> {

@@ -9,11 +9,14 @@ import { CONTACT_KINDS, CONTACT_ROLES, CONTACT_SOURCES, LEAD_STATUSES, type Cont
 import { cn } from "@/lib/utils";
 import { Field, SelectField } from "./crm-ui";
 import { ImageField } from "./image-field";
+import { TagInput } from "./tag-input";
 
 // The fields of the New / Edit contact form. A contact is a person, a
 // business, or both: a person gets a photo, a business gets a logo, a
 // business name and how many locations it has; "Both" gets all of it.
-// Picking "Referral" as the source asks who referred them.
+// "Both" also gets the business's own phone and email (saved with the
+// label "business"), apart from the person's. Picking "Referral" as the
+// source asks who referred them.
 
 const KIND_ICONS = { person: UserRound, business: Building2, both: Users } as const;
 const KIND_HINTS = { person: "Someone you know or sell to", business: "A company, no specific person", both: "A person and their business" } as const;
@@ -46,6 +49,8 @@ export function ContactFields({ contact, companies, companyId, role, staff }: {
   const refd = contact?.referral ?? {};
   // A business-only contact stores its business name as the first name; don't show it twice.
   const firstName = contact?.kind === "business" && contact.first_name === contact.company_name ? "" : contact?.first_name;
+  const bizPhone = contact?.phones?.find((p) => p.label === "business")?.value;
+  const bizEmail = contact?.emails?.find((e) => e.label === "business")?.value;
 
   return (
     <>
@@ -78,6 +83,9 @@ export function ContactFields({ contact, companies, companyId, role, staff }: {
       {business && <Field label="Business name" name="company_name" defaultValue={contact?.company_name} required className="sm:col-span-2" />}
       {business && <Field label="Number of locations" name="locations" type="number" defaultValue={contact?.locations ? String(contact.locations) : ""} placeholder="1" />}
       {business && <Field label="Website" name="website" defaultValue={contact?.website} placeholder="https://" />}
+      {business && <Field label="Industry" name="industry" defaultValue={contact?.details?.industry} placeholder="e.g. Financial planning" />}
+      {kind === "both" && <Field label="Business phone" name="business_phone" type="tel" defaultValue={bizPhone} placeholder="Main line" />}
+      {kind === "both" && <Field label="Business email" name="business_email" type="email" defaultValue={bizEmail} placeholder="info@" className="sm:col-span-2" />}
 
       <Section title={kind === "business" ? "Contact person (optional)" : "Person"} />
       <Field label="First name" name="first_name" defaultValue={firstName} required={person} />
@@ -88,7 +96,7 @@ export function ContactFields({ contact, companies, companyId, role, staff }: {
         : <Field label="Email" name="email" type="email" defaultValue={contact?.email} />}
       {kind === "person" && <Field label="Email" name="email" type="email" defaultValue={contact?.email} />}
       <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2 sm:col-span-1">
-        <Field label="Phone" name="phone" type="tel" defaultValue={contact?.phone} />
+        <Field label={kind === "both" ? "Direct phone" : "Phone"} name="phone" type="tel" defaultValue={contact?.phone} />
         <div className="space-y-1.5">
           <Label htmlFor="f-phone_ext">Ext.</Label>
           <Input id="f-phone_ext" name="phone_ext" inputMode="numeric" pattern="[0-9]*" maxLength={8} defaultValue={contact?.phone_ext ?? ""} placeholder="5" />
@@ -96,7 +104,7 @@ export function ContactFields({ contact, companies, companyId, role, staff }: {
       </div>
       {kind === "person" && <Field label="Website" name="website" defaultValue={contact?.website} placeholder="https://" />}
 
-      <Section title="Address" />
+      <Section title={business ? "Business address" : "Address"} />
       <Field label="Street address" name="address" defaultValue={contact?.address} placeholder="123 Main St" />
       <Field label="Suite, unit or floor" name="address2" defaultValue={contact?.address2} placeholder="Suite 200" />
       <Field label="City" name="city" defaultValue={contact?.city} />
@@ -128,7 +136,7 @@ export function ContactFields({ contact, companies, companyId, role, staff }: {
         </div>
       )}
 
-      <Field label="Tags" name="tags" defaultValue={contact?.tags.join(", ")} placeholder="Comma separated" className="sm:col-span-2" />
+      <TagInput name="tags" defaultValue={contact?.tags ?? []} />
       <Field label="Notes" name="notes" defaultValue={contact?.notes} multiline className="sm:col-span-2" />
     </>
   );

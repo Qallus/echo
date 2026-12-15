@@ -90,7 +90,7 @@ export const RESOURCES: Resource[] = [
       first_name: s(100).min(1), last_name: s(100).optional(), email: z.email().max(200).optional(), phone: s(40).optional(), title: s(120).optional(),
       company_id: z.uuid().optional(), role: z.enum(["contact", "lead", "prospect", "client", "partner"]).optional(),
       status: z.enum(["active", "inactive", "archived"]).optional(),
-      lead_status: z.enum(["new", "attempting", "contacted", "nurture", "qualified", "disqualified", "in_pipeline"]).optional(),
+      lead_status: z.enum(["new", "attempting", "contacted", "nurture", "qualified", "disqualified", "in_pipeline", "existing"]).optional(),
       source: s(100).optional(), interest: s(200).optional(), website: s(300).optional(), address: s(300).optional(),
       city: s(100).optional(), state: s(100).optional(), zip: s(20).optional(), tags: tags.optional(), notes: s(10000).optional(), owner_id: z.uuid().optional(),
     }),

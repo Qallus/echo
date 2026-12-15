@@ -28,7 +28,7 @@ export type FieldDef = { key: string; label: string; kind: FieldKind; choices?: 
 const CONTACT_FIELDS: FieldDef[] = [
   { key: "contact.source", label: "Contact source", kind: "text" },
   { key: "contact.role", label: "Contact type", kind: "choice", choices: ["contact", "lead", "prospect", "client", "partner"] },
-  { key: "contact.lead_status", label: "Lead status", kind: "choice", choices: ["new", "attempting", "contacted", "nurture", "qualified", "disqualified", "in_pipeline"] },
+  { key: "contact.lead_status", label: "Lead status", kind: "choice", choices: ["new", "attempting", "contacted", "nurture", "qualified", "disqualified", "in_pipeline", "existing"] },
   { key: "contact.tags", label: "Contact tags", kind: "text" },
   { key: "contact.email", label: "Contact email", kind: "text" },
   { key: "contact.phone", label: "Contact phone", kind: "text" },

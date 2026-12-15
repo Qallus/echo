@@ -154,7 +154,8 @@ function ProfilePanel({ contact: c }: { contact: Contact }) {
 // Every number, email and address from the phone, with its label, plus birthday.
 function ReachPanel({ contact: c }: { contact: Contact }) {
   const phones = c.phones ?? [], emails = c.emails ?? [], addresses = c.addresses ?? [];
-  const extra = phones.length > 1 || emails.length > 1 || addresses.length > 0 || c.birthday;
+  const hasBusiness = phones.some((p) => p.label === "business") || emails.some((e) => e.label === "business");
+  const extra = phones.length > 1 || emails.length > 1 || hasBusiness || addresses.length > 0 || c.birthday;
   if (!extra) return null;
   return (
     <Panel title="Phones, emails & addresses">

@@ -41,6 +41,8 @@ export const CONTACT_SOURCES = [
 export type Referral = { first_name?: string; last_name?: string; phone?: string; email?: string };
 
 export const LEAD_STATUSES = [
+  // Someone you already know or work with: an existing contact or client, not a lead to chase.
+  { id: "existing", label: "Existing", tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", open: false },
   { id: "new", label: "New", tone: "bg-sky-500/15 text-sky-700 dark:text-sky-300", open: true },
   { id: "attempting", label: "Attempting contact", tone: "bg-amber-500/15 text-amber-700 dark:text-amber-300", open: true },
   { id: "contacted", label: "Contacted", tone: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300", open: true },

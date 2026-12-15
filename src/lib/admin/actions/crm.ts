@@ -84,7 +84,14 @@ export type ContactInput = {
   kind?: string; company_name?: string; logo?: string; phone_ext?: string; address?: string; address2?: string; zip?: string;
   country?: string; locations?: string; source_other?: string;
   ref_first_name?: string; ref_last_name?: string; ref_phone?: string; ref_email?: string;
+  // "Both": the business's own line and inbox (kept in phones/emails, label "business"), and its industry.
+  business_phone?: string; business_email?: string; industry?: string;
 };
+
+type LabeledValue = { label: string; value: string };
+// Swaps the "business" entry in a phones or emails list, keeping the rest.
+const withBusiness = (list: unknown, value: string | null): LabeledValue[] =>
+  [...(Array.isArray(list) ? (list as LabeledValue[]).filter((x) => x?.label !== "business") : []), ...(value ? [{ label: "business", value }] : [])];
 
 // A database that hasn't had a contact update run yet.
 const MISSING_COLUMNS = "The database is missing the newest contact fields. Run supabase/migrations/20261120100000_crm_contact_business.sql in the Supabase SQL Editor, then try again.";
@@ -126,7 +133,27 @@ export async function saveContact(id: string | null, input: ContactInput): Promi
   const referral = source === "Referral"
     ? Object.fromEntries(Object.entries({ first_name: text(input.ref_first_name, 100), last_name: text(input.ref_last_name, 100), phone: text(input.ref_phone, 40), email: refMail }).filter(([, v]) => v))
     : {};
+  const bizMail = email(input.business_email);
+  if (bizMail === false) return { error: "The business email address doesn't look right." };
+  // Business line, inbox and industry: only when the form sent them, merged into what's saved.
+  let extras: { phones?: LabeledValue[]; emails?: LabeledValue[]; details?: Record<string, string> } = {};
+  if (input.kind !== undefined) {
+    const supabaseRead = await createClient();
+    const { data: prev } = id ? await supabaseRead.from("crm_contacts").select("phones, emails, details").eq("id", id).maybeSingle() : { data: null };
+    const details: Record<string, string> = { ...((prev?.details as Record<string, string> | null) ?? {}) };
+    const industry = kind === "person" ? null : text(input.industry, 100);
+    if (industry) details.industry = industry; else delete details.industry;
+    const both = kind === "both";
+    extras = {
+      details,
+      ...(both ? {
+        phones: withBusiness(prev?.phones, both ? text(input.business_phone, 40) : null),
+        emails: withBusiness(prev?.emails, both ? bizMail : null),
+      } : {}),
+    };
+  }
   const row = {
+    ...extras,
     ...(photo === undefined ? {} : { photo }),
     ...(logo === undefined ? {} : { logo }),
     // Business fields only when the form sent them (other callers, like the

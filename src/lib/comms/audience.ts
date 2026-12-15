@@ -7,7 +7,7 @@
 
 export const CONTACT_ROLES = ["contact", "lead", "prospect", "client", "partner"] as const;
 export const CONTACT_STATUSES = ["active", "inactive", "archived"] as const;
-export const LEAD_STATUSES = ["new", "attempting", "contacted", "nurture", "qualified", "disqualified", "in_pipeline"] as const;
+export const LEAD_STATUSES = ["new", "attempting", "contacted", "nurture", "qualified", "disqualified", "in_pipeline", "existing"] as const;
 export const WAITLIST_PRODUCTS = ["echo", "redial"] as const;
 export const WAITLIST_TOPICS = ["launch", "beta", "features", "tips", "offers"] as const;
 export const WAITLIST_STATUSES = ["waiting", "notified", "invited", "joined"] as const;
