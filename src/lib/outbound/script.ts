@@ -111,6 +111,22 @@ export function twoWay(roles: string[]): boolean {
   return false;
 }
 
+// Words a voicemail greeting uses and a person answering the phone doesn't.
+const GREETING = /leave (a|your|me a) (message|name)|leave a (brief|short|detailed) message|(not|n't) (available|here|able to (come to|take|answer))|(can't|cannot|unable to) (come to|take|answer|get to)|after the (tone|beep)|at the (tone|beep)|voice ?mail|mailbox|record your message|been forwarded|you('ve| have) reached|get back to you|return your call|is busy|press (one|1|pound)/i;
+
+// The voicemail detector can rule "machine" while the AI is still mid-way
+// through a long turn (the disclosure), before they've had a second chance to
+// speak. A person who answered briefly, with none of a greeting's words, and
+// whom the AI has already answered, is a person.
+export function answeredLikeAPerson(turns: { role: string; text: string }[]): boolean {
+  if (twoWay(turns.map((t) => t.role))) return true;
+  const first = turns.findIndex((t) => t.role === "caller");
+  if (first < 0 || !turns.slice(first + 1).some((t) => t.role === "assistant")) return false;
+  const said = turns.filter((t) => t.role === "caller").map((t) => t.text).join(" ").trim();
+  const words = said.split(/\s+/).filter(Boolean).length;
+  return words > 0 && words <= 12 && !GREETING.test(said);
+}
+
 // CRM placeholders ("Caller", a phone number) aren't names to greet someone by.
 const PLACEHOLDER = /^(caller|unknown|customer|contact|lead|n\/?a|none|test)$/i;
 export function realName(part: string | null | undefined): string {

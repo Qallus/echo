@@ -2,7 +2,24 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { outboundStarter } from "../flows/blocks.ts";
 import { emptyVars } from "../flows/eval.ts";
-import { compileScript, realName, scriptInstructions, twoWay } from "./script.ts";
+import { answeredLikeAPerson, compileScript, realName, scriptInstructions, twoWay } from "./script.ts";
+
+test("answeredLikeAPerson: a short human answer beats a late machine verdict; greetings don't", () => {
+  const a = (text: string) => ({ role: "assistant", text });
+  const c = (text: string) => ({ role: "caller", text });
+  const hi = a("Hi, this is Ara with Redial. Is Jeremy available?");
+  const disclosure = a("This is Ara, an AI voice agent with Redial.");
+  assert.equal(answeredLikeAPerson([hi, c("This is Jeremy."), disclosure]), true); // the Dec 16 second test call
+  assert.equal(answeredLikeAPerson([hi, c("Yeah, speaking. Who's this?"), disclosure]), true);
+  assert.equal(answeredLikeAPerson([hi, c("This is Jeremy.")]), false); // the AI hasn't answered yet
+  assert.equal(answeredLikeAPerson([hi, c("You've reached Jeremy, leave a message."), a("Hi Jeremy")]), false);
+  assert.equal(answeredLikeAPerson([hi, c("Hi, I'm not available right now."), a("No problem")]), false);
+  assert.equal(answeredLikeAPerson([hi, c("Please record your message after the tone."), a("Hi")]), false);
+  assert.equal(answeredLikeAPerson([hi, c("The person you are calling has a voice mailbox that is full."), a("Ok")]), false);
+  assert.equal(answeredLikeAPerson([hi, c("Hey it's Dana I'll call you back as soon as I can so just say what you need and"), a("Hi")]), false); // too long
+  assert.equal(answeredLikeAPerson([hi, a("Hello?")]), false); // they never spoke
+  assert.equal(answeredLikeAPerson([hi, c("Yes"), disclosure, c("Sure")]), true);
+});
 
 const vars = () => ({
   ...emptyVars({}, {}),

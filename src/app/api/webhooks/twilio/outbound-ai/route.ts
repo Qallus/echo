@@ -3,7 +3,7 @@ import { deleteRecording, twilioRequest, twiml, verifyTwilio, xml } from "@/lib/
 import { isUuid } from "@/lib/data";
 import { sayVoice } from "@/lib/flows/voices";
 import { callContext, callScript, finishOutboundCall, linkOutboundRecording, outboundCallId } from "@/lib/outbound/call";
-import { twoWay } from "@/lib/outbound/script";
+import { answeredLikeAPerson } from "@/lib/outbound/script";
 import { saveCallRecording } from "@/lib/redial/call-log";
 import { callToken, gatewayConfig } from "@/lib/redial/gateway";
 import { agentStream } from "@/lib/redial/twiml";
@@ -102,11 +102,11 @@ export async function POST(req: Request) {
 // Detection expects the person to speak first and briefly; our AI speaks
 // first and people answer in full sentences, which can read as a voicemail
 // greeting (and a timed-out check still says "machine"). A machine doesn't
-// hold a conversation: once they've spoken, the AI replied and they spoke
-// again, it's a person, whatever detection says.
+// hold a conversation, or answer "This is Dana" and wait: see
+// answeredLikeAPerson().
 async function talking(db: ReturnType<typeof createAdminClient>, callSid: string) {
   const { data: call } = await db.from("redial_calls").select("id").eq("twilio_sid", callSid).maybeSingle();
   if (!call) return false;
-  const { data: turns } = await db.from("redial_live_turns").select("role").eq("call_id", call.id).order("created_at").limit(50);
-  return twoWay((turns ?? []).map((t) => t.role));
+  const { data: turns } = await db.from("redial_live_turns").select("role, text").eq("call_id", call.id).order("created_at").limit(50);
+  return answeredLikeAPerson((turns ?? []).map((t) => ({ role: t.role, text: t.text ?? "" })));
 }
