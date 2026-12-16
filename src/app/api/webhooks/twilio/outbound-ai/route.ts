@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     const s = await callScript(db, targetId);
     const message = by !== "fax" && s?.ctx.campaign.voicemail === "message" ? (s.ctx.campaign.voicemail_message?.trim() || s.script.voicemail?.text || "") : "";
     // The machine takes over from the AI: say the message after the beep, or just hang up.
-    const voice = sayVoice({ provider: "xai", id: s?.ctx.line.voice ?? "ara" });
+    const voice = sayVoice({ provider: "xai", id: s?.ctx.campaign.voice || s?.ctx.line.voice || "ara" });
     const body = message
       ? `<Response><Pause length="1"/><Say${voice ? ` voice="${xml(voice)}"` : ""}>${xml(message)}</Say><Hangup/></Response>`
       : "<Response><Hangup/></Response>";

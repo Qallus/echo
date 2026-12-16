@@ -1,30 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, Grid3x3, History, Inbox, Mail, MessageSquare, type LucideIcon } from "lucide-react";
+import { Bell, Bot, Grid3x3, History, Inbox, Mail, MessageSquare, type LucideIcon } from "lucide-react";
 import { PhoneModeContext } from "@/components/phone/phone-mode";
 import { cn } from "@/lib/utils";
 
 // Admin -> Communications laid out like a phone app. On phones: a sticky row
-// of icon tabs (Keypad, Recents, Texts, Inbox, Email, Alerts) under the top
+// of icon tabs (Keypad, Recents, Texts, Inbox, Email, Alerts, Agents) under the top
 // bar, with unread counts. On wider screens: the usual line tabs, where Calls
 // shows the keypad and the call log side by side. The tab is kept in the
 // link (?tab=), and every panel stays mounted so a call keeps going while
 // you read a text.
 
-export type CommsTab = "keypad" | "recents" | "texts" | "inbox" | "email" | "notifications";
-const ICONS: Record<CommsTab, LucideIcon> = { keypad: Grid3x3, recents: History, texts: MessageSquare, inbox: Inbox, email: Mail, notifications: Bell };
-const SHORT: Record<CommsTab, string> = { keypad: "Keypad", recents: "Recents", texts: "Texts", inbox: "Inbox", email: "Email", notifications: "Alerts" };
-const LONG: Partial<Record<CommsTab, string>> = { keypad: "Calls", texts: "Texts (SMS)", inbox: "Inbox", email: "Email", notifications: "Notifications" };
+export type CommsTab = "keypad" | "recents" | "texts" | "inbox" | "email" | "notifications" | "agents";
+const ICONS: Record<CommsTab, LucideIcon> = { keypad: Grid3x3, recents: History, texts: MessageSquare, inbox: Inbox, email: Mail, notifications: Bell, agents: Bot };
+const SHORT: Record<CommsTab, string> = { keypad: "Keypad", recents: "Recents", texts: "Texts", inbox: "Inbox", email: "Email", notifications: "Alerts", agents: "Agents" };
+const LONG: Partial<Record<CommsTab, string>> = { keypad: "Calls", texts: "Texts (SMS)", inbox: "Inbox", email: "Email", notifications: "Notifications", agents: "AI Voice Agents" };
 
 export function CommsTabs({ initial, badges, showNotifications, panels }: {
   initial: CommsTab;
   badges: Partial<Record<CommsTab, number>>;
   showNotifications: boolean;
-  panels: { calls: React.ReactNode; texts: React.ReactNode; inbox: React.ReactNode; email: React.ReactNode; notifications?: React.ReactNode };
+  panels: { calls: React.ReactNode; texts: React.ReactNode; inbox: React.ReactNode; email: React.ReactNode; notifications?: React.ReactNode; agents?: React.ReactNode };
 }) {
   const [tab, setTab] = useState<CommsTab>(initial);
-  const tabs: CommsTab[] = ["keypad", "recents", "texts", "inbox", "email", ...(showNotifications ? ["notifications" as const] : [])];
+  const tabs: CommsTab[] = ["keypad", "recents", "texts", "inbox", "email", ...(showNotifications ? ["notifications" as const] : []), ...(panels.agents ? ["agents" as const] : [])];
   const go = (t: CommsTab) => {
     setTab(t);
     try { const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u); } catch {}
@@ -75,6 +75,7 @@ export function CommsTabs({ initial, badges, showNotifications, panels }: {
       <div hidden={tab !== "inbox"}>{panels.inbox}</div>
       <div hidden={tab !== "email"}>{panels.email}</div>
       {showNotifications && <div hidden={tab !== "notifications"}>{panels.notifications}</div>}
+      {panels.agents && <div hidden={tab !== "agents"}>{panels.agents}</div>}
     </div>
   );
 }

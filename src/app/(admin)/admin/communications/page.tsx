@@ -8,6 +8,7 @@ import { BannersPanel } from "@/components/admin/comms/banners-panel";
 import { createClient } from "@/lib/supabase/server";
 import { BANNER_COLUMNS, type SiteBanner } from "@/lib/banners";
 import { TextsPanel } from "@/components/admin/comms/texts-panel";
+import { AiAgentsPanel } from "@/components/outbound/ai-agents-panel";
 import { CommsTabs, type CommsTab } from "@/components/admin/comms/comms-tabs";
 import { can, requireStaff } from "@/lib/admin/guard";
 import { listAudiences, listAutomations, listCalls, listCampaigns, listDeliveries, listInbox, listOptOuts, listScheduled, listSends, listTemplates, listTexts, listUnsubscribes } from "@/lib/comms/data";
@@ -18,7 +19,7 @@ import { contactName } from "@/lib/crm/types";
 
 export const metadata = { title: "Communications · Admin · Redial" };
 
-const TABS: CommsTab[] = ["keypad", "recents", "texts", "inbox", "email", "notifications"];
+const TABS: CommsTab[] = ["keypad", "recents", "texts", "inbox", "email", "notifications", "agents"];
 
 // Laid out like a phone app: the keypad and recent calls, texts, the inbox
 // (contact form and inbound email), email (templates, automations, sending,
@@ -42,7 +43,8 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
   const [canText, canCall, number, cronSecret, phone, costs] = await Promise.all([textsReady(), callsReady(), phoneNumber(), secret("CRON_SECRET"), phoneCenterData(), staffCallCosts(can(staff, "billing.view"))]);
   const phonePeople = contacts.map((c) => ({ id: c.id, name: contactName(c), phone: c.phone }));
   const unreadTexts = texts.filter((t) => t.direction === "inbound" && !t.read_at).length;
-  const initial: CommsTab = tab === "calls" ? "keypad" : TABS.includes(tab as CommsTab) && (tab !== "notifications" || showNotifications) ? (tab as CommsTab) : "keypad";
+  const showAgents = can(staff, "crm.view");
+  const initial: CommsTab = tab === "calls" ? "keypad" : TABS.includes(tab as CommsTab) && (tab !== "notifications" || showNotifications) && (tab !== "agents" || showAgents) ? (tab as CommsTab) : "keypad";
   const unreadCalls = phone.calls.filter((c) => c.direction !== "outbound" && !c.read_at && !c.archived_at && ["message", "completed", "missed", "connected"].includes(c.status)).length;
   const readOnly = !can(staff, "comms.manage");
   const unread = inbox.filter((m) => m.status === "new").length;
@@ -76,6 +78,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
               {canDeliveries && <NotificationsPanel deliveries={deliveries} />}
             </div>
           ) : undefined,
+          agents: showAgents ? <AiAgentsPanel readOnly={!can(staff, "crm.manage")} /> : undefined,
         }} />
     </div>
   );

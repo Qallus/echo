@@ -38,6 +38,7 @@ export type Target = { id: string; campaign_id: string; contact_id: string; phon
 type Campaign = {
   id: string; workspace_id: string | null; owner_id: string; name: string; job: string; flow_id: string | null; line_id: string | null; status: string;
   audience: Record<string, unknown> | null; max_attempts: number; retry_hours: number; voicemail: "message" | "hang_up"; voicemail_message: string | null; max_seconds: number;
+  agent_name: string | null; voice: string | null; about: string | null;
 };
 type Contact = { id: string; first_name: string; last_name: string | null; company_name: string | null; company_id: string | null; role: string; lead_status: string | null; interest: string | null };
 
@@ -66,7 +67,8 @@ export async function callContext(db: Db, targetId: string): Promise<CallContext
   const business = campaign.workspace_id
     ? (await db.from("workspaces").select("name").eq("id", campaign.workspace_id).maybeSingle()).data?.name ?? line.label
     : "Redial";
-  const assistant = line.assistant_name?.trim() || "the assistant";
+  // The agent's own name, or the line's assistant.
+  const assistant = campaign.agent_name?.trim() || line.assistant_name?.trim() || "the assistant";
   // The next appointment, for reminders.
   const { data: next } = await db.from("bookings").select("title, starts_at").eq("contact_id", contact.id).gt("starts_at", new Date().toISOString())
     .neq("status", "canceled").order("starts_at").limit(1).maybeSingle();
@@ -168,9 +170,9 @@ export async function outboundSession(db: Db, rowId: string): Promise<{ error: s
   const person = known || "this person";
   const maxSeconds = Math.max(MIN_SECONDS_TO_SCREEN, Math.min(ctx.campaign.max_seconds, script.maxMinutes * 60 + 60, usage.remaining_seconds));
   return {
-    callId: outboundCallId(rowId), model: "grok-voice-latest", voice: ctx.line.voice, maxSeconds,
+    callId: outboundCallId(rowId), model: "grok-voice-latest", voice: ctx.campaign.voice || ctx.line.voice, maxSeconds,
     instructions: scriptInstructions(script, {
-      assistant: ctx.assistant, business: ctx.business, person, bookNote, about: ctx.line.about ?? "", interest: ctx.contact.interest ?? "", callback: pretty(ctx.line.number), rules: assistantRules({ ...ctx.line, guardrails: (ctx.line.guardrails ?? []).filter((g) => !INBOUND_ONLY_RAILS.has(g)) }, ctx.business),
+      assistant: ctx.assistant, business: ctx.business, person, bookNote, about: ctx.campaign.about?.trim() || ctx.line.about || "", interest: ctx.contact.interest ?? "", callback: pretty(ctx.line.number), rules: assistantRules({ ...ctx.line, guardrails: (ctx.line.guardrails ?? []).filter((g) => !INBOUND_ONLY_RAILS.has(g)) }, ctx.business),
     }),
     tools,
     // Booking and the text confirmation are done by Echo mid-call (/api/webhooks/redial/tool).

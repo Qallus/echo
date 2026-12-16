@@ -56,3 +56,26 @@ export const CONTACT_FORM_CONSENT = "Yes, Redial may call or text me at this num
 // Twilio line types that are never cold-called (only with consent).
 export const PERSONAL_LINE_TYPES = ["mobile", "nonFixedVoip", "fixedVoip", "personal", "pager", "voicemail"];
 export const BUSINESS_LINE_TYPES = ["landline", "tollFree"];
+
+// Outbound AI Voice Agents: a campaign with its own name, voice and
+// personality, a script (an outbound call tree), a line to call from and,
+// later, the people it calls.
+export const AGENT_STATUSES = [
+  { id: "draft", label: "Draft" }, { id: "scheduled", label: "Scheduled" }, { id: "running", label: "Running" },
+  { id: "paused", label: "Paused" }, { id: "completed", label: "Done" }, { id: "canceled", label: "Ended" },
+] as const;
+export type AgentStatus = (typeof AGENT_STATUSES)[number]["id"];
+export const statusLabel = (s: string) => AGENT_STATUSES.find((x) => x.id === s)?.label ?? s;
+export const jobLabel = (j: string) => OUTBOUND_JOBS.find((x) => x.id === j)?.label ?? j;
+
+export type OutboundAgent = {
+  id: string; name: string; agent_name: string | null; voice: string | null; about: string | null;
+  job: OutboundJob; status: AgentStatus; flow_id: string | null; line_id: string | null; created_at: string; updated_at: string;
+  people: number; booked: number;
+  flow: { id: string; name: string; published: boolean } | null;
+  line: { id: string; label: string; number: string; assistant_name: string; voice: string } | null;
+};
+/** A line an agent can call from (or that answers with an inbound assistant). */
+export type AgentLine = { id: string; label: string; number: string; assistant_name: string; voice: string; owner: boolean };
+/** An outbound script (call tree) an agent can use. */
+export type AgentScript = { id: string; name: string; published: boolean };
