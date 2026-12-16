@@ -191,14 +191,23 @@ export async function synthesize(
 
     // gemini
     const model = (await secret("GEMINI_TTS_MODEL")) || "gemini-2.5-flash-preview-tts";
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const ask = (text: string) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: opts.script }] }],
+        contents: [{ parts: [{ text }] }],
         generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
       }),
     });
+    let res = await ask(opts.script);
+    // Short lines ("Sorry, I didn't get that.") can read as a question to
+    // answer, and Gemini refuses ("Model tried to generate text"). Asking it
+    // plainly to read the line aloud fixes that; the framing isn't spoken.
+    if (res.status === 400) {
+      const detail = await res.text();
+      if (!/tried to generate text/i.test(detail)) return { error: "Gemini TTS failed", status: 400, detail: detail.slice(0, 400) };
+      res = await ask(`Read this aloud, exactly as written: ${opts.script}`);
+    }
     if (!res.ok) return { error: "Gemini TTS failed", status: res.status, detail: (await res.text()).slice(0, 400) };
     const data = await res.json();
     const part = data?.candidates?.[0]?.content?.parts?.find((p: { inlineData?: { data?: string } }) => p.inlineData?.data);

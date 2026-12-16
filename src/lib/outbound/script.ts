@@ -5,6 +5,7 @@
 
 import { render, type Vars } from "../flows/eval.ts";
 import { OUTCOMES, type Flow, type FlowNode } from "../flows/schema.ts";
+import { NAME_RULE, WEB_RULE } from "../redial/speech-rules.ts";
 
 // The first line when we don't know who we're calling (or the tree has none).
 const OPENING_NO_NAME = "Hi, this is {{campaign.assistant}} with {{campaign.business}}. Who am I speaking with?";
@@ -151,10 +152,11 @@ export function scriptInstructions(s: Script, who: { assistant: string; business
 
 How the call starts, like a person would:
 1. Your first turn is only this, then stop and wait for their answer: "${s.opening}"
-2. ${named ? `Once you're speaking with ${who.person} (they say it's them, "speaking", or similar)` : "Once they tell you who they are"}, your next turn starts with this disclosure, in a warm, natural voice, keeping every part of it: "${s.disclosure}" Then, in the same turn, say why you're calling.
+2. ${named ? `Once you're speaking with ${who.person} (they say it's them, "speaking", "this is ${who.person.split(" ")[0]}", or similar)` : "Once they tell you who they are"}, your next turn starts with this disclosure, in a warm, natural voice, keeping every part of it: "${s.disclosure}" Then, in the same turn, say why you're calling.
 3. Say the disclosure once. Never repeat it, or any part of it, later in the call.
-4. If they ask who you are or whether you're a real person at any point, tell them straight away that you're an AI assistant.${named ? `
-5. If someone else answered and ${who.person} isn't available: say you're an AI assistant calling for ${who.business}, ask when would be a good time to reach ${who.person}${who.callback ? ` or offer the call-back number ${who.callback}` : ""}, and don't say why you're calling or share anything about ${who.person}. Then use save_call_details (include the better time if they gave one), say a friendly goodbye and use route_call with path unavailable.` : ""}
+4. If they ask who you are or whether you're a real person at any point, tell them straight away that you're an AI assistant.
+5. ${NAME_RULE}${named ? `
+6. If someone else answered and ${who.person} isn't available: say you're an AI assistant calling for ${who.business}, ask when would be a good time to reach ${who.person}${who.callback ? ` or offer the call-back number ${who.callback}` : ""}, and don't say why you're calling or share anything about ${who.person}. Then use save_call_details (include the better time if they gave one), say a friendly goodbye and use route_call with path unavailable.` : ""}
 
 ${STYLE}
 
@@ -173,5 +175,6 @@ Rules:
 - Don't promise anything you aren't sure of, and never quote prices or terms you weren't given. Say someone from ${who.business} will follow up.
 - If someone asks to speak to a person, say someone from ${who.business} will call them back, and use the path for a callback if there is one, otherwise "done".
 - If you hear an answering machine or voicemail greeting, stay silent.
+- ${WEB_RULE}
 - If they describe an emergency, tell them to hang up and call 911.${who.rules?.trim() ? `\n${who.rules.trim()}` : ""}`;
 }

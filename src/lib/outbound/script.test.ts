@@ -81,6 +81,9 @@ test("instructions: disclosure once, a speaking style, and the line's about and 
   assert.match(text, /How you talk:/);
   assert.match(text, /We fix roofs in Phoenix\./);
   assert.match(text, /Speak English\.$/);
+  assert.match(text, /Never make up a website/);
+  assert.match(text, /"this is Dana"/);
+  assert.match(text, /don't ask for it again/);
   assert.doesNotMatch(scriptInstructions(s, { assistant: "Ara", business: "Acme Roofing", person: "Dana" }), /About Acme Roofing/);
 });
 
