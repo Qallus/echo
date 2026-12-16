@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { PhoneOff, Plus, ShieldCheck } from "lucide-react";
+import { PhoneOff, PhoneOutgoing, Plus, ShieldCheck } from "lucide-react";
 import { Panel } from "@/components/admin/crm/crm-kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { addCallConsent, addDoNotCall, removeDoNotCall, revokeCallConsent } from "@/lib/outbound/consent-actions";
 import { CONSENT_PURPOSES, sourceLabel, type CallConsent, type DoNotCall } from "@/lib/outbound/types";
+import { AiCallSheet } from "./ai-call-sheet";
 import { ConsentForm } from "./consent-form";
 
 const fmtPhone = (p: string) => (/^\+1\d{10}$/.test(p) ? `(${p.slice(2, 5)}) ${p.slice(5, 8)}-${p.slice(8)}` : p);
@@ -14,10 +15,11 @@ const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { m
 
 // A contact's call consent, number by number: what they agreed to, how, and
 // whether the AI may call them at all (do not call).
-export function ConsentPanel({ contactId, numbers, consents, dnc, readOnly }: {
-  contactId: string; numbers: { phone: string; label: string }[]; consents: CallConsent[]; dnc: DoNotCall[]; readOnly: boolean;
+export function ConsentPanel({ contactId, name = "this contact", numbers, consents, dnc, readOnly }: {
+  contactId: string; name?: string; numbers: { phone: string; label: string }[]; consents: CallConsent[]; dnc: DoNotCall[]; readOnly: boolean;
 }) {
   const [adding, setAdding] = useState(false);
+  const [calling, setCalling] = useState(false);
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<{ ok?: string; error?: string }>) => start(async () => setMsg(await fn()));
@@ -29,6 +31,9 @@ export function ConsentPanel({ contactId, numbers, consents, dnc, readOnly }: {
       ? <Button variant="ghost" size="sm" onClick={() => setAdding(true)}><Plus /> Add</Button> : undefined}>
       <div className="space-y-3 text-sm">
         {!numbers.length && <p className="text-muted-foreground">Add a phone number first.</p>}
+        {!readOnly && numbers.length > 0 && (
+          <Button size="sm" variant="outline" className="w-full" onClick={() => setCalling(true)}><PhoneOutgoing /> Call with AI</Button>
+        )}
         {numbers.map((n) => {
           const blocked = dnc.find((d) => d.phone === n.phone);
           const mine = live.filter((c) => c.phone === n.phone);
@@ -72,6 +77,7 @@ export function ConsentPanel({ contactId, numbers, consents, dnc, readOnly }: {
           </details>
         )}
         {(msg.ok || msg.error) && <p className={msg.error ? "text-destructive" : "text-muted-foreground"}>{msg.error ?? msg.ok}</p>}
+        {!readOnly && <AiCallSheet contactId={contactId} name={name} open={calling} onOpenChange={setCalling} callTreeHref="/call-tree" />}
         <p className="text-xs text-muted-foreground">Redial&apos;s AI only calls numbers with consent, existing clients (service calls), or business landlines, and always says it&apos;s an AI.</p>
       </div>
     </Panel>

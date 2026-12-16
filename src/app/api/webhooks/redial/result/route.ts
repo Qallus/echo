@@ -3,6 +3,7 @@ import { isUuid } from "@/lib/data";
 import { verifyGateway } from "@/lib/redial/gateway";
 import { alertScam } from "@/lib/redial/alerts";
 import { demoRowId } from "@/lib/redial/demo-ara";
+import { applyRoute, outboundRowId } from "@/lib/outbound/call";
 import { tryLineId } from "@/lib/redial/try-live";
 import { cleanCollected, isRoute, treeTestRunId } from "@/lib/flows/tree-test";
 import { reviewCall } from "@/lib/redial/protection";
@@ -32,6 +33,8 @@ export async function POST(req: Request) {
   if (body && demo) return demoResult(demo, body);
   // A practice call from the dashboard: nothing is kept.
   if (body?.callId && tryLineId(body.callId)) return Response.json({ ok: true });
+  const outbound = body?.callId ? outboundRowId(body.callId) : null;
+  if (body && outbound) return outboundResult(outbound, body);
   // A studio test call's AI step: keep only its choice, on the test run.
   const treeRun = body?.callId ? treeTestRunId(body.callId) : null;
   if (body && treeRun) return treeTestResult(treeRun, body);
@@ -113,6 +116,30 @@ async function recordAiTime(db: ReturnType<typeof createAdminClient>, callId: st
       : `${usage.used_minutes} of ${usage.allowance} minutes used this month.`,
     data: { period, level: String(level) },
   });
+}
+
+// An outbound AI call: live lines, the summary, how it ended (route_call or
+// a booking), the final transcript and the AI time.
+async function outboundResult(id: string, body: Body) {
+  const db = createAdminClient();
+  if (body.turn) return liveTurn(db, id, body.turn);
+  if (body.direction) return Response.json({ ok: true });
+  if (typeof body.aiSeconds === "number" && body.aiSeconds > 0) await recordAiTime(db, id, Math.min(3600, Math.round(body.aiSeconds)));
+  const patch: Record<string, unknown> = {};
+  if (Array.isArray(body.transcript)) {
+    patch.transcript = body.transcript.filter((t) => (t.role === "caller" || t.role === "assistant") && typeof t.text === "string")
+      .slice(-200).map((t) => ({ role: t.role, text: t.text.slice(0, 2000) }));
+  }
+  if (body.details) {
+    const d = body.details;
+    Object.assign(patch, { summary: clip(d.summary, 2000), caller_name: clip(d.caller_name, 120), ...(clip(d.message, 10000) ? { message: clip(d.message, 10000) } : {}) });
+  }
+  if (Object.keys(patch).length) await db.from("redial_calls").update(patch).eq("id", id).eq("direction", "outbound");
+  if (isRoute(body.route)) {
+    const collected = cleanCollected(body.collected) as Record<string, string> | null;
+    await applyRoute(db, id, body.route!, collected).catch((e) => console.error("[outbound result]", e));
+  }
+  return Response.json({ ok: true });
 }
 
 // The homepage demo call: keep the final transcript; the end report (with

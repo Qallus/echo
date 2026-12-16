@@ -3,6 +3,7 @@ import { TREE_TEST_SECONDS, treeTestRunId } from "@/lib/flows/tree-test";
 import { aiCollect, aiRoutes, collectInstructions, collectTool, isPerson, routeInstructions, routeTool, transferInstructions, transferTool } from "@/lib/flows/ai-routes";
 import { instructions, tools } from "@/lib/redial/assistant";
 import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
+import { outboundRowId, outboundSession } from "@/lib/outbound/call";
 import { gatewayConfig, readCallToken, verifyGateway } from "@/lib/redial/gateway";
 import { callFacts, protectBrief, type Signal } from "@/lib/redial/protection";
 import { TRY_SECONDS, tryLineId } from "@/lib/redial/try-live";
@@ -31,6 +32,13 @@ export async function POST(req: Request) {
       callId: id, xaiKey, model: "grok-voice-latest", voice: "ara", maxSeconds: DEMO_SECONDS,
       instructions: demoInstructions(row.first_name ?? ""), tools: demoTools,
     });
+  }
+  const outbound = outboundRowId(id);
+  if (outbound) {
+    // An outbound AI call (Outbound): the published outbound tree as one conversation.
+    const s = await outboundSession(db, outbound);
+    if ("error" in s) return Response.json(s, { status: 409 });
+    return Response.json({ ...s, xaiKey });
   }
   const treeRun = treeTestRunId(id);
   if (treeRun) {

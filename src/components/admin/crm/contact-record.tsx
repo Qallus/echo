@@ -105,7 +105,7 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
           </Panel>
           <ProfilePanel contact={contact} />
           <ReachPanel contact={contact} />
-          {consent && <ConsentPanel contactId={contact.id} readOnly={readOnly} {...consent} />}
+          {consent && <ConsentPanel contactId={contact.id} name={[contact.first_name, contact.last_name].filter(Boolean).join(" ") || undefined} readOnly={readOnly} {...consent} />}
           {contact.notes && <Panel title="Notes"><p className="text-sm whitespace-pre-wrap">{contact.notes}</p></Panel>}
           {details.length > 0 && (
             <Panel title="Imported details">
