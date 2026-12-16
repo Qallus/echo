@@ -90,6 +90,17 @@ export function compileScript(flow: Flow, vars: Vars): Script {
   return { disclosure, task, paths, book, voicemail, maxMinutes };
 }
 
+// A back-and-forth: they spoke, the AI answered, and they spoke again.
+export function twoWay(roles: string[]): boolean {
+  let step = 0;
+  for (const r of roles) {
+    if (step === 0 && r === "caller") step = 1;
+    else if (step === 1 && r === "assistant") step = 2;
+    else if (step === 2 && r === "caller") return true;
+  }
+  return false;
+}
+
 // CRM placeholders ("Caller", a phone number) aren't names to greet someone by.
 const PLACEHOLDER = /^(caller|unknown|customer|contact|lead|n\/?a|none|test)$/i;
 export function realName(part: string | null | undefined): string {

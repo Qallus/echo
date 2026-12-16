@@ -47,7 +47,9 @@ export async function addCallDatesToCalendar(db: SupabaseClient, recordingId: st
 
 // "From a call with …" / "From the video meeting …", or null for other recordings.
 async function whereFrom(db: SupabaseClient, recordingId: string): Promise<string | null> {
-  const { data: call } = await db.from("redial_calls").select("from_number").eq("recording_id", recordingId).maybeSingle();
+  const { data: call } = await db.from("redial_calls").select("from_number, target_id").eq("recording_id", recordingId).maybeSingle();
+  // An outbound AI call books its own times; dates said on it aren't new events.
+  if (call?.target_id) return null;
   if (call) return `From a call${call.from_number ? ` with ${call.from_number}` : ""}.`;
   const { data: egress } = await db.from("video_egresses").select("meeting:video_meetings(title)").eq("recording_id", recordingId).maybeSingle();
   if (!egress) return null;

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { outboundStarter } from "../flows/blocks.ts";
 import { emptyVars } from "../flows/eval.ts";
-import { compileScript, realName, scriptInstructions } from "./script.ts";
+import { compileScript, realName, scriptInstructions, twoWay } from "./script.ts";
 
 const vars = () => ({
   ...emptyVars({}, {}),
@@ -64,4 +64,12 @@ test("instructions: disclosure once, a speaking style, and the line's about and 
   assert.match(text, /We fix roofs in Phoenix\./);
   assert.match(text, /Speak English\.$/);
   assert.doesNotMatch(scriptInstructions(s, { assistant: "Ara", business: "Acme Roofing", person: "Dana" }), /About Acme Roofing/);
+});
+
+test("a conversation under way overrules a machine verdict; a greeting alone doesn't", () => {
+  assert.equal(twoWay(["assistant", "caller", "assistant", "caller", "assistant"]), true); // the Dec 16 test call
+  assert.equal(twoWay(["assistant", "caller"]), false); // a voicemail greeting
+  assert.equal(twoWay(["assistant", "caller", "caller"]), false); // a long greeting in two parts
+  assert.equal(twoWay(["assistant", "caller", "assistant"]), false);
+  assert.equal(twoWay([]), false);
 });
