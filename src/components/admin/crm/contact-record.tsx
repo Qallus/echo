@@ -18,6 +18,8 @@ import { startCall } from "@/components/admin/comms/softphone";
 import { TextDialog } from "@/components/admin/comms/text-dialog";
 import { ScheduleButton } from "@/components/video/schedule-sheet";
 import { TimelinePanel } from "./timeline";
+import { ConsentPanel } from "@/components/outbound/consent-panel";
+import type { CallConsent, DoNotCall } from "@/lib/outbound/types";
 
 const CATEGORIES: [string, RegExp][] = [
   ["Location", /(country|city|state|zip|postal|address|street|region|location)/i],
@@ -29,8 +31,9 @@ const categoryOf = (k: string) => CATEGORIES.find(([, re]) => re.test(k))?.[0] ?
 
 // One person: click-to-edit details, their deals, and the shared timeline
 // (Channel-Cast's Work Lead).
-export function ContactRecord({ contact, companies, deals, activities, staff, echoUserId, readOnly, canVideo = false }: {
+export function ContactRecord({ contact, companies, deals, activities, staff, echoUserId, readOnly, canVideo = false, consent }: {
   contact: Contact; companies: { id: string; name: string }[]; deals: Deal[]; activities: Activity[]; staff: StaffOption[]; echoUserId: string | null; readOnly: boolean; canVideo?: boolean;
+  consent?: { numbers: { phone: string; label: string }[]; consents: CallConsent[]; dnc: DoNotCall[] };
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
@@ -102,6 +105,7 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
           </Panel>
           <ProfilePanel contact={contact} />
           <ReachPanel contact={contact} />
+          {consent && <ConsentPanel contactId={contact.id} readOnly={readOnly} {...consent} />}
           {contact.notes && <Panel title="Notes"><p className="text-sm whitespace-pre-wrap">{contact.notes}</p></Panel>}
           {details.length > 0 && (
             <Panel title="Imported details">

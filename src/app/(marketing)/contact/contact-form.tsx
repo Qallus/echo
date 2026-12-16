@@ -12,6 +12,7 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { submitContact } from "./actions";
+import { CONTACT_FORM_CONSENT } from "@/lib/outbound/types";
 import { CONTACT_TYPES, type ContactType } from "./types";
 
 // The contact form: pick one of four request types and the form changes to
@@ -156,7 +157,7 @@ export function ContactForm({ initial = "residential", prefill }: { initial?: Co
     const lines = Object.entries(LABELS).filter(([k]) => f[k]?.trim()).map(([k, l]) => `${l}: ${f[k].trim()}`);
     const message = [`Request: ${t.label}`, ...lines, "", f.message ?? ""].join("\n");
     start(async () => {
-      const res = await submitContact({ name: f.name, email: f.email, phone: f.phone, company: f.company ?? "", topic: t.label, message, website: f.website });
+      const res = await submitContact({ name: f.name, email: f.email, phone: f.phone, company: f.company ?? "", topic: t.label, message, website: f.website, call_consent: f.call_consent === "on" ? "yes" : "" });
       if (res.error) setError(res.error); else { setSent(true); track("contact"); }
     });
   };
@@ -207,6 +208,11 @@ export function ContactForm({ initial = "residential", prefill }: { initial?: Co
             <Field id="c-name" label="Name" required><Input id="c-name" name="name" required autoComplete="name" maxLength={200} /></Field>
             <Field id="c-email" label="Email" required><Input id="c-email" name="email" type="email" required autoComplete="email" maxLength={200} /></Field>
             <Field id="c-phone" label="Phone" className="sm:col-span-2"><PhoneInput id="c-phone" name="phone" /></Field>
+            {/* Optional and unticked: written consent to calls and texts, including from an AI assistant (saved with the exact words). */}
+            <label htmlFor="c-call-consent" className="flex items-start gap-2 text-xs text-muted-foreground sm:col-span-2">
+              <input id="c-call-consent" name="call_consent" type="checkbox" className="mt-0.5 size-4 shrink-0 accent-foreground" />
+              <span>{CONTACT_FORM_CONSENT}</span>
+            </label>
           </div>
           <TypeFields type={type} />
           <Field id="c-msg" label="Message" required>

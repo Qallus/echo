@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Archive, Download, GitBranchPlus, Magnet, Mail, MapPin, Plus, Smartphone, Tag, Tags as TagsIcon, Trash2, Upload, UserCog, UserRound, X } from "lucide-react";
+import { Archive, Building, Download, GitBranchPlus, Magnet, Mail, MapPin, Plus, ShieldCheck, Smartphone, Tag, Tags as TagsIcon, Trash2, Upload, UserCog, UserRound, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollectionView, type CollectionAction } from "@/components/collection/collection-view";
@@ -11,6 +11,7 @@ import { addToPipeline } from "@/lib/admin/actions/crm-pipeline";
 import { bulkUpdate, type BulkChange } from "@/lib/admin/actions/crm-bulk";
 import { geocodeContacts } from "@/lib/admin/actions/crm";
 import { deleteContacts } from "@/lib/admin/actions/crm-people";
+import { addCallConsentBulk } from "@/lib/outbound/consent-actions";
 import { contactsToCsv, downloadCsv } from "@/lib/crm/csv";
 import { CONTACT_ROLES, CONTACT_STATUSES, LEAD_STATUSES, contactName, contactPlace, ownerName, type Contact, type ContactRole, type StaffOption } from "@/lib/crm/types";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,11 @@ export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport
       { label: "Status", icon: Archive, options: CONTACT_STATUSES.map((r) => ({ value: r.id, label: r.label })), pick: (rows: Contact[], v: string) => change(rows, { status: v }) },
       { label: "Lead status", icon: Magnet, options: [{ value: "", label: "Not a lead" }, ...LEAD_STATUSES.map((r) => ({ value: r.id, label: r.label }))], pick: (rows: Contact[], v: string) => change(rows, { lead_status: v }) },
       { label: "Owner", icon: UserRound, options: people, pick: (rows: Contact[], v: string) => change(rows, { owner_id: v || null }) },
+      // Call consent for AI calls (Outbound): consent they gave before Redial, or business landlines. Saved with a note and your name.
+      { label: "Call consent (before Redial)", icon: ShieldCheck, input: { placeholder: "Where and when they agreed to calls", submit: "Save consent",
+        onSubmit: (rows: Contact[], v: string) => done(addCallConsentBulk(ids(rows), { kind: "written", purpose: "both", source: "prior_consent", evidence: v })) } },
+      { label: "Mark business landline", icon: Building, input: { placeholder: "How you know these are business landlines", submit: "Mark landlines",
+        onSubmit: (rows: Contact[], v: string) => done(addCallConsentBulk(ids(rows), { kind: "written", purpose: "both", source: "business_landline", evidence: v })) } },
     ] satisfies CollectionAction<Contact>[]),
     { label: "Email", icon: Mail, run: (rows) => (readOnly
       ? emailEveryone(rows.map((c) => c.email))
