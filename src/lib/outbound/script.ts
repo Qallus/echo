@@ -6,10 +6,15 @@
 import { render, type Vars } from "../flows/eval.ts";
 import { OUTCOMES, type Flow, type FlowNode } from "../flows/schema.ts";
 
+// The first line when we don't know who we're calling (or the tree has none).
+const OPENING_NO_NAME = "Hi, this is {{campaign.assistant}} with {{campaign.business}}. Who am I speaking with?";
+const OPENING_DEFAULT = "Hi, this is {{campaign.assistant}} with {{campaign.business}}. Is {{contact.first_name}} available?";
+
 export type Outcome = (typeof OUTCOMES)[number] | "opted_out" | "no_answer" | "busy";
 export type Ending = { outcome: Outcome | null; retryHours: number | null };
 export type Path = Ending & { id: string; label: string };
 export type Script = {
+  opening: string;
   disclosure: string;
   task: string;
   paths: Path[];
@@ -21,7 +26,8 @@ export type Script = {
 // Ways every outbound call can end, whatever the tree says.
 export const BUILT_IN_PATHS: Path[] = [
   { id: "opted_out", label: "They asked not to be called again", outcome: "opted_out", retryHours: null },
-  { id: "wrong_number", label: "Wrong number, or this isn't the person you're calling", outcome: "wrong_number", retryHours: null },
+  { id: "wrong_number", label: "Wrong number: the person you're calling doesn't have this number", outcome: "wrong_number", retryHours: null },
+  { id: "unavailable", label: "Someone else answered and the person you're calling isn't available", outcome: "callback_requested", retryHours: 24 },
 ];
 
 // Follows a path's "next" links to the end, picking up the outcome and retry.
@@ -44,7 +50,11 @@ export function compileScript(flow: Flow, vars: Vars): Script {
   const byId = new Map(flow.nodes.map((n) => [n.id, n]));
   const start = byId.get(flow.start);
   const disclosureNode = byId.get(start?.next.answered ?? "");
-  const disclosure = disclosureNode?.type === "disclosure" ? render(String((disclosureNode.config as { text?: string }).text ?? ""), vars).trim() : "";
+  const dc = (disclosureNode?.type === "disclosure" ? disclosureNode.config : {}) as { text?: string; opening?: string };
+  const disclosure = render(String(dc.text ?? ""), vars).trim();
+  // No name to ask for: ask who's speaking instead of "Is there available?".
+  const named = Boolean(vars.contact?.first_name && vars.contact.first_name !== "there");
+  const opening = render(named ? (dc.opening?.trim() || OPENING_DEFAULT) : (dc.opening?.includes("contact.") || !dc.opening?.trim() ? OPENING_NO_NAME : dc.opening), vars).trim();
   const main = byId.get(disclosureNode?.next.next ?? "");
 
   let task = "";
@@ -87,7 +97,7 @@ export function compileScript(flow: Flow, vars: Vars): Script {
     }
     id = n.next.next ?? Object.values(n.next)[0];
   }
-  return { disclosure, task, paths, book, voicemail, maxMinutes };
+  return { opening, disclosure, task, paths, book, voicemail, maxMinutes };
 }
 
 // A back-and-forth: they spoke, the AI answered, and they spoke again.
@@ -114,26 +124,31 @@ const STYLE = `How you talk:
 - Listen and react to what they actually said before moving on ("Oh, that makes sense", "Totally, missed calls are a pain"). Use their name now and then, not every line.
 - Ask one question at a time, then let them talk. Keep replies short, usually a sentence or two, but don't sound clipped.
 - Vary your wording; never repeat the same phrase twice in a call. Don't read lists out loud: pick the one or two things that matter.
+- Never describe what you're doing behind the scenes ("saving that now", "checking the system", "that's not on my list"). If you need a moment, say something natural like "One sec."
 - If they joke, be light back. If they're short on time, be quick and respectful.`;
 
 // The assistant's instructions for the whole call.
-export function scriptInstructions(s: Script, who: { assistant: string; business: string; person: string; bookNote?: string; about?: string; rules?: string }): string {
+export function scriptInstructions(s: Script, who: { assistant: string; business: string; person: string; bookNote?: string; about?: string; rules?: string; interest?: string; callback?: string }): string {
   const list = s.paths.map((p) => `- ${p.id}: ${p.label}`).join("\n");
+  const named = who.person !== "this person";
   return `You are ${who.assistant}, an AI phone assistant calling on behalf of ${who.business}. You placed this call to ${who.person}. You are an AI: never say or suggest you're a person.
 
-Your first turn is this opening, said once in a warm, natural voice:
-"${s.disclosure}"
-Say it only at the very start. Never repeat it or any part of it later, even if they talk over you or just say hello or their name; carry on from there.
+How the call starts, like a person would:
+1. Your first turn is only this, then stop and wait for their answer: "${s.opening}"
+2. ${named ? `Once you're speaking with ${who.person} (they say it's them, "speaking", or similar)` : "Once they tell you who they are"}, your next turn starts with this disclosure, in a warm, natural voice, keeping every part of it: "${s.disclosure}" Then, in the same turn, say why you're calling.
+3. Say the disclosure once. Never repeat it, or any part of it, later in the call.
+4. If they ask who you are or whether you're a real person at any point, tell them straight away that you're an AI assistant.${named ? `
+5. If someone else answered and ${who.person} isn't available: say you're an AI assistant calling for ${who.business}, ask when would be a good time to reach ${who.person}${who.callback ? ` or offer the call-back number ${who.callback}` : ""}, and don't say why you're calling or share anything about ${who.person}. Then use save_call_details (include the better time if they gave one), say a friendly goodbye and use route_call with path unavailable.` : ""}
 
 ${STYLE}
 
 Your job on this call:
-${s.task || "Have a short, friendly conversation and help with what they need."}${s.book ? `\n\n${who.bookNote ?? ""}` : ""}${who.about?.trim() ? `\n\nAbout ${who.business} (use this to answer questions; don't recite it):\n${who.about.trim()}` : ""}
+${s.task || "Have a short, friendly conversation and help with what they need."}${who.interest?.trim() ? `\nWhat they were interested in: ${who.interest.trim()}. Mention it naturally when you say why you're calling.` : ""}${s.book ? `\n\n${who.bookNote ?? ""}` : ""}${who.about?.trim() ? `\n\nAbout ${who.business} (use this to answer questions; don't recite it):\n${who.about.trim()}` : ""}
 
 Ending the call (each of these tools ends the call as soon as you use it, so say goodbye in the same reply, right before using it):
 - If they ask not to be called again, ask to be taken off the list, or say "stop calling": apologize, tell them they won't get more calls like this, say goodbye, and use route_call with path opted_out. Do this the moment they ask; don't try to change their mind.
-- If you reached the wrong person or number: apologize, say goodbye, and use route_call with path wrong_number.
-- Otherwise, when the conversation is done: use save_call_details with a short summary, then say a warm goodbye and use route_call with the path that fits best:
+- If the person you're calling doesn't have this number at all: apologize, say goodbye, and use route_call with path wrong_number.
+- Otherwise, once you've done what you called for, ask if there's anything else you can help with. When they're done: use save_call_details with a short summary, then say a warm goodbye and use route_call with the path that fits best:
 ${list}
 
 Rules:

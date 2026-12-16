@@ -37,8 +37,11 @@ const log = (id, ...args) => console.log(new Date().toISOString(), `[${id ?? "-"
 const PROTECT_TOOLS = new Set(["check_code_word", "call_back_check", "flag_risk"]);
 // Bump when the gateway changes, so a deploy can be checked at /health before
 // testing (Echo's tools only work once the gateway that knows them is live).
-const VERSION = "2026-12-16";
-const TOOLS = ["save_call_details", "connect_to_owner", "collect_details", "book_appointment", "transfer_call", "route_call", "end_call", ...PROTECT_TOOLS];
+const VERSION = "2026-12-16.2";
+// Live tools: the session lists them (liveTools); Echo does the work at
+// /api/webhooks/redial/tool and its answer goes straight back to the AI, and
+// the conversation carries on (e.g. an outbound call books, then offers a text).
+const TOOLS = ["live tools (Echo)", "save_call_details", "connect_to_owner", "collect_details", "book_appointment", "transfer_call", "route_call", "end_call", ...PROTECT_TOOLS];
 
 async function echo(path, body) {
   const json = JSON.stringify(body);
@@ -305,6 +308,10 @@ wss.on("connection", (tw) => {
       if (session?.browser) toTwilio({ event: "details", details: args });
       await report({ details: args });
       reply({ saved: true });
+      toXai({ type: "response.create" });
+    } else if (Array.isArray(session?.liveTools) && session.liveTools.includes(item.name)) {
+      const out = await echo("tool", { callId, tool: item.name, args }).catch((e) => ({ error: e.message || "Couldn't do that right now." }));
+      reply(out);
       toXai({ type: "response.create" });
     } else if (item.name === "connect_to_owner") {
       await report({ connect: true });

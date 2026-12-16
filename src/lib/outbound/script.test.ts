@@ -12,7 +12,8 @@ const vars = () => ({
 
 test("follow-up: disclosure rendered, booking found, paths carry outcomes", () => {
   const s = compileScript(outboundStarter("Acme", "follow_up"), vars());
-  assert.match(s.disclosure, /^Hi Dana, this is Ara, an AI assistant calling for Acme Roofing\./);
+  assert.equal(s.opening, "Hi, this is Ara with Acme Roofing. Is Dana available?");
+  assert.match(s.disclosure, /^This is Ara, I'm an AI voice assistant with Acme Roofing\./);
   assert.ok(s.book);
   assert.equal(s.book!.booked.outcome, "booked");
   assert.equal(s.book!.noTime.outcome, "callback_requested");
@@ -72,4 +73,21 @@ test("a conversation under way overrules a machine verdict; a greeting alone doe
   assert.equal(twoWay(["assistant", "caller", "caller"]), false); // a long greeting in two parts
   assert.equal(twoWay(["assistant", "caller", "assistant"]), false);
   assert.equal(twoWay([]), false);
+});
+
+test("opening: asks who's speaking when there's no name, and someone else answering has a path", () => {
+  const flow = outboundStarter("Acme", "follow_up");
+  const s = compileScript(flow, { ...vars(), contact: { first_name: "there", name: "there" } });
+  assert.equal(s.opening, "Hi, this is Ara with Acme Roofing. Who am I speaking with?");
+  const unavailable = s.paths.find((p) => p.id === "unavailable");
+  assert.equal(unavailable?.outcome, "callback_requested");
+  const text = scriptInstructions(compileScript(flow, vars()), { assistant: "Ara", business: "Acme Roofing", person: "Dana Ortiz", interest: "a roof inspection" });
+  assert.match(text, /first turn is only this/);
+  assert.match(text, /Dana Ortiz isn't available/);
+  assert.match(text, /a roof inspection/);
+  // A tree saved before there was a first line still opens by asking for the person.
+  const old = structuredClone(flow);
+  const d = old.nodes.find((n) => n.type === "disclosure")!;
+  delete (d.config as { opening?: string }).opening;
+  assert.equal(compileScript(old, vars()).opening, "Hi, this is Ara with Acme Roofing. Is Dana available?");
 });

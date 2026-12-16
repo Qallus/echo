@@ -41,12 +41,15 @@ export const DESCRIPTIONS: Record<BlockType, string> = {
 };
 
 // What every outbound call says first (validateFlow requires the AI and opt-out parts).
-export const DISCLOSURE = "Hi {{contact.first_name}}, this is {{campaign.assistant}}, an AI assistant calling for {{campaign.business}}. This call may be recorded. If you'd rather not get these calls, just say so and I'll take you off our list.";
+// An outbound call opens like a person would ("is Jeremy there?"), then the
+// AI disclosure once the right person is on, before anything else is said.
+export const OPENING = "Hi, this is {{campaign.assistant}} with {{campaign.business}}. Is {{contact.first_name}} available?";
+export const DISCLOSURE = "This is {{campaign.assistant}}, I'm an AI voice assistant with {{campaign.business}}. Quick heads-up: this call may be recorded, and if you'd ever rather not get calls like this, just say so and I'll take you off our list.";
 
 export const DEFAULT_CONFIG: Record<BlockType, Record<string, unknown>> = {
   "trigger.call": {},
   "trigger.outbound": {},
-  disclosure: { text: DISCLOSURE },
+  disclosure: { opening: OPENING, text: DISCLOSURE },
   leave_voicemail: { text: "Hi {{contact.first_name}}, this is {{campaign.assistant}}, an AI assistant calling for {{campaign.business}}. Please call us back at {{campaign.callback_number}}. Thanks!" },
   outcome: { outcome: "completed" },
   retry: { hours: 24, note: "" },
@@ -143,7 +146,7 @@ export function sampleFlow(name: string): Flow {
 const JOB_SCRIPT: Record<OutboundJob, { label: string; instructions: string; intents: { out: string; label: string }[] }> = {
   follow_up: {
     label: "Follow up",
-    instructions: "{{contact.first_name}} recently asked about {{campaign.business}}. Thank them, answer their questions briefly and offer to book a time to talk. Don't pressure them.",
+    instructions: "{{contact.first_name}} recently got in touch with {{campaign.business}} with some questions. Let them know you're calling to answer their questions or set up a time for someone from the team to call them back, and ask which they'd prefer. Answer questions briefly and honestly. If they'd like a call back, ask what day and time works best and book it. Don't pressure them.",
     intents: [{ out: "book", label: "Wants to book a time" }, { out: "not_interested", label: "Not interested" }],
   },
   reminder: {
@@ -171,7 +174,7 @@ export function outboundStarter(name: string, job: OutboundJob): Flow {
   const book = (id: string, then: string) => node(id, "ai_book", "Book a time", { ...structuredClone(DEFAULT_CONFIG.ai_book), what: "a call" }, { booked: then, noTime: "out_callback" });
   const nodes: FlowNode[] = [
     node("answered", "trigger.outbound", "Call answered", {}, { answered: "disclosure", voicemail: "out_voicemail" }),
-    node("disclosure", "disclosure", "AI disclosure", { text: DISCLOSURE }, { next: "assistant" }),
+    node("disclosure", "disclosure", "AI disclosure", { opening: OPENING, text: DISCLOSURE }, { next: "assistant" }),
     node("assistant", "ai", s.label, { instructions: s.instructions, intents: s.intents, maxMinutes: 5 }, { handoff: "out_completed", error: "retry" }),
     outcome("out_completed", "completed"),
     node("retry", "retry", "Call again later", { hours: 24, note: "" }, { next: "goodbye" }),

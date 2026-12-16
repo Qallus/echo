@@ -654,14 +654,18 @@ function DisclosureForm({ config, onChange }: FormProps) {
   const text = String(config.text ?? "");
   return (
     <div className="space-y-3">
-      <Field label="What the assistant says first" hint={OUTBOUND_VARS_HINT}>
+      <Field label="First line" hint="Who's calling, and is the person there. Wait for their answer. If there's no name on the contact, the assistant asks who it's speaking with instead.">
+        <Textarea rows={2} maxLength={300} value={String(config.opening ?? "")} placeholder="Hi, this is {{campaign.assistant}} with {{campaign.business}}. Is {{contact.first_name}} available?"
+          onChange={(e) => onChange({ ...config, opening: e.target.value })} />
+      </Field>
+      <Field label="Then, once the right person is on" hint={OUTBOUND_VARS_HINT}>
         <Textarea rows={5} maxLength={600} value={text} onChange={(e) => onChange({ ...config, text: e.target.value })} />
       </Field>
       <ul className="space-y-1" aria-label="Required parts">
         <Check ok={SAYS_AI.test(text)}>Says it&apos;s an AI assistant</Check>
         <Check ok={OFFERS_OPT_OUT.test(text)}>Tells them how to stop these calls</Check>
       </ul>
-      <p className="text-xs text-muted-foreground">Every outbound call starts here. If they ask not to be called, the number goes on your Do not call list.</p>
+      <p className="text-xs text-muted-foreground">Every outbound call starts here, and the disclosure is said before anything else. If someone else answers, the assistant says it&apos;s an AI and asks when to call back. If they ask not to be called, the number goes on your Do not call list.</p>
     </div>
   );
 }

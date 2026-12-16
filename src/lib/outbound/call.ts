@@ -8,6 +8,7 @@ import { flowKind, flowSchema, type Flow } from "@/lib/flows/schema";
 import { MIN_SECONDS_TO_SCREEN, redialUsage } from "@/lib/redial/usage";
 import type { Line } from "@/lib/redial/types";
 import type { createAdminClient } from "@/lib/supabase/admin";
+import { sendFlowMessage } from "@/lib/flows/live-blocks";
 import { assistantRules } from "@/lib/redial/assistant-options";
 import { compileScript, realName, scriptInstructions, type Outcome, type Script } from "./script";
 
@@ -38,7 +39,7 @@ type Campaign = {
   id: string; workspace_id: string | null; owner_id: string; name: string; job: string; flow_id: string | null; line_id: string | null; status: string;
   audience: Record<string, unknown> | null; max_attempts: number; retry_hours: number; voicemail: "message" | "hang_up"; voicemail_message: string | null; max_seconds: number;
 };
-type Contact = { id: string; first_name: string; last_name: string | null; company_name: string | null; company_id: string | null; role: string; lead_status: string | null };
+type Contact = { id: string; first_name: string; last_name: string | null; company_name: string | null; company_id: string | null; role: string; lead_status: string | null; interest: string | null };
 
 export type CallContext = {
   target: Target; campaign: Campaign; contact: Contact; line: Line; flow: Flow; flowId: string; versionId: string;
@@ -52,7 +53,7 @@ export async function callContext(db: Db, targetId: string): Promise<CallContext
   const { data: campaign } = await db.from("outbound_campaigns").select("*").eq("id", target.campaign_id).maybeSingle<Campaign>();
   if (!campaign?.flow_id || !campaign.line_id) return null;
   const [{ data: contact }, { data: line }, { data: f }] = await Promise.all([
-    db.from("crm_contacts").select("id, first_name, last_name, company_name, company_id, role, lead_status").eq("id", target.contact_id).maybeSingle<Contact>(),
+    db.from("crm_contacts").select("id, first_name, last_name, company_name, company_id, role, lead_status, interest").eq("id", target.contact_id).maybeSingle<Contact>(),
     db.from("redial_lines").select("*").eq("id", campaign.line_id).maybeSingle<Line>(),
     db.from("call_flows").select("published_version_id").eq("id", campaign.flow_id).maybeSingle(),
   ]);
@@ -74,7 +75,7 @@ export async function callContext(db: Db, targetId: string): Promise<CallContext
   const name = [first, last].filter(Boolean).join(" ");
   const vars: Vars = {
     ...emptyVars({ to: target.phone ?? "", from: line.number }, { name: line.label, number: line.number }),
-    contact: { first_name: first || "there", last_name: last, name: name || "there", company: contact.company_name ?? "" },
+    contact: { first_name: first || "there", last_name: last, name: name || "there", company: contact.company_name ?? "", interest: contact.interest ?? "" },
     campaign: {
       name: campaign.name, assistant, business, callback_number: pretty(line.number),
       appointment: next ? `${next.title ? `${next.title}, ` : ""}${slotLabel(new Date(next.starts_at), flow.settings.timezone)}` : "",
@@ -105,6 +106,12 @@ async function bookingWorkspace(db: Db, ctx: CallContext) {
   return ctx.campaign.workspace_id ?? (await workspacesFor(db, ctx.line.owner_id)).personal?.id ?? null;
 }
 
+const textTool = {
+  type: "function", name: "send_text_confirmation",
+  description: "Text them the day and time you just booked, to the number you called. Only after book_appointment worked and they said yes to a text.",
+  parameters: { type: "object", properties: {} },
+};
+
 // Line rules written for answering calls; on a call we placed, the script decides.
 const INBOUND_ONLY_RAILS = new Set(["no_booking", "no_surveys", "on_topic"]);
 
@@ -120,6 +127,7 @@ export async function outboundSession(db: Db, rowId: string): Promise<{ error: s
   const script = compileScript(ctx.flow, ctx.vars);
   const tools: Record<string, unknown>[] = [saveTool, routeTool(script.paths.map((p) => ({ out: p.id, label: p.label })))];
   let bookNote = "";
+  const liveTools: string[] = [];
   const runVars: Record<string, string> = {};
   const known = ctx.vars.contact?.name && ctx.vars.contact.name !== "there" ? ctx.vars.contact.name : "";
   if (script.book) {
@@ -136,13 +144,15 @@ export async function outboundSession(db: Db, rowId: string): Promise<{ error: s
     }) : [];
     const what = String(cfg.what || "an appointment");
     if (slots.length) {
-      tools.push(bookTool(slots));
+      tools.push(bookTool(slots), textTool);
+      liveTools.push("book_appointment", "send_text_confirmation");
       runVars.ai_slots = JSON.stringify(slots);
       runVars.ai_book = JSON.stringify({ ws, minutes, what, owner: ctx.campaign.owner_id });
       bookNote = `Booking: if they want to book ${what}, these are the only open times (never offer or accept one that isn't listed):\n${slots.map((s) => `- ${s.id}: ${s.label}`).join("\n")}\n`
-        + "Ask what day or time of day suits them, then suggest one or two that fit, said naturally (\"I've got Thursday at 9 or Friday at 9, which is better?\"). If they name a listed time, take it. "
+        + "Ask what day and time works best for them. If what they ask for is open, take it. If not, say so simply and suggest the one or two closest open times (\"I don't have 11 open, but I could do 10 or 10:30\"). "
         + (known ? `You already know their name (${known}); don't ask for it again. ` : "Ask their first and last name if you don't have it. ")
-        + "Once they pick a time: use save_call_details first. Then, in one reply, read the day and time back, say you'll put it on the calendar, say a warm goodbye, and use book_appointment (it ends the call). "
+        + "Once they pick a time, use book_appointment straight away. It tells you whether the time was booked: if it was, confirm the day and time in your own words; if it wasn't, apologize and offer the other times it gives you. "
+        + "After it's booked, ask if they'd like a text with the details. If they say yes (or ask for one at any point), use send_text_confirmation and tell them it's on its way. The call doesn't end when you book: carry on until they're done. "
         + `If none of the times work, use route_call with path noTime.${cfg.instructions?.trim() ? `\n${cfg.instructions.trim()}` : ""}`;
     } else {
       bookNote = `Booking: there are no open times you can book right now. If they want to book ${what}, say someone from ${ctx.business} will call to set it up, and use route_call with path noTime.`;
@@ -160,9 +170,11 @@ export async function outboundSession(db: Db, rowId: string): Promise<{ error: s
   return {
     callId: outboundCallId(rowId), model: "grok-voice-latest", voice: ctx.line.voice, maxSeconds,
     instructions: scriptInstructions(script, {
-      assistant: ctx.assistant, business: ctx.business, person, bookNote, about: ctx.line.about ?? "", rules: assistantRules({ ...ctx.line, guardrails: (ctx.line.guardrails ?? []).filter((g) => !INBOUND_ONLY_RAILS.has(g)) }, ctx.business),
+      assistant: ctx.assistant, business: ctx.business, person, bookNote, about: ctx.line.about ?? "", interest: ctx.contact.interest ?? "", callback: pretty(ctx.line.number), rules: assistantRules({ ...ctx.line, guardrails: (ctx.line.guardrails ?? []).filter((g) => !INBOUND_ONLY_RAILS.has(g)) }, ctx.business),
     }),
     tools,
+    // Booking and the text confirmation are done by Echo mid-call (/api/webhooks/redial/tool).
+    liveTools,
     // The disclosure always plays in full; check in once if it goes quiet.
     interruptGreeting: false, silenceFollowup: true, silenceCheckin: null, silenceGoodbye: null,
   };
@@ -181,6 +193,11 @@ export async function applyRoute(db: Db, rowId: string, route: string, collected
   const s = await callScript(db, call.target_id);
   if (!s) return;
   const { ctx, script } = s;
+  // Booked mid-call (outboundTool): the call's ending doesn't undo that, unless they opted out.
+  if (call.outcome === "booked" && route !== "opted_out" && route !== "booked") {
+    await db.from("redial_calls").update({ flow_route: route }).eq("id", rowId);
+    return;
+  }
   let outcome: Outcome | null = null, retryHours: number | null = null, note = "";
 
   if (route === "booked" && script.book) {
@@ -204,6 +221,54 @@ export async function applyRoute(db: Db, rowId: string, route: string, collected
   await db.from("outbound_targets").update({
     outcome, ...(retryHours && !ctx.single ? { next_attempt_at: new Date(Date.now() + retryHours * 3600000).toISOString() } : {}),
   }).eq("id", ctx.target.id);
+}
+
+// A tool the AI uses mid-call (the gateway's liveTools): its answer goes
+// straight back to the AI and the conversation carries on.
+export async function outboundTool(db: Db, rowId: string, tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { data: call } = await db.from("redial_calls").select("id, status, direction, target_id, to_number").eq("id", rowId).maybeSingle();
+  if (!call || call.direction !== "outbound" || call.status !== "screening" || !call.target_id) return { error: "This call isn't active." };
+  const ctx = await callContext(db, call.target_id);
+  const { data: run } = await db.from("call_flow_runs").select("id, vars").eq("call_id", rowId).maybeSingle();
+  if (!ctx || !run) return { error: "This call isn't set up for that." };
+  const runVars = run.vars as { flow?: Record<string, string> };
+  const flow = runVars.flow ?? {};
+  const remember = (extra: Record<string, string>) =>
+    db.from("call_flow_runs").update({ vars: { ...runVars, flow: { ...flow, ...extra } } }).eq("id", run.id);
+
+  if (tool === "book_appointment") {
+    if (flow.booked_when) return { booked: true, when: flow.booked_when, note: "Already booked on this call." };
+    const picked = { slot: String(args.slot ?? ""), caller_name: String(args.caller_name ?? ""), reason: String(args.reason ?? "") };
+    const when = await bookOutbound(db, rowId, ctx, picked);
+    if (!when) {
+      const others = aiSlots(flow).filter((x) => x.id !== picked.slot).slice(0, 4).map((x) => `${x.id}: ${x.label}`);
+      return { booked: false, error: "That time isn't open any more.", other_times: others };
+    }
+    await remember({ booked_when: when });
+    const booked = compileScript(ctx.flow, ctx.vars).book?.booked;
+    const outcome = booked?.outcome ?? "booked";
+    await db.from("redial_calls").update({ outcome: "booked", flow_route: "booked" }).eq("id", rowId);
+    await db.from("outbound_targets").update({
+      outcome, ...(booked?.retryHours && !ctx.single ? { next_attempt_at: new Date(Date.now() + booked.retryHours * 3600000).toISOString() } : {}),
+    }).eq("id", ctx.target.id);
+    return { booked: true, when };
+  }
+
+  if (tool === "send_text_confirmation") {
+    if (!flow.booked_when) return { sent: false, error: "Nothing is booked yet, so there's nothing to confirm." };
+    if (flow.texted === "yes") return { sent: true, note: "Already sent on this call." };
+    if (!call.to_number) return { sent: false, error: "No number to text." };
+    let what = "your appointment";
+    try { what = String((JSON.parse(flow.ai_book || "{}") as { what?: string }).what || what); } catch {}
+    const first = ctx.vars.contact?.first_name && ctx.vars.contact.first_name !== "there" ? ctx.vars.contact.first_name : "";
+    const body = `${first ? `Hi ${first}, ` : ""}you're booked for ${what} with ${ctx.business} on ${flow.booked_when}. Questions? Call ${pretty(ctx.line.number)}. Reply STOP to opt out.`;
+    // Asked for on the call; numbers that replied STOP are still skipped.
+    const r = await sendFlowMessage(db, { number: ctx.line.number, id: ctx.line.id }, { ...ctx.vars, flow: { contact_id: ctx.contact.id } }, { channel: "sms", to: call.to_number, body }, rowId)
+      .catch((e) => ({ ok: false, error: e instanceof Error ? e.message : "failed" }));
+    await remember({ texted: r.ok ? "yes" : "no" });
+    return r.ok ? { sent: true } : { sent: false, error: "The text couldn't be sent. Say someone will follow up with the details." };
+  }
+  return { error: "Unknown tool." };
 }
 
 // Puts the chosen time on the calendar, unless something took it meanwhile.

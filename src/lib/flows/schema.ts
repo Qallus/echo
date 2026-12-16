@@ -56,6 +56,8 @@ export const BLOCKS = {
   disclosure: {
     label: "AI disclosure", icon: "badge-info", caller: true, outs: ["next"],
     config: z.object({
+      // The first line, before the disclosure: who's calling and is the person there.
+      opening: text(300).optional(),
       text: text(600).min(1, "Add what the assistant says first.")
         .refine((t) => SAYS_AI.test(t), "Say that this is an AI assistant.")
         .refine((t) => OFFERS_OPT_OUT.test(t), "Tell them how to stop these calls, e.g. \"If you'd rather not get these calls, just say so.\""),
