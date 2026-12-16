@@ -37,7 +37,7 @@ const log = (id, ...args) => console.log(new Date().toISOString(), `[${id ?? "-"
 const PROTECT_TOOLS = new Set(["check_code_word", "call_back_check", "flag_risk"]);
 // Bump when the gateway changes, so a deploy can be checked at /health before
 // testing (Echo's tools only work once the gateway that knows them is live).
-const VERSION = "2026-12-16.2";
+const VERSION = "2026-12-16.3";
 // Live tools: the session lists them (liveTools); Echo does the work at
 // /api/webhooks/redial/tool and its answer goes straight back to the AI, and
 // the conversation carries on (e.g. an outbound call books, then offers a text).
@@ -126,7 +126,17 @@ wss.on("connection", (tw) => {
     if (ending) return;
     ending = true;
     toTwilio({ event: "mark", streamSid, mark: { name: "bye" } });
-    timers.push(setTimeout(finish, 8000));
+    timers.push(setTimeout(finish, 14000));
+  };
+  // After the goodbye has played, stay on a moment so the caller can say
+  // goodbye too (it's heard and transcribed; the AI doesn't answer it).
+  let closing = false, handoff = false; // handoff: a transfer, no pause
+  const closeAfterGoodbye = () => {
+    if (handoff) return finish();
+    if (closing) return;
+    closing = true;
+    timers.push(setTimeout(() => { if (!callerSpeaking) finish(); }, 3000));
+    timers.push(setTimeout(finish, 7000)); // still talking: give up after this
   };
   async function finish() {
     if (finished) return;
@@ -159,7 +169,7 @@ wss.on("connection", (tw) => {
       // Caller audio waits until the greeting has played, if they may not interrupt it.
       if (!(greeting && session.interruptGreeting === false)) toXai({ type: "input_audio_buffer.append", audio: msg.media.payload });
     } else if (msg.event === "mark" && msg.mark?.name === "bye") {
-      finish();
+      if (stopped) finish(); else closeAfterGoodbye();
     } else if (msg.event === "mark" && msg.mark?.name === "said") {
       // Twilio has played everything the assistant said so far.
       greeting = false;
@@ -254,7 +264,7 @@ wss.on("connection", (tw) => {
           break;
         case "response.output_audio.delta":
         case "response.audio.delta":
-          if (m.delta && streamSid && !stopped) toTwilio({ event: "media", streamSid, media: { payload: m.delta } });
+          if (m.delta && streamSid && !stopped && !closing) toTwilio({ event: "media", streamSid, media: { payload: m.delta } });
           break;
         case "input_audio_buffer.speech_started":
           callerSpeaking = true;
@@ -264,8 +274,11 @@ wss.on("connection", (tw) => {
           break;
         case "input_audio_buffer.speech_stopped":
           callerSpeaking = false;
+          // Their goodbye ended: wait a beat for its transcript, then hang up.
+          if (closing) timers.push(setTimeout(finish, 1500));
           break;
         case "response.created":
+          if (closing) { toXai({ type: "response.cancel" }); break; } // the call is over: no new replies
           responding = true;
           clearTimeout(quietTimer);
           callerSpeaking = false; // a reply starting means the caller's turn ended
@@ -316,6 +329,7 @@ wss.on("connection", (tw) => {
     } else if (item.name === "connect_to_owner") {
       await report({ connect: true });
       reply({ connecting: true });
+      handoff = true;
       endAfterResponse = true;
       hangUpSoon();
     } else if (item.name === "collect_details") {
@@ -334,6 +348,7 @@ wss.on("connection", (tw) => {
       // Call tree AI transfer: ring the chosen person; they hear the summary first.
       await report({ route: String(args.person || ""), collected: { caller_name: String(args.caller_name || ""), summary: String(args.summary || "") } });
       reply({ transferring: true });
+      handoff = true;
       endAfterResponse = true;
       hangUpSoon();
     } else if (item.name === "route_call") {
