@@ -44,7 +44,7 @@ export function confirmationText(template: string, v: { what: string; when: stri
 export function openSlots(o: {
   now: Date; tz: string; hours: Hours; minutes: number; noticeHours: number; daysAhead: number; busy: Busy[]; max?: number; perDay?: number; daysOff?: string[];
 }): Slot[] {
-  const max = o.max ?? 16, perDay = o.perDay ?? 4;
+  const max = o.max ?? 20, perDay = o.perDay ?? 5;
   const step = Math.max(15, Math.min(60, o.minutes)) * 60000;
   const len = o.minutes * 60000;
   const earliest = o.now.getTime() + o.noticeHours * 3600000;
@@ -55,11 +55,17 @@ export function openSlots(o: {
     const h = o.hours[day];
     if (!h || o.daysOff?.includes(date)) continue;
     const open = zoned(date, h[0], o.tz).getTime(), close = zoned(date, h[1], o.tz).getTime();
-    let n = 0;
-    for (let t = open; t + len <= close && n < perDay && out.length < max; t += step) {
-      if (t < earliest || busy.some(([s, e]) => t < e && t + len > s)) continue;
+    const free: number[] = [];
+    for (let t = open; t + len <= close; t += step) {
+      if (t >= earliest && !busy.some(([s, e]) => t < e && t + len > s)) free.push(t);
+    }
+    // Spread the day's offers from first to last open time, so a caller who
+    // wants an afternoon isn't only offered the morning.
+    const picks = free.length <= perDay ? free
+      : [...new Set(Array.from({ length: perDay }, (_, k) => free[Math.round((k * (free.length - 1)) / (perDay - 1))]))];
+    for (const t of picks) {
+      if (out.length >= max) break;
       out.push({ id: `s${out.length}`, start: new Date(t).toISOString(), label: slotLabel(new Date(t), o.tz) });
-      n++;
     }
   }
   return out;

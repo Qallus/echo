@@ -25,6 +25,11 @@ test("a few per day, and a cap overall", () => {
   assert.equal(slots.length, 3);
 });
 
+test("a day's offers span morning to afternoon, not just the first hours (Dec 16 call)", () => {
+  const slots = openSlots({ now, tz: TZ, hours: { wed: ["09:00", "17:00"] }, minutes: 30, noticeHours: 0, daysAhead: 2, busy: [] });
+  assert.deepEqual(slots.map((s) => s.start), ["09:00", "11:00", "13:00", "14:30", "16:30"].map((t) => zoned("2026-12-16", t, TZ).toISOString()));
+});
+
 test("slots round-trip through the run and become the tool's choices", () => {
   const slots = openSlots({ now, tz: TZ, hours: { wed: ["09:00", "10:00"] }, minutes: 60, noticeHours: 0, daysAhead: 2, busy: [] });
   const back = aiSlots({ ai_slots: JSON.stringify(slots) });

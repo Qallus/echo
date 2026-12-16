@@ -14,6 +14,10 @@ test("templates fill in call, flow, block and line values", () => {
   assert.equal(render("{{flow.vars.tier}} {{blocks.lookup.body.plan}} {{nope.x}}", vars()), "gold pro ");
 });
 
+test("short forms work too: {{call.from}} and {{flow.team}} (the Dec 16 missed-call text went nowhere)", () => {
+  assert.equal(render("{{call.from}} / {{flow.tier}} / {{trigger.call.from}} / {{flow.vars.tier}}", vars()), "+14805550142 / gold / +14805550142 / gold");
+});
+
 test("templates never evaluate code", () => {
   assert.equal(render("{{ constructor.constructor }}", vars()), "");
 });

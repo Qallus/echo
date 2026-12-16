@@ -36,6 +36,8 @@ const aiStep = {
   voice: z.string().regex(/^[a-z]{2,12}$/).optional(),
   rails: z.array(z.string().regex(/^[a-z_]{2,30}$/)).max(10).default([]),
   knowledge: text(12000).default(""),
+  // Texts the AI may send the caller mid-call (ai-text.ts).
+  texts: z.array(z.object({ label: text(60).min(1, "Name the text, e.g. Sign-up link."), body: text(320).min(1, "Write the text.") })).max(5).default([]),
 };
 
 // Outbound AI calls (Outbound campaigns): what the person may have the call

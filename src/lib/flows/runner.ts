@@ -10,6 +10,7 @@ import { emptyVars, hoursOut, matchOption, render, splitOut, type Vars } from ".
 import { callWebhook } from "./http";
 import { DIRECTORY_CONNECTING, DIRECTORY_NOT_FOUND, PHRASES, sayVoice, voiceKey } from "./voices";
 import { aiSlots, confirmationText, openSlots, type Hours } from "./ai-book";
+import { aiTextsFrom } from "./ai-text";
 import { workspacesFor } from "@/lib/line/server";
 import { callToken, gatewayConfig } from "@/lib/redial/gateway";
 import { treeTestCallId } from "./tree-test";
@@ -347,7 +348,9 @@ function aiStep(ctx: Ctx, node: FlowNode, minutes: number) {
   const cfg = node.config as Record<string, unknown>;
   Object.assign(ctx.run.vars.flow, {
     ai_node: node.id, ai_type: node.type, ai_result: "",
-    ai_instructions: render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 2000),
+    ai_instructions: render(String(cfg.instructions ?? ""), ctx.run.vars).trim().slice(0, 4000), // the AI receptionist block allows 4000
+    // Texts the AI may send the caller mid-call (ai-text.ts), filled in now.
+    ai_texts: JSON.stringify(aiTextsFrom(cfg.texts, ctx.run.vars)),
     ai_max_minutes: String(Number(cfg.maxMinutes) || minutes),
     ai_voice: typeof cfg.voice === "string" ? cfg.voice : "",
     ai_rails: Array.isArray(cfg.rails) ? cfg.rails.join(",") : "",

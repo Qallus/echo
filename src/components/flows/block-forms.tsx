@@ -592,6 +592,36 @@ function AiBookForm({ config, onChange, nodeId = "this_block" }: FormProps) {
   );
 }
 
+// Texts the AI may send the caller during the call (ai-text.ts). The AI picks
+// one by its name; it never writes or changes the words.
+type AiText = { label: string; body: string };
+const TEXTS_MAX = 5;
+function AiTexts({ config, onChange }: FormProps) {
+  const texts = (config.texts as AiText[] | undefined) ?? [];
+  const put = (next: AiText[]) => onChange({ ...config, texts: next });
+  const edit = (i: number, patch: Partial<AiText>) => put(texts.map((t, j) => (j === i ? { ...t, ...patch } : t)));
+  return (
+    <Field label="Texts it can send" hint="Ready-made texts the assistant can send the caller while you're talking, like a sign-up link or your address. It sends one only when the caller asks or says yes, to the number they're calling from. Include Reply STOP to opt out.">
+      <div className="space-y-2">
+        {texts.map((t, i) => (
+          <div key={i} className="space-y-2 rounded-lg border p-3">
+            <div className="flex items-center gap-2">
+              <Input value={t.label} maxLength={60} placeholder="Sign-up link" aria-label="What this text is" onChange={(e) => edit(i, { label: e.target.value })} />
+              <Button variant="ghost" size="icon-sm" aria-label="Remove this text" onClick={() => put(texts.filter((_, j) => j !== i))}><X /></Button>
+            </div>
+            <Textarea rows={2} maxLength={320} value={t.body} aria-label="The text" placeholder="Sign up free at https://redial.si. Reply STOP to opt out."
+              onChange={(e) => edit(i, { body: e.target.value })} />
+            <p className="text-right text-xs text-muted-foreground tabular-nums">{t.body.length} / 320</p>
+          </div>
+        ))}
+        {texts.length < TEXTS_MAX && (
+          <Button variant="outline" size="sm" onClick={() => put([...texts, { label: "", body: "" }])}><Plus /> Add a text</Button>
+        )}
+      </div>
+    </Field>
+  );
+}
+
 // Every AI block: its own voice, extra guardrails and facts (on top of the
 // AI Call Assistant's). A booking step can't turn on "Don't book anything".
 const KNOWLEDGE_MAX = 12000;
@@ -629,6 +659,7 @@ function AiStepExtras({ config, onChange, book = false }: FormProps & { book?: b
           {fileNote && <p className="text-xs text-muted-foreground">{fileNote}</p>}
         </div>
       </Field>
+      <AiTexts config={config} onChange={onChange} />
       <Field label="Extra guardrails for this step" hint="Added to the rules your assistant already follows.">
         <div className="space-y-1.5">
           {GUARDRAILS.filter((g) => !(book && g.id === "no_booking")).map((g) => (

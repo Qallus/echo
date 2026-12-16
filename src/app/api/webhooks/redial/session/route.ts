@@ -1,6 +1,7 @@
 import { aiSlots, bookInstructions, bookTool } from "@/lib/flows/ai-book";
 import { TREE_TEST_SECONDS, treeTestRunId } from "@/lib/flows/tree-test";
 import { aiCollect, aiRoutes, collectInstructions, collectTool, isPerson, routeInstructions, routeTool, transferInstructions, transferTool } from "@/lib/flows/ai-routes";
+import { aiTexts, textInstructions, textTool } from "@/lib/flows/ai-text";
 import { instructions, tools } from "@/lib/redial/assistant";
 import { DEMO_SECONDS, demoInstructions, demoRowId, demoTools } from "@/lib/redial/demo-ara";
 import { outboundRowId, outboundSession } from "@/lib/outbound/call";
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
     return Response.json({
       callId: id, xaiKey, model: "grok-voice-latest", voice: step.voice, maxSeconds: Math.min(TREE_TEST_SECONDS, treeMax),
       instructions: `${instructions(line, first, null, false)}\n\nThis is a test call of the call tree "${tree.name}": ${first} is testing it from the studio and may pretend to be any kind of caller. Treat them exactly like a real caller.${step.note}`,
-      tools: [...tools(false), ...step.tools], interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
+      tools: [...tools(false), ...step.tools], ...(step.liveTools.length ? { liveTools: step.liveTools } : {}), interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
     });
   }
   const practice = tryLineId(id);
@@ -94,6 +95,8 @@ export async function POST(req: Request) {
     callId: call.id, xaiKey, model: "grok-voice-latest", voice: step.voice, maxSeconds: limit,
     instructions: instructions(line, first, call.from_number, canConnect, callFacts(call as { risk_signals?: Signal[] | null }), protect) + step.note,
     tools: [...tools(canConnect, protect), ...step.tools],
+    // Mid-call tools Echo runs (/api/webhooks/redial/tool); the call carries on.
+    ...(step.liveTools.length ? { liveTools: step.liveTools } : {}),
     // Gateway behavior from the assistant's settings (older gateways ignore these).
     interruptGreeting: line.interrupt_greeting !== false, ...silence(line),
   });
@@ -123,11 +126,14 @@ function flowStep(flowVars: Record<string, string>, line: Line, first: string) {
   const railIds = (flowVars.ai_rails ?? "").split(",");
   const rails = GUARDRAILS.filter((g) => railIds.includes(g.id) && !(slots.length && g.id === "no_booking")).map((g) => `- ${g.rule.replaceAll("{owner}", first)}`);
   const knows = flowVars.ai_knowledge?.trim();
+  const texts = aiTexts(flowVars);
+  if (texts.length) flowTools.push(textTool(texts));
   const stepNote = (rails.length ? `\n\nExtra rules at this step of the phone menu:\n${rails.join("\n")}` : "")
     + (knows ? `\n\nWhat you know at this step (use it to answer; if something isn't here or in your other instructions, say ${first} will follow up):\n${knows}` : "");
   return {
-    voice, tools: flowTools,
-    note: (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : "") + stepNote + (flowNote ? `\n\n${flowNote}` : ""),
+    voice, tools: flowTools, liveTools: texts.length ? ["send_text"] : [],
+    note: (extra ? `\n\nFrom the call tree (the menu the caller went through): ${extra}` : "") + stepNote + (flowNote ? `\n\n${flowNote}` : "")
+      + (texts.length ? `\n\n${textInstructions(texts)}` : ""),
   };
 }
 

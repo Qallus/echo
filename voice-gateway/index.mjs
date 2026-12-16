@@ -37,7 +37,7 @@ const log = (id, ...args) => console.log(new Date().toISOString(), `[${id ?? "-"
 const PROTECT_TOOLS = new Set(["check_code_word", "call_back_check", "flag_risk"]);
 // Bump when the gateway changes, so a deploy can be checked at /health before
 // testing (Echo's tools only work once the gateway that knows them is live).
-const VERSION = "2026-12-16.3";
+const VERSION = "2026-12-16.4";
 // Live tools: the session lists them (liveTools); Echo does the work at
 // /api/webhooks/redial/tool and its answer goes straight back to the AI, and
 // the conversation carries on (e.g. an outbound call books, then offers a text).
@@ -135,8 +135,8 @@ wss.on("connection", (tw) => {
     if (handoff) return finish();
     if (closing) return;
     closing = true;
-    timers.push(setTimeout(() => { if (!callerSpeaking) finish(); }, 3000));
-    timers.push(setTimeout(finish, 7000)); // still talking: give up after this
+    timers.push(setTimeout(() => { if (!callerSpeaking) finish(); }, 5000)); // people take a beat to say bye (3 s missed one)
+    timers.push(setTimeout(finish, 9000)); // still talking: give up after this
   };
   async function finish() {
     if (finished) return;

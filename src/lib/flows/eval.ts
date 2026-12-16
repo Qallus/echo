@@ -16,7 +16,12 @@ export type Vars = {
 export const emptyVars = (call: Record<string, string>, line: Record<string, string>): Vars => ({ call, flow: {}, blocks: {}, line, tries: {} });
 
 function lookup(vars: Vars, path: string): unknown {
-  const scope: Record<string, unknown> = { trigger: { call: vars.call }, flow: { vars: vars.flow }, blocks: vars.blocks, line: vars.line, contact: vars.contact ?? {}, campaign: vars.campaign ?? {} };
+  // The short forms ({{call.from}}, {{flow.team}}) are what people and AI
+  // tools write; they used to render empty, so both are accepted.
+  const scope: Record<string, unknown> = {
+    trigger: { call: vars.call }, call: vars.call, flow: { ...vars.flow, vars: vars.flow },
+    blocks: vars.blocks, line: vars.line, contact: vars.contact ?? {}, campaign: vars.campaign ?? {},
+  };
   let cur: unknown = scope;
   for (const key of path.split(".")) {
     if (cur === null || typeof cur !== "object") return undefined;
