@@ -34,6 +34,8 @@ export const OUTCOME_LABELS: Record<Outcome, string> = {
   transferred: "Transferred", completed: "Talked", opted_out: "Asked not to be called", no_answer: "No answer", busy: "Busy",
 };
 
+const NOTIFY_OUTCOMES: Outcome[] = ["booked", "callback_requested", "qualified", "transferred", "rescheduled", "canceled"];
+
 export type Target = { id: string; campaign_id: string; contact_id: string; phone: string | null; status: string; attempts: number; outcome: string | null; last_call_id: string | null };
 type Campaign = {
   id: string; workspace_id: string | null; owner_id: string; name: string; job: string; flow_id: string | null; line_id: string | null; status: string;
@@ -347,6 +349,9 @@ export async function finishOutboundCall(db: Db, targetId: string, p: { CallSid?
     await db.from("crm_contacts").update({ lead_status: "attempting" }).eq("id", ctx.contact.id);
   }
 
+  // An agent working through a list only notifies when there's something to do
+  // (it sends a summary when it finishes); a single "Call with AI" always does.
+  if (!ctx.single && !NOTIFY_OUTCOMES.includes(outcome)) return;
   const who = ctx.vars.contact?.name && ctx.vars.contact.name !== "there" ? ctx.vars.contact.name : pretty(ctx.target.phone);
   const base = ctx.campaign.workspace_id ? "" : "/admin";
   await db.from("notifications").insert({

@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { adminAudit } from "@/lib/admin/audit";
 import { isStaff } from "@/lib/billing/features";
-import { twilioLookup, twilioRequest } from "@/lib/comms/twilio";
+import { twilioLookup } from "@/lib/comms/twilio";
 import { crmGuard, scopeStamp } from "@/lib/crm/scope";
 import { isUuid } from "@/lib/data";
-import { siteUrl, toE164 } from "@/lib/notify/senders";
+import { toE164 } from "@/lib/notify/senders";
 import { myLines } from "@/lib/redial/data";
 import { createClient } from "@/lib/supabase/server";
 import { consentsFor } from "./data";
+import { placeOutboundCall } from "./place";
 import { eligibility, SKIP_LABELS, stateTimezone, type Eligibility } from "./eligibility";
 import { isOutboundJob, OUTBOUND_JOBS, type OutboundJob } from "./types";
 
@@ -116,27 +117,17 @@ export async function callWithAi(input: { contactId: string; phone: string; job:
   }).select("id").single();
   if (ce || !campaign) return { error: ce?.message ?? "Couldn't start the call." };
   const { data: target, error: te } = await supabase.from("outbound_targets").insert({
-    campaign_id: campaign.id, contact_id: contact.id, phone, timezone: stateTimezone(contact.state), status: "calling", attempts: 1,
+    campaign_id: campaign.id, contact_id: contact.id, phone, timezone: stateTimezone(contact.state), status: "calling", attempts: 1, added_via: "single", last_dialed_at: new Date().toISOString(),
   }).select("id").single();
   if (te || !target) return { error: te?.message ?? "Couldn't start the call." };
 
-  // Answering-machine detection runs alongside the AI (no dead air); it
-  // reports after the beep so a voicemail can be left (step=amd).
-  const hook = (step?: string) => siteUrl(`/api/webhooks/twilio/outbound-ai?target=${target.id}${step ? `&step=${step}` : ""}`);
-  const r = await twilioRequest("/Calls.json", {
-    To: phone, From: line.number, Url: hook(), Method: "POST", Timeout: "30",
-    MachineDetection: "DetectMessageEnd", AsyncAmd: "true", AsyncAmdStatusCallback: hook("amd"), AsyncAmdStatusCallbackMethod: "POST",
-    StatusCallback: hook("status"), StatusCallbackEvent: "completed",
-    Record: "true", RecordingStatusCallback: hook("recording"), RecordingStatusCallbackEvent: "completed",
-  });
-  if (!r.ok) {
+  const placed = await placeOutboundCall(target.id, phone, line.number);
+  if (!placed) {
     await supabase.from("outbound_targets").update({ status: "failed", skip_reason: "Twilio didn't place the call." }).eq("id", target.id);
     await supabase.from("outbound_campaigns").update({ status: "canceled" }).eq("id", campaign.id);
-    console.error("[outbound] place call", r.status, (r.data as { message?: string }).message);
     return { error: "The phone company didn't place the call. Try again in a minute." };
   }
   await adminAudit(supabase, "outbound.call", { type: "crm_contact", id: contact.id }, { job, flow: flow.id, line: line.id, basis: ok.basis });
-  revalidatePath("/outbound", "layout");
-  revalidatePath("/admin/outbound", "layout");
+  revalidatePath("/ai-agents", "layout");
   return { ok: `Calling ${name} now. You'll get a notification with how it went.` };
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, Pencil, PhoneIncoming, PhoneOutgoing, Plus, ShieldCheck, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, Bot, Pencil, PhoneIncoming, PhoneOutgoing, Plus, ShieldCheck, Trash2, Workflow } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
@@ -126,6 +126,7 @@ export function AiAgentsView({ agents, lines, scripts, consents, dnc, base, read
         )}
         previewActions={(r, close) => r.agent ? (
           <>
+            <Button size="sm" nativeButton={false} render={<Link href={`${base}/ai-agents/${r.agent.id}`} />}><ArrowRight /> Open</Button>
             {!readOnly && <Button size="sm" variant="outline" onClick={() => { close(); setEditing({ agent: r.agent! }); }}><Pencil /> Edit</Button>}
             {r.agent.flow && <Button size="sm" variant="outline" nativeButton={false} render={<Link href={scriptHref(r.agent.flow.id)} />}><Workflow /> Script</Button>}
             {!readOnly && r.agent.status === "draft" && (

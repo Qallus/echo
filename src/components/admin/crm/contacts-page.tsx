@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Archive, Building, Download, GitBranchPlus, Magnet, Mail, MapPin, Plus, ShieldCheck, Smartphone, Tag, Tags as TagsIcon, Trash2, Upload, UserCog, UserRound, X } from "lucide-react";
+import { Archive, Building, Download, GitBranchPlus, Magnet, Mail, MapPin, PhoneOutgoing, Plus, ShieldCheck, Smartphone, Tag, Tags as TagsIcon, Trash2, Upload, UserCog, UserRound, X } from "lucide-react";
+import { AddPeopleSheet } from "@/components/outbound/add-people-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollectionView, type CollectionAction } from "@/components/collection/collection-view";
@@ -56,8 +57,10 @@ export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport
     && done(deleteContacts(ids(rows)));
   const people = [{ value: "", label: "Unassigned" }, ...staff.map((s) => ({ value: s.user_id, label: s.name }))];
 
+  const [agentAdd, setAgentAdd] = useState<string[] | null>(null);
   const actions: CollectionAction<Contact>[] = [
     ...(readOnly ? [] : [
+      { label: "Add to AI agent", icon: PhoneOutgoing, run: (rows: Contact[]) => setAgentAdd(ids(rows)) },
       { label: "Add to pipeline", icon: GitBranchPlus, run: (rows: Contact[]) => done(addToPipeline(ids(rows))) },
       { label: "Add tags", icon: Tag, input: { placeholder: "Tags, comma separated", submit: "Add tags", onSubmit: (rows: Contact[], v: string) => change(rows, { add_tags: v }) } },
       { label: "Remove tags", icon: TagsIcon, input: { placeholder: "Tags to remove", submit: "Remove tags", onSubmit: (rows: Contact[], v: string) => change(rows, { remove_tags: v }) } },
@@ -146,6 +149,7 @@ export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport
 
       {editing && <ContactDialog open onOpenChange={(o) => !o && setEditing(null)} contact={editing === "new" ? undefined : editing} companies={companies} staff={staff} stay={editing !== "new"} />}
       {importing && <ImportDialog onClose={() => setImporting(false)} role="contact" />}
+      {agentAdd && <AddPeopleSheet open onOpenChange={(o) => { if (!o) setAgentAdd(null); }} contactIds={agentAdd} />}
       {composeTo && <ComposeDialog initial={composeTo} people={contacts.map((c) => ({ id: c.id, name: contactName(c), email: c.email }))} onClose={() => setComposeTo(null)} />}
       {fromPhone && <PhoneImportDialog existing={contacts} googleImport={googleImport} onClose={() => { setFromPhone(false); if (phoneImport) router.replace("/admin/contacts"); }} />}
     </div>

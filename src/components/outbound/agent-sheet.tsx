@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { CheckCircle2, Workflow } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ArrowRight, CheckCircle2, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,6 +39,7 @@ function AgentForm({ agent, lines, scripts, close }: {
   agent: OutboundAgent | null; lines: AgentLine[]; scripts: AgentScript[]; close: () => void;
 }) {
   const own = lines.filter((l) => l.owner);
+  const base = usePathname().startsWith("/admin") ? "/admin" : "";
   const [v, setV] = useState<AgentInput>(() => ({
     agent_name: agent?.agent_name ?? NAMES[Math.floor(Math.random() * NAMES.length)],
     voice: agent?.voice ?? own[0]?.voice ?? "ara",
@@ -66,10 +68,11 @@ function AgentForm({ agent, lines, scripts, close }: {
         <p className="flex items-center gap-2 font-medium"><CheckCircle2 className="size-4 text-emerald-600" /> {agent ? "Saved." : `${v.agent_name} is ready as a draft.`}</p>
         <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
           <li>Check the script: what {v.agent_name} says and the outcomes it records, then publish it.</li>
-          <li>Add the people to call, then set when to call and launch (coming next).</li>
+          <li>Open the agent: add the people to call, set its calling hours, then launch.</li>
         </ol>
         <div className="flex flex-wrap gap-2">
-          <Button nativeButton={false} render={<Link href={`/call-tree/${saved.flowId}`} />}><Workflow /> Open the script</Button>
+          {!agent && <Button nativeButton={false} render={<Link href={`${base}/ai-agents/${saved.id}`} />}><ArrowRight /> Open the agent</Button>}
+          <Button variant="outline" nativeButton={false} render={<Link href={`/call-tree/${saved.flowId}`} />}><Workflow /> Open the script</Button>
           <Button variant="outline" onClick={close}>Done</Button>
         </div>
       </div>

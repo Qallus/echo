@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Download, GitBranchPlus, Kanban, Mail, MapPin, Plus, Tag, Trash2, Upload, UserRound, X } from "lucide-react";
+import { Download, GitBranchPlus, Kanban, Mail, MapPin, PhoneOutgoing, Plus, Tag, Trash2, Upload, UserRound, X } from "lucide-react";
+import { AddPeopleSheet } from "@/components/outbound/add-people-sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CollectionView, type CollectionAction } from "@/components/collection/collection-view";
@@ -61,8 +62,10 @@ export function LeadsPage({ leads, companies, staff, readOnly }: {
     start(async () => { const r = await setLeadStatus([c.id], status); setMsg(r); if (r.error) setList(before); });
   };
 
+  const [agentAdd, setAgentAdd] = useState<string[] | null>(null);
   const actions: CollectionAction<Contact>[] = [
     ...(readOnly ? [] : [
+      { label: "Add to AI agent", icon: PhoneOutgoing, run: (rows: Contact[]) => setAgentAdd(ids(rows)) },
       { label: "Add to pipeline", icon: GitBranchPlus, run: (rows: Contact[]) => done(addToPipeline(ids(rows))) },
       { label: "Lead status", icon: Kanban, options: LEAD_STATUSES.map((s) => ({ value: s.id, label: s.label })), pick: (rows: Contact[], v: string) => change(rows, { lead_status: v }) },
       { label: "Owner", icon: UserRound, options: [{ value: "", label: "Unassigned" }, ...staff.map((s) => ({ value: s.user_id, label: s.name }))], pick: (rows: Contact[], v: string) => change(rows, { owner_id: v || null }) },
@@ -138,6 +141,7 @@ export function LeadsPage({ leads, companies, staff, readOnly }: {
 
       {editing && <ContactDialog open onOpenChange={(o) => !o && setEditing(null)} contact={editing === "new" ? undefined : editing} role="lead" companies={companies} staff={staff} stay={editing !== "new"} />}
       {importing && <ImportDialog onClose={() => setImporting(false)} role="lead" />}
+      {agentAdd && <AddPeopleSheet open onOpenChange={(o) => { if (!o) setAgentAdd(null); }} contactIds={agentAdd} />}
       {composeTo && <ComposeDialog initial={composeTo} people={list.map((c) => ({ id: c.id, name: contactName(c), email: c.email }))} onClose={() => setComposeTo(null)} />}
     </div>
   );

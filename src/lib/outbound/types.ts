@@ -79,3 +79,48 @@ export type OutboundAgent = {
 export type AgentLine = { id: string; label: string; number: string; assistant_name: string; voice: string; owner: boolean };
 /** An outbound script (call tree) an agent can use. */
 export type AgentScript = { id: string; name: string; published: boolean };
+
+// Adding people in bulk: the statements the user ticks. Saved word for word
+// with each number's consent record, with who added them and when.
+export const BULK_SERVICE_CONSENT = "These people are my existing clients or customers, or gave me this number and agreed to be called about their service, appointments or account, including by an AI assistant.";
+export const BULK_SALES_CONSENT = "These people agreed in writing to get sales and marketing calls from my business at this number, including calls from an AI assistant, and I can show where and when they agreed.";
+
+export const OUTCOMES = [
+  { id: "booked", label: "Booked" }, { id: "confirmed", label: "Confirmed" }, { id: "rescheduled", label: "Rescheduled" },
+  { id: "canceled", label: "Wants to cancel" }, { id: "qualified", label: "Qualified" }, { id: "not_interested", label: "Not interested" },
+  { id: "callback_requested", label: "Wants a call back" }, { id: "transferred", label: "Transferred" }, { id: "completed", label: "Talked" },
+  { id: "voicemail", label: "Left a voicemail" }, { id: "no_answer", label: "No answer" }, { id: "busy", label: "Busy" },
+  { id: "wrong_number", label: "Wrong number" }, { id: "opted_out", label: "Asked not to be called" },
+] as const;
+export const outcomeLabel = (o: string | null) => (o ? OUTCOMES.find((x) => x.id === o)?.label ?? o : "");
+/** Outcomes where someone picked up and talked. */
+export const REACHED = ["booked", "confirmed", "rescheduled", "canceled", "qualified", "not_interested", "callback_requested", "transferred", "completed", "opted_out", "wrong_number"];
+
+export const TARGET_STATUSES = [
+  { id: "queued", label: "Waiting" }, { id: "calling", label: "Calling now" }, { id: "done", label: "Called" },
+  { id: "skipped", label: "Skipped" }, { id: "failed", label: "Failed" }, { id: "canceled", label: "Canceled" },
+] as const;
+export const targetStatusLabel = (s: string) => TARGET_STATUSES.find((x) => x.id === s)?.label ?? s;
+
+/** One person in an agent's list, for its People tab. */
+export type AgentPerson = {
+  id: string; contact_id: string; name: string; company: string | null; role: string; phone: string | null;
+  status: string; outcome: string | null; attempts: number; next_attempt_at: string | null; skip_reason: string | null;
+  added_via: string | null; created_at: string; updated_at: string;
+  /** Can the agent call them (now, or once it's calling hours)? */
+  check: { ok: boolean; wait: boolean; label: string };
+};
+
+/** One call an agent made. */
+export type AgentCall = {
+  id: string; contact_id: string | null; name: string; phone: string | null; outcome: string | null; status: string;
+  duration: number | null; summary: string | null; created_at: string; recording_id: string | null;
+};
+
+/** When and how fast an agent calls. */
+export type AgentSchedule = {
+  call_days: number[]; window_start: number; window_end: number; start_at: string | null; end_at: string | null;
+  max_concurrent: number; max_per_hour: number; max_attempts: number; retry_hours: number;
+  voicemail: "message" | "hang_up"; voicemail_message: string | null;
+};
+export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
