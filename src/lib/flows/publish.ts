@@ -1,18 +1,20 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { namesOnLine } from "./live-blocks";
-import { canPublish, validateFlow } from "./schema";
+import { canPublish, flowKind, validateFlow } from "./schema";
 import { voiceFlow } from "./voice-clips";
 
 // Publish a call tree's draft as the next version and choose which lines
 // answer with it (a line runs one call tree, so choosing a line takes it from
 // any other tree). Shared by the Call Tree page and the Claude connector; runs
 // as the signed-in person (RLS decides who can publish).
-export async function publishCallTree(supabase: SupabaseClient, userId: string, id: string, note: string, lineIds: string[]): Promise<{ version?: number; error?: string; voiced?: number }> {
+export async function publishCallTree(supabase: SupabaseClient, userId: string, id: string, note: string, requestedLines: string[]): Promise<{ version?: number; error?: string; voiced?: number }> {
   const { data: f } = await supabase.from("call_flows").select("draft, owner_id").eq("id", id).maybeSingle();
   if (!f) return { error: "This call tree was deleted, or you no longer have access." };
   const { flow, issues } = validateFlow(f.draft);
   if (!canPublish(issues) || !flow) return { error: "Fix the problems marked in red first." };
+  // Outbound trees are scripts for Outbound campaigns: they never answer a line.
+  const lineIds = flowKind(flow) === "outbound" ? [] : requestedLines;
   // Prompts and phrases in the call tree's AI voice become Studio clips (the owner's).
   let voiced = 0;
   if (flow.settings.voice) {
@@ -28,6 +30,7 @@ export async function publishCallTree(supabase: SupabaseClient, userId: string, 
     }
   }
   const { data: version, error } = await supabase.rpc("call_flow_publish", { p_flow: id, p_note: note.trim().slice(0, 300) || null });
+  if (!error) await supabase.from("call_flows").update({ kind: flowKind(flow) }).eq("id", id);
   if (error) return { error: "Couldn't publish the call tree." };
   const lines = await setFlowLines(supabase, id, lineIds);
   return lines.error ? { version: version as number, error: lines.error, voiced } : { version: version as number, voiced };

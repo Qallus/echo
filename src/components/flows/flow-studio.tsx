@@ -23,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { saveFlowDraft } from "@/lib/flows/actions";
 import { layoutFlow, newNode, starterFlow } from "@/lib/flows/blocks";
 import type { BuilderContext, FlowDraft, FlowRun } from "@/lib/flows/data";
-import { BLOCKS, flowSchema, validateFlow, type BlockType, type Flow } from "@/lib/flows/schema";
+import { BLOCKS, flowKind, flowSchema, validateFlow, type BlockType, type Flow } from "@/lib/flows/schema";
 import { cn } from "@/lib/utils";
 
 // Call Tree: block library, canvas and settings for one flow. The draft
@@ -43,6 +43,7 @@ function readDraft(d: FlowDraft): Flow {
 
 export function FlowStudio({ initial, context }: { initial: FlowDraft; context: BuilderContext }) {
   const [flow, setFlow] = useState<Flow>(() => readDraft(initial));
+  const outbound = flowKind(flow) === "outbound";
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("visual");
@@ -187,8 +188,8 @@ export function FlowStudio({ initial, context }: { initial: FlowDraft; context: 
               ) : <p className="text-sm text-muted-foreground">No problems found.</p>}
             </PopoverContent>
           </Popover>
-          <Button variant="outline" size="sm" onClick={() => setExtOpen(true)}><Hash /> Extensions</Button>
-          <Button variant="outline" size="sm" onClick={() => setTesting(true)}><Phone /> Test call</Button>
+          {!outbound && <Button variant="outline" size="sm" onClick={() => setExtOpen(true)}><Hash /> Extensions</Button>}
+          {!outbound && <Button variant="outline" size="sm" onClick={() => setTesting(true)}><Phone /> Test call</Button>}
           <Button variant="outline" size="sm" onClick={() => setCallsOpen(true)}><PhoneIncoming /> Calls</Button>
           <Button variant="outline" size="sm" onClick={() => setInsightsOpen(true)}><BarChart3 /> Insights</Button>
           <Button variant="outline" size="sm" onClick={() => setVersionsOpen(true)}><History /> Versions</Button>
@@ -222,7 +223,7 @@ export function FlowStudio({ initial, context }: { initial: FlowDraft; context: 
 
       <ResizablePanelGroup className="min-h-0 flex-1">
         <ResizablePanel defaultSize={240} minSize={180} maxSize={420} className="min-h-0">
-          <BlockLibrary onAdd={(t) => addBlock(t)} />
+          <BlockLibrary kind={flowKind(flow)} onAdd={(t) => addBlock(t)} />
         </ResizablePanel>
         <ResizableHandle withHandle className={HANDLE} />
         <ResizablePanel minSize={360} className="relative min-h-0">
@@ -267,7 +268,7 @@ export function FlowStudio({ initial, context }: { initial: FlowDraft; context: 
       )}
       <VersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} flowId={initial.id} versions={initial.versions} />
       <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} flowId={initial.id} issues={issues} saved={save === "saved"}
-        lineIds={initial.lineIds} nextVersion={(initial.versions[0]?.version ?? 0) + 1} />
+        lineIds={initial.lineIds} outbound={outbound} nextVersion={(initial.versions[0]?.version ?? 0) + 1} />
     </div>
     </BuilderProvider>
   );

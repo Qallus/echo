@@ -17,7 +17,7 @@ const OUT_LABEL: Record<string, string> = {
   next: "Next", noInput: "No input", noMatch: "No match", open: "Open", closed: "Closed", holiday: "Holiday", connected: "Connected",
   noAnswer: "No answer", busy: "Busy", failed: "Failed", handoff: "Hand off", hungUp: "Hung up", error: "Error", none: "None",
   answered: "Answered", timedOut: "Timed out", pressed: "Pressed key", recorded: "Recorded", saved: "Saved", success: "Success",
-  found: "Found", notFound: "Not found", sent: "Sent", done: "Got details", refused: "Refused", booked: "Booked", noTime: "No time works",
+  found: "Found", notFound: "Not found", sent: "Sent", done: "Got details", refused: "Refused", booked: "Booked", noTime: "No time works", voicemail: "Machine",
 };
 
 export function outLabel(n: FlowBlock, out: string): string {
@@ -37,6 +37,10 @@ function summary(n: FlowBlock): string {
   if (c.prompt?.text) return `“${c.prompt.text}”`;
   switch (n.type) {
     case "trigger.call": return "Calls to the lines this call tree runs on";
+    case "trigger.outbound": return "The AI's calls in Outbound campaigns";
+    case "disclosure": case "leave_voicemail": return c.text ? `“${String(c.text)}”` : "Add what the assistant says";
+    case "outcome": return `Outcome: ${String(c.outcome ?? "").replace(/_/g, " ")}`;
+    case "retry": return `In ${Number(c.hours ?? 24)} hours`;
     case "connect": return c.targets?.length ? `Rings ${c.targets.length} ${c.targets.length === 1 ? "destination" : "destinations"}` : "Choose who to ring";
     case "hours": return c.tz ? `Hours in ${c.tz}` : "Set the hours";
     case "http": return c.url ?? "";

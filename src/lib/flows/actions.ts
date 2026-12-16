@@ -6,15 +6,17 @@ import { voiceToken } from "@/lib/comms/twilio";
 import { toE164 } from "@/lib/notify/senders";
 import { memberIdentity } from "@/lib/redial/live";
 import { createClient } from "@/lib/supabase/server";
-import { sampleFlow, starterFlow } from "./blocks";
+import { outboundStarter, sampleFlow, starterFlow } from "./blocks";
+import { isOutboundJob, type OutboundJob } from "@/lib/outbound/types";
 import { flowInsights, flowRuns } from "./data";
 import { makeTestTicket } from "./test-call";
-import { flowSchema } from "./schema";
+import { flowKind, flowSchema } from "./schema";
 import { publishCallTree } from "./publish";
 
 // Call Tree edits, as the signed-in person (RLS decides who can edit).
 
-export async function createFlow(name: string, from: "blank" | "sample" = "blank"): Promise<{ id?: string; error?: string }> {
+// `from`: a blank or sample inbound tree, or an outbound starter for a job.
+export async function createFlow(name: string, from: "blank" | "sample" | OutboundJob = "blank"): Promise<{ id?: string; error?: string }> {
   await requireUser();
   const clean = name.trim().slice(0, 80);
   if (!clean) return { error: "Give the call tree a name." };
@@ -22,7 +24,8 @@ export async function createFlow(name: string, from: "blank" | "sample" = "blank
   // The id is made here: reading the new row back would go through the select
   // policy's helper, which can't see a row inserted in the same statement.
   const id = crypto.randomUUID();
-  const { error } = await supabase.from("call_flows").insert({ id, name: clean, draft: from === "sample" ? sampleFlow(clean) : starterFlow(clean) });
+  const draft = isOutboundJob(from) ? outboundStarter(clean, from) : from === "sample" ? sampleFlow(clean) : starterFlow(clean);
+  const { error } = await supabase.from("call_flows").insert({ id, name: clean, draft, kind: flowKind(draft) });
   if (error) {
     console.error("[flows] create", error.message);
     return { error: "Couldn't create the call tree." };
@@ -39,7 +42,7 @@ export async function saveFlowDraft(id: string, draft: unknown, rev: number): Pr
   if (!parsed.success) return { error: "That call tree isn't in the right format." };
   const supabase = await createClient();
   const { data, error } = await supabase.from("call_flows")
-    .update({ draft: parsed.data, name: parsed.data.name }).eq("id", id).eq("draft_rev", rev).select("draft_rev").maybeSingle();
+    .update({ draft: parsed.data, name: parsed.data.name, kind: flowKind(parsed.data) }).eq("id", id).eq("draft_rev", rev).select("draft_rev").maybeSingle();
   if (error) return { error: "Couldn't save the call tree." };
   if (!data) {
     const { data: still } = await supabase.from("call_flows").select("id").eq("id", id).maybeSingle();

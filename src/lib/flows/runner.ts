@@ -5,7 +5,7 @@ import { siteUrl, toE164 } from "@/lib/notify/senders";
 import { assistantTwiml, VOICEMAIL_PROMPT } from "@/lib/redial/screen";
 import { lineSipUris, RECORDING_NOTICE, recordAttrs, recordsCalls, redialUrl, voicemail } from "@/lib/redial/twiml";
 import type { Line } from "@/lib/redial/types";
-import { BLOCKS, flowSchema, type Flow, type FlowNode } from "./schema";
+import { BLOCKS, flowKind, flowSchema, type Flow, type FlowNode } from "./schema";
 import { emptyVars, hoursOut, matchOption, render, splitOut, type Vars } from "./eval";
 import { callWebhook } from "./http";
 import { DIRECTORY_CONNECTING, DIRECTORY_NOT_FOUND, PHRASES, sayVoice, voiceKey } from "./voices";
@@ -130,7 +130,8 @@ async function loadVersion(db: SupabaseClient, versionId: string): Promise<Flow 
 // A new call: create the run and walk from Incoming call.
 export async function startFlowRun(db: SupabaseClient, f: { id: string; owner_id: string; published_version_id: string | null }, line: Line, call: { id: string; sid: string; from: string | null; callerName: string | null; to: string }): Promise<string> {
   const flow = f.published_version_id ? await loadVersion(db, f.published_version_id) : null;
-  if (!flow) return assistantTwiml(db, line, call.id, call.sid);
+  // An outbound tree never answers incoming calls, even if a line points at it.
+  if (!flow || flowKind(flow) !== "inbound") return assistantTwiml(db, line, call.id, call.sid);
   const vars = emptyVars({ from: call.from ?? "", callerName: call.callerName ?? "", to: call.to }, { name: line.label, number: line.number });
   const { data: run, error } = await db.from("call_flow_runs").insert({
     flow_id: f.id, version_id: f.published_version_id, line_id: line.id, call_id: call.id, call_sid: call.sid, from_number: call.from, vars,
@@ -233,7 +234,8 @@ async function advance(ctx: Ctx, start: string | undefined, hops = 0): Promise<s
       }
       case "flow": {
         const target = await ctx.db.from("call_flows").select("published_version_id, owner_id").eq("id", String(cfg.flowId)).maybeSingle();
-        const next = target.data?.owner_id === ctx.ownerId && target.data.published_version_id ? await loadVersion(ctx.db, target.data.published_version_id) : null;
+        const loaded = target.data?.owner_id === ctx.ownerId && target.data.published_version_id ? await loadVersion(ctx.db, target.data.published_version_id) : null;
+        const next = loaded && flowKind(loaded) === flowKind(ctx.flow) ? loaded : null;
         await logStep(ctx, node, next ? "continued" : "missing");
         if (!next) return unconnected(ctx);
         ctx.flow = next;

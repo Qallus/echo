@@ -8,12 +8,15 @@ export type Vars = {
   blocks: Record<string, Record<string, unknown>>;
   line: Record<string, string>;
   tries?: Record<string, number>;
+  // Outbound calls only: who is being called and why.
+  contact?: Record<string, string>;
+  campaign?: Record<string, string>;
 };
 
 export const emptyVars = (call: Record<string, string>, line: Record<string, string>): Vars => ({ call, flow: {}, blocks: {}, line, tries: {} });
 
 function lookup(vars: Vars, path: string): unknown {
-  const scope: Record<string, unknown> = { trigger: { call: vars.call }, flow: { vars: vars.flow }, blocks: vars.blocks, line: vars.line };
+  const scope: Record<string, unknown> = { trigger: { call: vars.call }, flow: { vars: vars.flow }, blocks: vars.blocks, line: vars.line, contact: vars.contact ?? {}, campaign: vars.campaign ?? {} };
   let cur: unknown = scope;
   for (const key of path.split(".")) {
     if (cur === null || typeof cur !== "object") return undefined;

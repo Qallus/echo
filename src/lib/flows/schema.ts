@@ -38,8 +38,40 @@ const aiStep = {
   knowledge: text(12000).default(""),
 };
 
+// Outbound AI calls (Outbound campaigns): what the person may have the call
+// end as. The dialer sets no_answer, busy and opted_out itself.
+export const OUTCOMES = [
+  "booked", "confirmed", "rescheduled", "canceled", "qualified", "not_interested", "callback_requested",
+  "voicemail", "wrong_number", "transferred", "completed",
+] as const;
+
+// Every outbound call starts by saying it's an AI and how to opt out (rules
+// decided 2026-12-15); the voicemail it leaves says it's an AI too.
+export const SAYS_AI = /\b(AI|A\.I\.|artificial intelligence|virtual assistant)\b/i;
+export const OFFERS_OPT_OUT = /(rather not|opt out|stop calling|don'?t call|do not call|not to call|remove you|take you off)/i;
+
 export const BLOCKS = {
   "trigger.call": { label: "Incoming call", icon: "phone-incoming", caller: false, outs: ["next"], config: z.object({}) },
+  "trigger.outbound": { label: "Outbound call answered", icon: "phone-outgoing", caller: false, outs: ["answered", "voicemail"], config: z.object({}) },
+  disclosure: {
+    label: "AI disclosure", icon: "badge-info", caller: true, outs: ["next"],
+    config: z.object({
+      text: text(600).min(1, "Add what the assistant says first.")
+        .refine((t) => SAYS_AI.test(t), "Say that this is an AI assistant.")
+        .refine((t) => OFFERS_OPT_OUT.test(t), "Tell them how to stop these calls, e.g. \"If you'd rather not get these calls, just say so.\""),
+    }),
+  },
+  leave_voicemail: {
+    label: "Leave a voicemail", icon: "voicemail", caller: true, outs: [],
+    config: z.object({
+      text: text(600).min(1, "Add the message to leave.").refine((t) => SAYS_AI.test(t), "Say that the message is from an AI assistant."),
+    }),
+  },
+  outcome: { label: "Set outcome", icon: "flag", caller: false, outs: ["next"], config: z.object({ outcome: z.enum(OUTCOMES) }) },
+  retry: {
+    label: "Call again later", icon: "rotate-ccw", caller: false, outs: ["next"],
+    config: z.object({ hours: z.number().int().min(1).max(168).default(24), note: text(300).default("") }),
+  },
   say: { label: "Say / play", icon: "volume-2", caller: true, outs: ["next"], config: z.object({ prompt, loop: z.number().int().min(1).max(5).default(1) }) },
   gather: {
     label: "Gather input", icon: "keyboard", caller: true, outs: ["noInput", "noMatch"],
@@ -209,6 +241,16 @@ export const flowSchema = z.object({
 export type Flow = z.infer<typeof flowSchema>;
 export type FlowNode = Flow["nodes"][number];
 
+// Inbound trees answer a line; outbound trees are scripts for the AI's own
+// calls (Outbound campaigns). Which one a tree is follows from its start block.
+export type FlowKind = "inbound" | "outbound";
+export const flowKind = (f: Pick<Flow, "start" | "nodes">): FlowKind =>
+  f.nodes.find((n) => n.id === f.start)?.type === "trigger.outbound" ? "outbound" : "inbound";
+// Blocks that only make sense one way round.
+export const OUTBOUND_ONLY: readonly BlockType[] = ["trigger.outbound", "disclosure", "leave_voicemail", "outcome", "retry"];
+export const INBOUND_ONLY: readonly BlockType[] = ["trigger.call", "voicemail", "callback", "directory", "human", "queue", "gather", "flow"];
+export const blockFits = (type: BlockType, kind: FlowKind) => !(kind === "outbound" ? INBOUND_ONLY : OUTBOUND_ONLY).includes(type);
+
 // The transitions a node can have: the block's fixed ones plus one per
 // option, rule or intent.
 export function outputsOf(n: FlowNode): string[] {
@@ -222,7 +264,7 @@ export type Issue = { level: "error" | "warning"; node?: string; message: string
 
 // Outputs that are fine to leave unconnected: a menu repeats or uses the
 // call tree's fallback, and a connected or hung-up call simply ends.
-const OPTIONAL_OUTS = new Set(["noMatch", "noInput", "connected", "hungUp", "refused", "noTime"]);
+const OPTIONAL_OUTS = new Set(["noMatch", "noInput", "connected", "hungUp", "refused", "noTime", "voicemail"]);
 
 // Checks a flow. Errors block publishing; warnings don't.
 export function validateFlow(input: unknown): { flow: Flow | null; issues: Issue[] } {
@@ -240,8 +282,17 @@ export function validateFlow(input: unknown): { flow: Flow | null; issues: Issue
 
   const start = byId.get(flow.start);
   if (!start) issues.push({ level: "error", message: "The call tree has no starting block." });
-  else if (start.type !== "trigger.call") issues.push({ level: "error", node: start.id, message: "The call tree must start with an Incoming call block." });
-  if (flow.nodes.filter((n) => n.type === "trigger.call").length > 1) issues.push({ level: "error", message: "A call tree can have only one Incoming call block." });
+  else if (start.type !== "trigger.call" && start.type !== "trigger.outbound") issues.push({ level: "error", node: start.id, message: "The call tree must start with an Incoming call or Outbound call block." });
+  if (flow.nodes.filter((n) => n.type === "trigger.call" || n.type === "trigger.outbound").length > 1) issues.push({ level: "error", message: "A call tree can have only one starting block." });
+  const kind = flowKind(flow);
+  for (const n of flow.nodes) {
+    if (n.id !== flow.start && !blockFits(n.type, kind)) issues.push({ level: "error", node: n.id, message: `${n.label || BLOCKS[n.type].label} can't be used in an ${kind} call tree.` });
+  }
+  // Every outbound call says it is an AI and how to opt out before anything else.
+  if (kind === "outbound" && start) {
+    const first = byId.get(start.next.answered ?? "");
+    if (first?.type !== "disclosure") issues.push({ level: "error", node: start.id, message: "When the call is answered, the AI disclosure must come first." });
+  }
 
   for (const n of flow.nodes) {
     const cfg = BLOCKS[n.type].config.safeParse(n.config);
@@ -258,7 +309,7 @@ export function validateFlow(input: unknown): { flow: Flow | null; issues: Issue
     for (const [out, to] of Object.entries(n.next)) {
       if (!outs.includes(out)) issues.push({ level: "error", node: n.id, message: `${n.label || BLOCKS[n.type].label}: "${out}" isn't one of its outputs.` });
       else if (!byId.has(to)) issues.push({ level: "error", node: n.id, message: `${n.label || BLOCKS[n.type].label}: "${out}" goes to a block that doesn't exist.` });
-      else if (to === flow.start) issues.push({ level: "error", node: n.id, message: `${n.label || BLOCKS[n.type].label}: can't go back to Incoming call.` });
+      else if (to === flow.start) issues.push({ level: "error", node: n.id, message: `${n.label || BLOCKS[n.type].label}: can't go back to the start.` });
     }
     for (const out of outs) {
       if (!n.next[out] && !OPTIONAL_OUTS.has(out)) issues.push({ level: "warning", node: n.id, message: `${n.label || BLOCKS[n.type].label}: "${out}" isn't connected.` });

@@ -10,7 +10,7 @@ import { Pick } from "@/components/ui/pick";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import type { BlockType } from "@/lib/flows/schema";
+import { OFFERS_OPT_OUT, OUTCOMES, SAYS_AI, type BlockType } from "@/lib/flows/schema";
 import { GUARDRAILS } from "@/lib/redial/assistant-options";
 import { VOICES } from "@/lib/redial/types";
 import { kindLabel } from "@/lib/studio/types";
@@ -643,7 +643,72 @@ function AiStepExtras({ config, onChange, book = false }: FormProps & { book?: b
   );
 }
 
+// Outbound call trees.
+export const OUTBOUND_VARS_HINT = "Use {{contact.first_name}}, {{contact.name}}, {{contact.company}}, {{campaign.assistant}}, {{campaign.business}}, {{campaign.callback_number}} and {{campaign.appointment}}.";
+
+function Check({ ok, children }: { ok: boolean; children: React.ReactNode }) {
+  return <li className={cn("text-xs", ok ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>{ok ? "✓" : "✗"} {children}</li>;
+}
+
+function DisclosureForm({ config, onChange }: FormProps) {
+  const text = String(config.text ?? "");
+  return (
+    <div className="space-y-3">
+      <Field label="What the assistant says first" hint={OUTBOUND_VARS_HINT}>
+        <Textarea rows={5} maxLength={600} value={text} onChange={(e) => onChange({ ...config, text: e.target.value })} />
+      </Field>
+      <ul className="space-y-1" aria-label="Required parts">
+        <Check ok={SAYS_AI.test(text)}>Says it&apos;s an AI assistant</Check>
+        <Check ok={OFFERS_OPT_OUT.test(text)}>Tells them how to stop these calls</Check>
+      </ul>
+      <p className="text-xs text-muted-foreground">Every outbound call starts here. If they ask not to be called, the number goes on your Do not call list.</p>
+    </div>
+  );
+}
+
+function LeaveVoicemailForm({ config, onChange }: FormProps) {
+  const text = String(config.text ?? "");
+  return (
+    <div className="space-y-3">
+      <Field label="Message to leave" hint={OUTBOUND_VARS_HINT}>
+        <Textarea rows={5} maxLength={600} value={text} onChange={(e) => onChange({ ...config, text: e.target.value })} />
+      </Field>
+      <ul aria-label="Required parts"><Check ok={SAYS_AI.test(text)}>Says it&apos;s from an AI assistant</Check></ul>
+      <p className="text-xs text-muted-foreground">Keep it short and leave a number to call back. The call ends after the message.</p>
+    </div>
+  );
+}
+
+const OUTCOME_LABEL: Record<(typeof OUTCOMES)[number], string> = {
+  booked: "Booked", confirmed: "Confirmed", rescheduled: "Rescheduled", canceled: "Canceled", qualified: "Qualified", not_interested: "Not interested",
+  callback_requested: "Wants a call back", voicemail: "Left a voicemail", wrong_number: "Wrong number", transferred: "Transferred", completed: "Completed",
+};
+
+function OutcomeForm({ config, onChange }: FormProps) {
+  return (
+    <Field label="Outcome" hint="Shown on the campaign results and the contact's timeline.">
+      <Pick label="Outcome" value={String(config.outcome ?? "completed")} onChange={(v) => onChange({ ...config, outcome: v })}
+        options={OUTCOMES.map((o) => ({ value: o, label: OUTCOME_LABEL[o] }))} />
+    </Field>
+  );
+}
+
+function RetryForm({ config, onChange }: FormProps) {
+  return (
+    <div className="space-y-4">
+      <Field label="Call again in" hint="Only inside the campaign's calling hours, and only if they can still be called.">
+        <Pick label="Call again in" value={String(config.hours ?? 24)} onChange={(v) => onChange({ ...config, hours: num(v, 1, 168, 24) })}
+          options={[1, 2, 4, 24, 48, 72, 168].map((h) => ({ value: String(h), label: h < 24 ? `${h} ${h === 1 ? "hour" : "hours"}` : h === 168 ? "1 week" : `${h / 24} ${h === 24 ? "day" : "days"}` }))} />
+      </Field>
+      <Field label="Note for next time">
+        <Input maxLength={300} value={String(config.note ?? "")} placeholder="Asked to be called after lunch." onChange={(e) => onChange({ ...config, note: e.target.value })} />
+      </Field>
+    </div>
+  );
+}
+
 export const FORMS: Partial<Record<BlockType, (p: FormProps) => React.ReactNode>> = {
   say: SayForm, gather: GatherForm, split: SplitForm, hours: HoursForm, connect: ConnectForm, voicemail: VoicemailForm, hangup: HangupForm,
   crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm, ai_collect: AiCollectForm, ai_transfer: AiTransferForm, ai_book: AiBookForm,
+  disclosure: DisclosureForm, leave_voicemail: LeaveVoicemailForm, outcome: OutcomeForm, retry: RetryForm,
 };

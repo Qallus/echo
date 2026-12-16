@@ -5,14 +5,14 @@ import { useDefaultVoice } from "@/lib/studio/default-voice";
 import { useState } from "react";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { BlockIcon } from "@/components/flows/block-icon";
-import { FORMS } from "@/components/flows/block-forms";
+import { FORMS, OUTBOUND_VARS_HINT } from "@/components/flows/block-forms";
 import { outLabel } from "@/components/flows/flow-node";
 import { Button } from "@/components/ui/button";
 import { Pick } from "@/components/ui/pick";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DESCRIPTIONS } from "@/lib/flows/blocks";
-import { BLOCKS, outputsOf, type Flow, type FlowNode, type Issue } from "@/lib/flows/schema";
+import { BLOCKS, flowKind, outputsOf, type Flow, type FlowNode, type Issue } from "@/lib/flows/schema";
 import { cn } from "@/lib/utils";
 
 // The right panel: the selected block's label, settings and where each output
@@ -136,6 +136,9 @@ function BlockSettings({ flow, node, issues, onChange, onSelect }: {
       </label>
 
       {!isStart && Form && <Form config={node.config} onChange={setConfig} nodeId={node.id} />}
+      {isStart && node.type === "trigger.outbound" && (
+        <p className="text-xs text-muted-foreground">Starts when someone picks up a call from an Outbound campaign. &quot;Machine&quot; is the path when an answering machine picks up. {OUTBOUND_VARS_HINT}</p>
+      )}
 
       {!isStart && !Form && (
         <div className="space-y-1.5">
@@ -164,7 +167,7 @@ function BlockSettings({ flow, node, issues, onChange, onSelect }: {
 
       {issues.length > 0 && <div className="space-y-2"><p className="text-sm font-medium">Checks</p><IssueList issues={issues} /></div>}
 
-      {!isStart && (
+      {!isStart && !(node.type === "disclosure" && flow.nodes.filter((n) => n.type === "disclosure").length === 1 && flowKind(flow) === "outbound") && (
         <Button variant="destructive" size="sm" onClick={() => {
           onChange((f) => ({ ...f, nodes: f.nodes.filter((n) => n.id !== node.id).map((n) => ({ ...n, next: Object.fromEntries(Object.entries(n.next).filter(([, to]) => to !== node.id)) })) }));
           onSelect(null);

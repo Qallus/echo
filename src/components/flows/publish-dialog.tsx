@@ -15,8 +15,8 @@ import type { Issue } from "@/lib/flows/schema";
 // Publish the draft as the next version and choose which lines answer with
 // it. Calls follow the published version; the draft can keep changing.
 
-export function PublishDialog({ open, onOpenChange, flowId, issues, saved, lineIds, nextVersion }: {
-  open: boolean; onOpenChange: (o: boolean) => void; flowId: string; issues: Issue[]; saved: boolean; lineIds: string[]; nextVersion: number;
+export function PublishDialog({ open, onOpenChange, flowId, issues, saved, lineIds, outbound = false, nextVersion }: {
+  open: boolean; onOpenChange: (o: boolean) => void; flowId: string; issues: Issue[]; saved: boolean; lineIds: string[]; outbound?: boolean; nextVersion: number;
 }) {
   const { lines } = useBuilder();
   const router = useRouter();
@@ -30,7 +30,7 @@ export function PublishDialog({ open, onOpenChange, flowId, issues, saved, lineI
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
-        <DialogContent title={`Publish version ${nextVersion}`} description="Calls on the lines you choose follow this version right away. You can keep editing the draft and publish again, or roll back." className="max-w-lg">
+        <DialogContent title={`Publish version ${nextVersion}`} description={outbound ? "Outbound campaigns using this script follow this version from their next call. You can keep editing the draft and publish again, or roll back." : "Calls on the lines you choose follow this version right away. You can keep editing the draft and publish again, or roll back."} className="max-w-lg">
           {errors.length > 0 ? (
             <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
               <p className="flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-destructive" /> Fix these first</p>
@@ -38,7 +38,7 @@ export function PublishDialog({ open, onOpenChange, flowId, issues, saved, lineI
             </div>
           ) : (
             <>
-              <div className="space-y-2">
+              {!outbound && <div className="space-y-2">
                 <p className="text-sm font-medium">Lines that answer with this call tree</p>
                 {manageable.length === 0 ? (
                   <p className="text-sm text-muted-foreground">You don&apos;t have a Redial line yet. You can publish now and choose a line once it&apos;s set up. <Link href="/setup" className="underline underline-offset-4">Set up Redial</Link></p>
@@ -54,7 +54,7 @@ export function PublishDialog({ open, onOpenChange, flowId, issues, saved, lineI
                   </label>
                 ))}
                 <p className="text-xs text-muted-foreground">Blocked callers are still turned away, and VIPs still ring straight through.</p>
-              </div>
+              </div>}
               <label className="block space-y-1.5"><span className="text-sm font-medium">What changed <span className="font-normal text-muted-foreground">(optional)</span></span>
                 <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="New holiday hours" />
               </label>
@@ -65,7 +65,7 @@ export function PublishDialog({ open, onOpenChange, flowId, issues, saved, lineI
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button disabled={pending || errors.length > 0 || !saved} onClick={() => start(async () => {
-              const r = await publishFlow(flowId, note, picked);
+              const r = await publishFlow(flowId, note, outbound ? [] : picked);
               if (r.error && !r.version) { setError(r.error); return; }
               setError(r.error ?? null);
               if (!r.error) onOpenChange(false);

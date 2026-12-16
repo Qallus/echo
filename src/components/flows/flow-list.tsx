@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Plus, Trash2, Workflow } from "lucide-react";
+import { ExternalLink, PhoneOutgoing, Plus, Trash2, Workflow } from "lucide-react";
 import { CollectionView } from "@/components/collection/collection-view";
 import { prettyNumber } from "@/components/redial/phone-center";
 import { Badge } from "@/components/ui/badge";
@@ -12,13 +12,18 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { createFlow, deleteFlow } from "@/lib/flows/actions";
 import type { FlowSummary } from "@/lib/flows/data";
+import { OUTBOUND_JOBS, type OutboundJob } from "@/lib/outbound/types";
+import { cn } from "@/lib/utils";
 
-// The call tree list in the shared list layout: create one (blank or the sample),
-// preview and open it, or delete ones you own.
+// The call tree list in the shared list layout: create one (blank, the
+// sample, or an outbound script for a job), preview and open it, or delete
+// ones you own. Outbound trees are what the AI says on Outbound campaign calls.
 
 const lineBadges = (f: FlowSummary) => (
   <span className="flex flex-wrap gap-1.5">
-    {f.lines.length
+    {f.kind === "outbound"
+      ? <Badge variant="outline"><PhoneOutgoing /> Outbound</Badge>
+      : f.lines.length
       ? f.lines.map((l) => <Badge key={l.id} variant="outline">{l.label}</Badge>)
       : <Badge variant="outline" className="text-muted-foreground">Not on a line</Badge>}
   </span>
@@ -29,12 +34,14 @@ export function FlowList({ flows }: { flows: FlowSummary[] }) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  const [from, setFrom] = useState<"blank" | "sample">("sample");
+  const [kind, setKind] = useState<"inbound" | "outbound">("inbound");
+  const [from, setFrom] = useState<"blank" | "sample" | OutboundJob>("sample");
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<FlowSummary | null>(null);
   const [pending, start] = useTransition();
 
-  const openCreate = () => { setName(""); setError(null); setCreating(true); };
+  const openCreate = () => { setName(""); setError(null); setKind("inbound"); setFrom("sample"); setCreating(true); };
+  const pickKind = (k: "inbound" | "outbound") => { setKind(k); setFrom(k === "outbound" ? "follow_up" : "sample"); };
 
   function create() {
     start(async () => {
@@ -50,7 +57,7 @@ export function FlowList({ flows }: { flows: FlowSummary[] }) {
         items={flows} getId={(f) => f.id} title={(f) => f.name} noun={["call tree", "call trees"]} storageKey="call-trees" defaultView="cards"
         empty="No call trees yet. A call tree decides what happens when someone calls: a greeting, a phone menu, business hours, extensions, your AI assistant and voicemail. Use New call tree to make one."
         subtitle={(f) => `Edited ${when(f.updatedAt)}`}
-        media={() => <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted"><Workflow className="size-4" /></span>}
+        media={(f) => <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">{f.kind === "outbound" ? <PhoneOutgoing className="size-4" /> : <Workflow className="size-4" />}</span>}
         badge={(f) => <Badge variant={f.publishedVersion ? "default" : "secondary"}>{f.publishedVersion ? `Published v${f.publishedVersion}` : "Draft"}</Badge>}
         meta={lineBadges}
         searchText={(f) => [f.name, f.description, ...f.lines.map((l) => `${l.label} ${l.number}`)].filter(Boolean).join(" ")}
@@ -59,6 +66,7 @@ export function FlowList({ flows }: { flows: FlowSummary[] }) {
           { id: "published", label: "Published", test: (f) => Boolean(f.publishedVersion) },
           { id: "draft", label: "Draft", test: (f) => !f.publishedVersion },
           { id: "on-line", label: "On a line", test: (f) => f.lines.length > 0 },
+          { id: "outbound", label: "Outbound", test: (f) => f.kind === "outbound" },
           { id: "mine", label: "Mine", test: (f) => f.mine },
         ]}
         date={(f) => f.updatedAt}
@@ -94,14 +102,16 @@ export function FlowList({ flows }: { flows: FlowSummary[] }) {
                 <div key={k} className="grid grid-cols-[7rem_1fr] gap-2 py-1.5"><dt className="text-muted-foreground">{k}</dt><dd>{v}</dd></div>
               ))}
             </dl>
-            <div>
+            {f.kind === "outbound" ? (
+              <p className="text-muted-foreground">An outbound script: what the AI says when it calls people in an Outbound campaign. It never answers incoming calls.</p>
+            ) : <div>
               <p className="mb-1.5 text-xs font-medium text-muted-foreground">Lines it answers</p>
               {f.lines.length ? (
                 <ul className="divide-y rounded-xl border">
                   {f.lines.map((l) => <li key={l.id} className="flex justify-between gap-2 px-3 py-2"><span>{l.label}</span><span className="text-muted-foreground tabular-nums">{prettyNumber(l.number)}</span></li>)}
                 </ul>
               ) : <p className="text-muted-foreground">Not on a line yet. Pick it for a line in the line&apos;s settings.</p>}
-            </div>
+            </div>}
           </div>
         )}
       />
@@ -109,14 +119,22 @@ export function FlowList({ flows }: { flows: FlowSummary[] }) {
 
       <Dialog open={creating} onOpenChange={setCreating}>
         {creating && (
-          <DialogContent title="New call tree" description="Name it after the line or what it's for, like Main business line or After hours.">
+          <DialogContent title="New call tree" description={kind === "outbound" ? "Name it after the calls it makes, like Spring estimate follow-ups." : "Name it after the line or what it's for, like Main business line or After hours."}>
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); create(); }}>
-              <Input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Main business line" aria-label="Call tree name" />
+              <div className="flex gap-1 rounded-md border bg-muted/40 p-0.5" role="radiogroup" aria-label="Kind of call tree">
+                {([["inbound", "Answers calls"], ["outbound", "Makes calls (AI)"]] as const).map(([k, label]) => (
+                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => pickKind(k)}
+                    className={cn("flex-1 rounded px-2 py-1.5 text-sm font-medium", kind === k ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}>{label}</button>
+                ))}
+              </div>
+              <Input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={kind === "outbound" ? "New lead follow-up" : "Main business line"} aria-label="Call tree name" />
               <div className="grid gap-2" role="radiogroup" aria-label="Start from">
-                {([
-                  ["sample", "Sample business line", "Business hours, a greeting, a menu for sales, support and the operator, your AI assistant and voicemail."],
-                  ["blank", "Blank", "A greeting and goodbye to build on."],
-                ] as const).map(([v, title, desc]) => (
+                {(kind === "outbound"
+                  ? OUTBOUND_JOBS.map((j) => [j.id, j.label, j.detail] as const)
+                  : ([
+                    ["sample", "Sample business line", "Business hours, a greeting, a menu for sales, support and the operator, your AI assistant and voicemail."],
+                    ["blank", "Blank", "A greeting and goodbye to build on."],
+                  ] as const)).map(([v, title, desc]) => (
                   <button key={v} type="button" role="radio" aria-checked={from === v} onClick={() => setFrom(v)}
                     className={`rounded-lg border p-3 text-left transition-colors ${from === v ? "border-foreground bg-muted/50" : "hover:bg-muted/40"}`}>
                     <span className="block text-sm font-medium">{title}</span>
