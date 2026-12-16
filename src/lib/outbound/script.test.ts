@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { outboundStarter } from "../flows/blocks.ts";
 import { emptyVars } from "../flows/eval.ts";
-import { compileScript, scriptInstructions } from "./script.ts";
+import { compileScript, realName, scriptInstructions } from "./script.ts";
 
 const vars = () => ({
   ...emptyVars({}, {}),
@@ -47,4 +47,21 @@ test("instructions open with the disclosure and list every path", () => {
   assert.ok(text.includes(`"${s.disclosure}"`));
   for (const p of s.paths) assert.ok(text.includes(`- ${p.id}:`), p.id);
   assert.match(text, /path opted_out/);
+});
+
+test("placeholder names aren't used as names", () => {
+  for (const x of ["Caller", "caller", "+16232739220", "Unknown", "", null, "  "]) assert.equal(realName(x), "", String(x));
+  assert.equal(realName(" Dana "), "Dana");
+  assert.equal(realName("O'Brien"), "O'Brien");
+});
+
+test("instructions: disclosure once, a speaking style, and the line's about and rules", () => {
+  const s = compileScript(outboundStarter("Acme", "follow_up"), vars());
+  const text = scriptInstructions(s, { assistant: "Ara", business: "Acme Roofing", person: "Dana Ortiz", about: "We fix roofs in Phoenix.", rules: "Speak English." });
+  assert.equal(text.split(s.disclosure).length, 2, "disclosure appears exactly once");
+  assert.match(text, /Never repeat it/);
+  assert.match(text, /How you talk:/);
+  assert.match(text, /We fix roofs in Phoenix\./);
+  assert.match(text, /Speak English\.$/);
+  assert.doesNotMatch(scriptInstructions(s, { assistant: "Ara", business: "Acme Roofing", person: "Dana" }), /About Acme Roofing/);
 });

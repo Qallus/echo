@@ -90,29 +90,46 @@ export function compileScript(flow: Flow, vars: Vars): Script {
   return { disclosure, task, paths, book, voicemail, maxMinutes };
 }
 
+// CRM placeholders ("Caller", a phone number) aren't names to greet someone by.
+const PLACEHOLDER = /^(caller|unknown|customer|contact|lead|n\/?a|none|test)$/i;
+export function realName(part: string | null | undefined): string {
+  const s = (part ?? "").trim();
+  return !s || PLACEHOLDER.test(s) || /\d/.test(s) ? "" : s;
+}
+
+// How to sound like a person on the phone, not a form being read out.
+const STYLE = `How you talk:
+- Sound like a friendly, upbeat person from the office who's glad to help: relaxed, warm and easygoing. Use contractions and everyday words.
+- Listen and react to what they actually said before moving on ("Oh, that makes sense", "Totally, missed calls are a pain"). Use their name now and then, not every line.
+- Ask one question at a time, then let them talk. Keep replies short, usually a sentence or two, but don't sound clipped.
+- Vary your wording; never repeat the same phrase twice in a call. Don't read lists out loud: pick the one or two things that matter.
+- If they joke, be light back. If they're short on time, be quick and respectful.`;
+
 // The assistant's instructions for the whole call.
-export function scriptInstructions(s: Script, who: { assistant: string; business: string; person: string; bookNote?: string }): string {
+export function scriptInstructions(s: Script, who: { assistant: string; business: string; person: string; bookNote?: string; about?: string; rules?: string }): string {
   const list = s.paths.map((p) => `- ${p.id}: ${p.label}`).join("\n");
   return `You are ${who.assistant}, an AI phone assistant calling on behalf of ${who.business}. You placed this call to ${who.person}. You are an AI: never say or suggest you're a person.
 
-Open with exactly this, in a warm, natural voice, before anything else:
+Your first turn is this opening, said once in a warm, natural voice:
 "${s.disclosure}"
+Say it only at the very start. Never repeat it or any part of it later, even if they talk over you or just say hello or their name; carry on from there.
 
-Then your job on this call:
-${s.task || "Have a short, friendly conversation and help with what they need."}${s.book ? `\n\n${who.bookNote ?? ""}` : ""}
+${STYLE}
 
-Ending the call:
+Your job on this call:
+${s.task || "Have a short, friendly conversation and help with what they need."}${s.book ? `\n\n${who.bookNote ?? ""}` : ""}${who.about?.trim() ? `\n\nAbout ${who.business} (use this to answer questions; don't recite it):\n${who.about.trim()}` : ""}
+
+Ending the call (each of these tools ends the call as soon as you use it, so say goodbye in the same reply, right before using it):
 - If they ask not to be called again, ask to be taken off the list, or say "stop calling": apologize, tell them they won't get more calls like this, say goodbye, and use route_call with path opted_out. Do this the moment they ask; don't try to change their mind.
 - If you reached the wrong person or number: apologize, say goodbye, and use route_call with path wrong_number.
-- Otherwise, when the conversation is done: use save_call_details with a short summary, say a brief goodbye, then use route_call with the path that fits best:
+- Otherwise, when the conversation is done: use save_call_details with a short summary, then say a warm goodbye and use route_call with the path that fits best:
 ${list}
 
 Rules:
-- Keep each reply to one or two short sentences. This is a short phone call.
 - Be friendly and never pushy. If they're busy, offer to call another time and end politely.
 - Never ask for card numbers, bank details, passwords, Social Security numbers or verification codes. If they offer them, tell them not to share that.
 - Don't promise anything you aren't sure of, and never quote prices or terms you weren't given. Say someone from ${who.business} will follow up.
 - If someone asks to speak to a person, say someone from ${who.business} will call them back, and use the path for a callback if there is one, otherwise "done".
 - If you hear an answering machine or voicemail greeting, stay silent.
-- If they describe an emergency, tell them to hang up and call 911.`;
+- If they describe an emergency, tell them to hang up and call 911.${who.rules?.trim() ? `\n${who.rules.trim()}` : ""}`;
 }

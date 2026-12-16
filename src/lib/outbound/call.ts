@@ -8,7 +8,8 @@ import { flowKind, flowSchema, type Flow } from "@/lib/flows/schema";
 import { MIN_SECONDS_TO_SCREEN, redialUsage } from "@/lib/redial/usage";
 import type { Line } from "@/lib/redial/types";
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { compileScript, scriptInstructions, type Outcome, type Script } from "./script";
+import { assistantRules } from "@/lib/redial/assistant-options";
+import { compileScript, realName, scriptInstructions, type Outcome, type Script } from "./script";
 
 // One outbound AI call, from the webhooks (service role; signed by Twilio or
 // the voice gateway). A call belongs to an outbound target (a person in a
@@ -68,10 +69,12 @@ export async function callContext(db: Db, targetId: string): Promise<CallContext
   // The next appointment, for reminders.
   const { data: next } = await db.from("bookings").select("title, starts_at").eq("contact_id", contact.id).gt("starts_at", new Date().toISOString())
     .neq("status", "canceled").order("starts_at").limit(1).maybeSingle();
-  const name = [contact.first_name, contact.last_name].filter(Boolean).join(" ");
+  // Placeholder names ("Caller", a phone number) become "there": "Hi there".
+  const first = realName(contact.first_name), last = first ? realName(contact.last_name) : "";
+  const name = [first, last].filter(Boolean).join(" ");
   const vars: Vars = {
     ...emptyVars({ to: target.phone ?? "", from: line.number }, { name: line.label, number: line.number }),
-    contact: { first_name: contact.first_name || "there", last_name: contact.last_name ?? "", name: name || "there", company: contact.company_name ?? "" },
+    contact: { first_name: first || "there", last_name: last, name: name || "there", company: contact.company_name ?? "" },
     campaign: {
       name: campaign.name, assistant, business, callback_number: pretty(line.number),
       appointment: next ? `${next.title ? `${next.title}, ` : ""}${slotLabel(new Date(next.starts_at), flow.settings.timezone)}` : "",
@@ -102,6 +105,9 @@ async function bookingWorkspace(db: Db, ctx: CallContext) {
   return ctx.campaign.workspace_id ?? (await workspacesFor(db, ctx.line.owner_id)).personal?.id ?? null;
 }
 
+// Line rules written for answering calls; on a call we placed, the script decides.
+const INBOUND_ONLY_RAILS = new Set(["no_booking", "no_surveys", "on_topic"]);
+
 /** The gateway's session for an outbound call, or an error message. */
 export async function outboundSession(db: Db, rowId: string): Promise<{ error: string } | Record<string, unknown>> {
   const { data: call } = await db.from("redial_calls").select("id, status, owner_id, direction, target_id, twilio_sid").eq("id", rowId).maybeSingle();
@@ -115,6 +121,7 @@ export async function outboundSession(db: Db, rowId: string): Promise<{ error: s
   const tools: Record<string, unknown>[] = [saveTool, routeTool(script.paths.map((p) => ({ out: p.id, label: p.label })))];
   let bookNote = "";
   const runVars: Record<string, string> = {};
+  const known = ctx.vars.contact?.name && ctx.vars.contact.name !== "there" ? ctx.vars.contact.name : "";
   if (script.book) {
     const cfg = script.book.node.config as { what?: string; minutes?: number; week?: Hours; noticeHours?: number; daysAhead?: number; daysOff?: string[]; instructions?: string };
     const ws = await bookingWorkspace(db, ctx);
@@ -132,7 +139,11 @@ export async function outboundSession(db: Db, rowId: string): Promise<{ error: s
       tools.push(bookTool(slots));
       runVars.ai_slots = JSON.stringify(slots);
       runVars.ai_book = JSON.stringify({ ws, minutes, what, owner: ctx.campaign.owner_id });
-      bookNote = `Booking: if they want to book ${what}, offer two or three of these open times (never one that isn't listed):\n${slots.map((s) => `- ${s.id}: ${s.label}`).join("\n")}\nGet their full name, read the day and time back, then use book_appointment. If none of the times work, use route_call with path noTime.${cfg.instructions?.trim() ? `\n${cfg.instructions.trim()}` : ""}`;
+      bookNote = `Booking: if they want to book ${what}, these are the only open times (never offer or accept one that isn't listed):\n${slots.map((s) => `- ${s.id}: ${s.label}`).join("\n")}\n`
+        + "Ask what day or time of day suits them, then suggest one or two that fit, said naturally (\"I've got Thursday at 9 or Friday at 9, which is better?\"). If they name a listed time, take it. "
+        + (known ? `You already know their name (${known}); don't ask for it again. ` : "Ask their first and last name if you don't have it. ")
+        + "Once they pick a time: use save_call_details first. Then, in one reply, read the day and time back, say you'll put it on the calendar, say a warm goodbye, and use book_appointment (it ends the call). "
+        + `If none of the times work, use route_call with path noTime.${cfg.instructions?.trim() ? `\n${cfg.instructions.trim()}` : ""}`;
     } else {
       bookNote = `Booking: there are no open times you can book right now. If they want to book ${what}, say someone from ${ctx.business} will call to set it up, and use route_call with path noTime.`;
     }
@@ -144,11 +155,13 @@ export async function outboundSession(db: Db, rowId: string): Promise<{ error: s
       await db.from("call_flow_runs").update({ vars: { ...vars, flow: { ...vars.flow, ...runVars } } }).eq("id", run.id);
     }
   }
-  const person = ctx.vars.contact?.name && ctx.vars.contact.name !== "there" ? ctx.vars.contact.name : "this person";
+  const person = known || "this person";
   const maxSeconds = Math.max(MIN_SECONDS_TO_SCREEN, Math.min(ctx.campaign.max_seconds, script.maxMinutes * 60 + 60, usage.remaining_seconds));
   return {
     callId: outboundCallId(rowId), model: "grok-voice-latest", voice: ctx.line.voice, maxSeconds,
-    instructions: scriptInstructions(script, { assistant: ctx.assistant, business: ctx.business, person, bookNote }),
+    instructions: scriptInstructions(script, {
+      assistant: ctx.assistant, business: ctx.business, person, bookNote, about: ctx.line.about ?? "", rules: assistantRules({ ...ctx.line, guardrails: (ctx.line.guardrails ?? []).filter((g) => !INBOUND_ONLY_RAILS.has(g)) }, ctx.business),
+    }),
     tools,
     // The disclosure always plays in full; check in once if it goes quiet.
     interruptGreeting: false, silenceFollowup: true, silenceCheckin: null, silenceGoodbye: null,

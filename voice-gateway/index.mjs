@@ -35,6 +35,10 @@ if (!APP_URL || !SECRET) { console.error("Set APP_URL and REDIAL_GATEWAY_SECRET.
 
 const log = (id, ...args) => console.log(new Date().toISOString(), `[${id ?? "-"}]`, ...args);
 const PROTECT_TOOLS = new Set(["check_code_word", "call_back_check", "flag_risk"]);
+// Bump when the gateway changes, so a deploy can be checked at /health before
+// testing (Echo's tools only work once the gateway that knows them is live).
+const VERSION = "2026-12-16";
+const TOOLS = ["save_call_details", "connect_to_owner", "collect_details", "book_appointment", "transfer_call", "route_call", "end_call", ...PROTECT_TOOLS];
 
 async function echo(path, body) {
   const json = JSON.stringify(body);
@@ -64,7 +68,7 @@ function verified(req, body) {
 
 const server = http.createServer((req, res) => {
   const json = (code, data) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
-  if (req.url === "/health") return json(200, { ok: true, calls: active });
+  if (req.url === "/health") return json(200, { ok: true, calls: active, version: VERSION, tools: TOOLS });
   if (req.url === "/control" && req.method === "POST") {
     let body = "";
     req.on("data", (c) => { body += c; if (body.length > 4096) req.destroy(); });
