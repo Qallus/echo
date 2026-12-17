@@ -1,6 +1,6 @@
 import {
   AudioLines, AudioWaveform, Bot, CalendarDays, Cloud, CalendarSync, Compass, Contact, FileText, Handshake, Headset, Home, IdCard, KanbanSquare,
-  LayoutTemplate, ListChecks, Mail, MessageSquareText, Palette, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Video, Workflow,
+  LayoutTemplate, ListChecks, Mail, MessageSquareText, Palette, Phone, Plug, Bell, Search, Settings, Sparkles, Target, UserCircle, UserPlus, Video, Workflow, Zap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -42,6 +42,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "dialpad", href: "/calls?tab=phone", label: "Dialpad", icon: Phone, needsLine: true, defaultTab: true },
       { key: "setup", href: "/setup", label: "Set up Redial", icon: Phone, noLine: true },
       { key: "call-tree", href: "/call-tree", label: "Call Tree", icon: Workflow },
+      { key: "automations", href: "/automations", label: "Automations", icon: Zap, staff: true },
       { key: "voice-agents", href: "/ai-agents", label: "AI Voice Agents", icon: Bot, crm: true },
       { key: "library", href: "/studio?tab=library", label: "Sound Studio", icon: AudioWaveform, defaultTab: true },
       { key: "sms", href: "/sms", label: "SMS", icon: MessageSquareText, crm: true },

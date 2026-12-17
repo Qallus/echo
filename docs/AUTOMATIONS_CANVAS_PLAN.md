@@ -1,0 +1,293 @@
+# Automations canvas: email, SMS and voice on one visual builder
+
+## Why
+Today Redial has three separate ways to automate:
+- **Call Tree:** a visual canvas, but only for live calls.
+- **AI Voice Agents:** outbound calls, scripted with a Call Tree.
+- **Staff-only form builders:** Admin → Automation ("rules") and Admin → Communications → Email → Automations, each a single step.
+
+Regular users have no automations at all.
+
+This plan adds **Automations**: the same canvas as Call Tree, with the same three build modes (Visual builder · Build with AI · {} JSON). On it, a person moves through email, SMS, AI calls and every other Redial feature over minutes, hours or weeks. Claude and ChatGPT can build and run these automations through the Redial connector.
+
+## The big decision: one canvas, every channel
+**Recommendation: one Automations canvas with blocks for every channel**, not separate email and SMS builders.
+- Real follow-ups mix channels, for example: text now, email if no reply, AI call tomorrow, then tell the owner.
+- Separate builders would force people to stitch flows together.
+- The block library gets channel filters (All · Email · SMS · Voice · CRM · AI), and starters are grouped by channel, so an email-only drip still feels like an "email builder".
+
+## Built separately first, then it becomes the one builder
+Jeremy's direction: build Automations **independently from the current builders**, so it can be checked on its own before anything else depends on it.
+- **Separate code:** its own code in `src/lib/automations/*` and `src/components/automations/*`, and its own tables.
+- **Nothing existing changes:** Call Tree, AI Voice Agents and the admin rules stay exactly as they are while it's being checked.
+- **Copied, not shared:** canvas pieces worth keeping (React Flow setup, autosave, versions, AI-builder panel) are copied in and adapted, never shared, so a change here can't break Call Tree.
+- **Room for everything later:** the block format is designed from day one to hold everything, including IVR and live-call blocks, inbound and outbound AI voice agents, email, SMS and CRM. After Jeremy has checked it, the last step makes it the **all-in-one builder**:
+  - Call Tree (IVR) and AI Voice Agent scripts move onto it
+  - the old builders are retired
+- **Until then, the two link both ways:**
+  - An **"AI call"** block places an outbound AI call with an existing AI Voice Agent and branches on its outcome.
+  - Call triggers (missed call, call ended) read from the existing call records.
+
+## What it looks like (same as Call Tree)
+- **Header:**
+  - Breadcrumb "Automations · Live: version N" and a Saved indicator
+  - Issues
+  - **Test**: run it on yourself, using the test phone and your own email
+  - **People**: who's in it now, where each person is, and remove/skip
+  - **Runs**: per-person history, with the path highlighted on the canvas
+  - **Insights**: per-block entered / sent / delivered / opened / clicked / replied / failed
+  - Versions, Pause/Resume, ⋯ (tidy up, import/export JSON), Publish
+- **Left:** block library with search and channel filters.
+- **Center:** React Flow canvas, minimap and zoom.
+- **Right:** configuration panel (label, block form, where each output goes, checks, delete). With nothing selected it shows the automation's settings:
+  - sending line and email "from" name
+  - time zone
+  - quiet hours
+  - re-entry rule: once ever, once per N days, or every time
+  - exit goal
+  - frequency cap per person
+- **Mobile:** list, People and Runs work on phones. Editing on the canvas needs a tablet or desktop, as Call Tree does today.
+
+## Blocks
+
+### Triggers (who enters)
+- **Added by hand:** from a contact, lead, client or prospect list selection ("Add to automation"), or by Claude or ChatGPT.
+- **CRM:**
+  - lead created
+  - tag added or removed
+  - lead status changed
+  - deal added to pipeline
+  - stage changed (pick the stage)
+  - won / lost
+  - deal stalled N days
+  - next step overdue
+- **Calendar:**
+  - booking created / canceled / rescheduled
+  - **time before a booking** (for reminders)
+  - no-show
+  - event starts
+- **Calls:**
+  - missed call
+  - call ended, with filters on line, duration and outcome
+  - voicemail left
+  - AI Voice Agent outcome (booked, not interested, callback requested…)
+  - Call Tree "Start automation" block
+- **Messages:**
+  - text received, optionally with a keyword (e.g. "PRICING")
+  - email received
+  - email opened or link clicked
+- **Echo / Video:**
+  - recording summary ready
+  - video meeting ended
+  - action item created
+- **Forms and web:**
+  - website / booking form submitted
+  - business card lead
+  - inbound webhook (REST API, with a workspace key)
+- **Schedule:**
+  - recurring (every Monday 9am, for a saved audience)
+  - date field (birthday, renewal date)
+- **Admin only:**
+  - waitlist joined
+  - signup
+  - purchase / subscription started / canceled
+  - sign-up fee paid
+
+### Timing and logic
+- **Wait:** for a duration, until a time of day or weekday, or until N before/after a date such as a booking.
+- **Wait for:**
+  - for a reply / open / click / booking / call answered
+  - with a timeout
+  - outputs: *happened* · *timed out*
+- **Split:** conditions on contact, deal, booking or variables, with rules like Call Tree's split.
+- **A/B split:** a percentage per branch.
+- **Business hours / quiet hours.**
+- **Goal:** exit everyone when the goal is reached, e.g. a booking is made or the deal is won.
+- **Go to automation.**
+- **End.**
+
+### Email
+- **Send email:**
+  - pick a template, or write inline with the existing block email editor (`src/lib/comms/blocks.ts`)
+  - merge fields
+  - unsubscribe footer added automatically on marketing sends
+  - outputs: sent · skipped (unsubscribed / no email) · failed
+- **Email a team member:** an internal alert.
+
+### SMS
+- **Send text:**
+  - from one of your Redial lines (users) or the platform number (admin)
+  - body with merge fields
+  - optional picture (MMS)
+  - STOP line added on the first marketing text
+  - shows a segment count
+  - outputs: sent · skipped (opted out / no consent / quiet hours) · failed
+- **Text a team member.**
+
+### Voice
+- **AI call:**
+  - places an outbound AI call with an AI Voice Agent and its script
+  - runs the same eligibility check (consent, business landline, calling window, do-not-call)
+  - outputs by outcome: booked · interested · not interested · callback · voicemail · no answer · opted out · skipped
+- **Call me, then connect:** rings the owner or a team member first, then connects them to the contact (click-to-call bridge).
+- **Send to Call Tree:** for inbound callbacks, the contact's next call to the line goes to a chosen tree.
+
+### CRM and work
+- Update contact field
+- Add / remove tag
+- Set lead status
+- Create deal
+- Move stage (follows the stage checklist)
+- Assign owner (round-robin option)
+- Log note / activity
+- Create task
+- Add plan task
+- Mark DNC / opt out
+
+### Calendar and video
+- **Send booking link.**
+- **Create booking / event.**
+- **Schedule video meeting:** uses `scheduleMeeting`, which texts and emails the invite with the short link.
+
+### AI
+- **AI write:** drafts an email or text from a prompt plus the contact's history, then either sends it or saves it for approval. The model comes from the workspace's AI settings.
+- **AI classify reply:** reads the last reply and branches by intent (interested / question / not now / stop).
+- **AI summarize:** summarizes the conversation so far into a note.
+
+### Team and data
+- **Notify:** in-app / push / email to owner or person.
+- **Approval:** pause until a team member approves, with outputs approved · declined · timed out. This is useful for AI-written messages.
+- **Set variable.**
+- **HTTP request / outgoing webhook.**
+- **Look up contact.**
+
+## Rules built in (every block, can't be switched off)
+- **Text consent and opt-outs:**
+  - line opt-outs and the global STOP list
+  - quiet hours in the **recipient's** time zone; sends outside them wait for the next window
+  - frequency cap per person across all automations
+- **Email:**
+  - the unsubscribe list
+  - marketing vs. transactional flag per send block (only marketing adds the footer)
+  - workspace daily caps, as on `/email` today
+- **Voice:**
+  - the outbound `eligibility()` check
+  - AI disclosure and opt-out stay required in the outbound script
+- **Usage and limits:**
+  - texts draw from the line's text balance; AI calls draw from AI minutes; email has daily caps
+  - when a limit is hit the step waits and the owner is notified, so nothing silently drops
+- **Test:**
+  - only ever sends to the tester's own phone and email
+  - never to real contacts
+
+## How it works under the hood
+- **Its own flow format and editor.**
+  - `src/lib/automations/schema.ts`: a block registry where each block declares its channel, outputs, config schema, description, default config and summary. Graph checks, the library, the config forms, the AI builder and the connector's catalog are all generated from it, so adding a block (including the later IVR blocks) is a single entry.
+  - The editor lives in `src/components/automations/*`, copied from the Call Tree editor and made generic from the start: per-block summaries, per-trigger settings and no phone-specific header buttons.
+- **Tables (new, separate from `call_flows`):**
+  - `automations`: workspace_id (null = staff/admin), owner, name, draft, draft_rev, status, published_version_id.
+  - `automation_versions`: immutable, written by a publish RPC, with a rollback RPC.
+  - New `automation_enrollments`: automation, version, contact, status, current block, `wake_at`, variables, entered/exited times, and the reason for exiting.
+  - New `automation_steps`: one row per block per person, with an idempotency key so a retried step never sends twice.
+  - New `automation_events`: a queue of trigger events.
+  - All with RLS through `private.is_member` / `has_role`, and the service role only for the engine.
+- **Engine** (`src/lib/automations/engine.ts`):
+  - A one-minute cron, `/api/cron/automations`, claims enrollments that are due (`for update skip locked`) and advances each one until it reaches a wait.
+  - New events start enrollments right away (`after()`), so speed-to-lead texts go out within seconds rather than at the next cron run.
+  - Wait-for-reply resumes come from the existing inbound SMS webhook, inbound email, Resend open/click events, booking writes and outbound call outcomes.
+- **Sending reuses what's already there:**
+  - email: `sendToRecipients` / `sendEmail`
+  - SMS: `sendLineText` / `twilioSms`
+  - calls: `callWithAi` / `placeOutboundCall`
+  - CRM: `moveDealStage`, `saveContact`
+  - plans: `addTask`
+  - video: `scheduleMeeting`
+  - webhooks: `callWebhook`
+  - templates and conditions: `render` / `splitOut` from `flows/eval.ts`
+- **Existing admin automations:**
+  - `automation_rules` and the single-step email automations get a one-click "Open as canvas" conversion.
+  - They keep running until converted, then the old pages are retired.
+
+## Build with AI and JSON
+- **Build with AI:** same panel as Call Tree.
+  - The block catalog is generated from the registry, as today, so new blocks are known automatically.
+  - Prompts like "When a lead comes in, text them in a minute, email the price sheet, AI-call them tomorrow if no reply, and tell me if they book" produce a full flow. You see a diff before applying.
+- **JSON:** the same schema, with validation and import/export.
+- **Starters:**
+  - speed to lead
+  - booking reminders (email 24h, text 2h, AI confirm call)
+  - missed-call text-back
+  - no-show rebook
+  - post-meeting recap (video ended, then summary email)
+  - re-engage cold leads
+  - review request after deal won
+  - new client onboarding
+  - birthday / renewal
+  - keyword text reply (text PRICING, get the sheet)
+
+## Claude and ChatGPT (Redial connector)
+One MCP endpoint already serves both. New tools are registered with `defineTool`, so they appear in Claude and ChatGPT automatically.
+- **Read:**
+  - `automation_blocks`: the catalog and JSON schema, so a model can write valid flows
+  - `automation_list`, `automation_get` (draft, issues, live version)
+  - `automation_runs` (people, steps, insights)
+- **Write (draft only, never live):**
+  - `automation_create` (from JSON, a starter, or a plain-English request via Build with AI)
+  - `automation_add_block`, `automation_update_block`, `automation_connect`, `automation_delete_block`
+  - `automation_validate`
+- **High risk (preview, then `confirm_action`):**
+  - `automation_publish`
+  - `automation_pause` / `automation_resume`
+  - `automation_enroll` (shows the count and who)
+  - `automation_test` (sends only to the signed-in user)
+- Once Call Trees move onto this builder (step 8), they get the same create / add / connect tools.
+- Agent accounts (Track C) use these tools with dashboard-set limits.
+
+## Users vs. Admin
+- **Users (`/automations`, under Communication, next to Call Tree):**
+  - Workspace automations on their own CRM.
+  - Sending from their Redial lines and "Name via Redial" email.
+  - Their AI Voice Agents.
+  - Limits by plan (pricing stays on hold).
+- **Admin (`/admin/automation`):**
+  - The same canvas on the staff CRM, plus staff-only triggers (waitlist, signup, purchase), the platform number, staff email templates and audiences.
+  - A cross-workspace view of all automations with pause/disable for abuse, and the audit log.
+- **Both get:** the feature flag `automations`, Insights, and notifications on failures and limits.
+
+## Build order (one approval-gated step each)
+1. **The builder on its own, for Jeremy to check (it sends nothing yet):**
+   - The block registry with every block in this plan. Blocks whose engine isn't built yet are marked "coming soon" but can still be placed and configured.
+   - `automations` and `automation_versions` tables with RLS.
+   - `/automations` list and editor: canvas, library with channel filters, config panel, checks, autosave, versions, publish.
+   - Build with AI, {} JSON, and the starter templates.
+   - Visible to staff only (feature flag) until Jeremy signs off.
+   - Call Tree and every existing builder untouched.
+2. **Engine plus core blocks:**
+   - triggers: added by hand, CRM events
+   - blocks: wait, split, send email, send text, notify, CRM updates, end
+   - Test, People
+   - enrollments / steps / events tables
+3. **Wait-for blocks and message events:** reply, open, click, keyword text, email received, quiet hours, goal, A/B.
+4. **Voice and calendar:**
+   - AI call block, call triggers (missed / ended / outcome)
+   - Call Tree "Start automation" block
+   - booking reminders, video meeting
+5. **AI blocks, Build with AI, starters.**
+6. **Connector tools for Claude and ChatGPT**, including the missing Call Tree tools.
+7. **Admin:** staff triggers, conversion of old rules and email automations, cross-workspace view, Insights.
+8. **Become the all-in-one builder** (only after Jeremy's sign-off):
+   - add the live-call (IVR) blocks and inbound/outbound AI voice agent blocks to the registry
+   - give calls their own run mode in the engine
+   - convert existing Call Trees and AI Voice Agent scripts
+   - point the old pages at the new builder and retire the old builders
+
+## Jeremy's tasks (added as a Plan when we start)
+- Add the Coolify scheduled task for `/api/cron/automations` every minute.
+- Decide plan limits for automations (when pricing resumes).
+
+## Verification (each step)
+- `npx tsc --noEmit`, eslint, `npm test`; schema and engine unit tests (waits, splits, idempotency, quiet hours in other time zones).
+- Migrations applied through MCP; RLS tested with two users in two workspaces.
+- Real sends only to the Redial test phone (623-273-9220) and Jeremy's own email.
+- Playwright at 1440 and 390 for the list, editor, People and Runs.
+- Connector tested from Claude: build, validate, publish with confirm, enroll a test contact.
