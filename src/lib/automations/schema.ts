@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BLOCKS, BLOCK_TYPES, isTrigger, lowerLabel, type BlockType, type Field } from "./blocks.ts";
+import { BLOCKS, BLOCK_TYPES, forStaff, isTrigger, lowerLabel, type BlockType, type Field } from "./blocks.ts";
 
 // The automation document (what the canvas edits and the JSON tab shows) and
 // its checks. Blocks connect through `next` (output name -> block id); every
@@ -147,6 +147,7 @@ export function validateAutomation(input: unknown, scope: Scope = "workspace"): 
 
   for (const n of a.nodes) {
     if (BLOCKS[n.type].admin && scope !== "staff") issues.push({ level: "error", node: n.id, message: `${name(n)} is only for Redial staff automations.` });
+    if (scope === "staff" && !forStaff(n.type)) issues.push({ level: "error", node: n.id, message: `${name(n)} isn't available in Admin automations yet.` });
     // Settings left out (JSON, AI) take the block's defaults, so the messages
     // say what to fill in rather than how the JSON is shaped.
     const merged = { ...defaultConfig(n.type), ...n.config };

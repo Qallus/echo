@@ -7,8 +7,8 @@ import { notRunning } from "./blocks";
 import { layout } from "./build";
 import { catalogText } from "./catalog";
 import { testRun, type TestLine } from "./engine";
-import type { Person } from "./run-blocks";
-import { AUTOMATION_SCHEMA, automationSchema, canPublish, validateAutomation, type Automation, type Issue } from "./schema";
+import { inWs, type Person } from "./run-blocks";
+import { AUTOMATION_SCHEMA, automationSchema, canPublish, validateAutomation, type Automation, type Issue, type Scope } from "./schema";
 
 // Automation work shared by the pages (server actions, cookie session) and the
 // Redial connector (MCP, the caller's token). Both pass the signed-in person's
@@ -35,8 +35,8 @@ export function publishProblem(draft: unknown, workspaceId: string | null): stri
 export async function testAs(supabase: SupabaseClient, user: { id: string; email: string | null }, automationId: string, draft: unknown, contactId: string | null): Promise<{ lines?: TestLine[]; error?: string }> {
   const { data: a } = await supabase.from("automations").select("workspace_id").eq("id", automationId).maybeSingle();
   if (!a) return { error: "This automation was deleted, or you no longer have access." };
-  if (!a.workspace_id) return { error: "Staff automations can't be tested yet." };
-  const { automation, issues } = validateAutomation(draft, "workspace");
+  const ws: string | null = a.workspace_id;
+  const { automation, issues } = validateAutomation(draft, ws ? "workspace" : "staff");
   if (!automation || !canPublish(issues)) return { error: `Fix ${issues.filter((i) => i.level === "error").length} problem(s) first (see Issues).` };
 
   const [{ data: profile }, { data: channel }] = await Promise.all([
@@ -50,20 +50,20 @@ export async function testAs(supabase: SupabaseClient, user: { id: string; email
   let person: Person;
   let dealId: string | null = null;
   if (contactId) {
-    const { data: c } = await supabase.from("crm_contacts").select("id, first_name, last_name, email, phone, company_name, tags, lead_status, role, state, source, owner_id, workspace_id")
-      .eq("id", contactId).eq("workspace_id", a.workspace_id).maybeSingle();
-    if (!c) return { error: "That contact isn't in this workspace." };
+    const { data: c } = await inWs(supabase.from("crm_contacts").select("id, first_name, last_name, email, phone, company_name, tags, lead_status, role, state, source, owner_id, workspace_id")
+      .eq("id", contactId), ws).maybeSingle();
+    if (!c) return { error: ws ? "That contact isn't in this workspace." : "That contact isn't in Redial's CRM." };
     person = { ...(c as Person), tags: (c.tags as string[] | null) ?? [] };
-    const { data: deal } = await supabase.from("crm_deals").select("id").eq("contact_id", contactId).eq("workspace_id", a.workspace_id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: deal } = await inWs(supabase.from("crm_deals").select("id").eq("contact_id", contactId), ws).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     dealId = deal?.id ?? null;
   } else {
     const [first, ...rest] = name.split(" ");
     person = {
       id: "test", first_name: first, last_name: rest.join(" ") || null, email: tester.email, phone, company_name: null, tags: [],
-      lead_status: null, role: "lead", state: null, source: null, owner_id: user.id, workspace_id: a.workspace_id,
+      lead_status: null, role: "lead", state: null, source: null, owner_id: user.id, workspace_id: ws,
     };
   }
-  return { lines: await testRun(supabase, { def: automation, ws: a.workspace_id, automationId, tester, person, dealId }) };
+  return { lines: await testRun(supabase, { def: automation, ws, automationId, tester, person, dealId }) };
 }
 
 // ---- Build with AI ----
@@ -96,7 +96,7 @@ function extractJson(text: string): unknown {
 }
 
 /** Build with AI: a plain-English request becomes an automation (or a change to `current`). Nothing is saved. */
-export async function buildWithAi(supabase: SupabaseClient, request: string, current: unknown, workspaceId?: string | null): Promise<AiBuild> {
+export async function buildWithAi(supabase: SupabaseClient, request: string, current: unknown, workspaceId?: string | null, scope: Scope = "workspace"): Promise<AiBuild> {
   const ask = request.trim().slice(0, 3000);
   if (ask.length < 5) return { error: "Describe who it's for and what should happen." };
   const now = automationSchema.safeParse(current);
@@ -112,14 +112,14 @@ export async function buildWithAi(supabase: SupabaseClient, request: string, cur
   for (const [i, picked] of attempts.entries()) {
     const started = Date.now();
     try {
-      const { text, usage } = await generateText({ model: picked.model, system: SYSTEM + catalogText("workspace"), prompt, maxOutputTokens: 8000 });
+      const { text, usage } = await generateText({ model: picked.model, system: SYSTEM + catalogText(scope), prompt, maxOutputTokens: 8000 });
       void logUsage(supabase, { workspaceId, feature: "chat", resolved: picked, fallback: i > 0, settings, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs: Date.now() - started });
       const raw = extractJson(text) as Record<string, unknown> | null;
       if (!raw) continue;
       const parsed = automationSchema.safeParse({ ...raw, schema: AUTOMATION_SCHEMA, name: raw.name || (now.success ? now.data.name : "New automation") });
       if (!parsed.success) continue;
       const automation = layout(parsed.data, now.success ? now.data : null);
-      return { automation, issues: validateAutomation(automation).issues, model: picked.label };
+      return { automation, issues: validateAutomation(automation, scope).issues, model: picked.label };
     } catch (e) {
       if (picked.keyId) await reportKeyFailure(supabase, picked.keyId, e);
       console.error("[automations ai]", e instanceof Error ? e.message : e);

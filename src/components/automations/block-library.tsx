@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { BlockBadge } from "@/components/automations/block-icon";
 import { Input } from "@/components/ui/input";
-import { BLOCKS, BLOCK_TYPES, CHANNELS, isRunning, type BlockType, type Channel } from "@/lib/automations/blocks";
+import { BLOCKS, BLOCK_TYPES, CHANNELS, fitsScope, isRunning, type BlockType, type Channel } from "@/lib/automations/blocks";
 import { cn } from "@/lib/utils";
 
 // The left panel: every block, grouped by channel, searchable and filterable
@@ -18,7 +18,7 @@ export function BlockLibrary({ staff, onAdd }: { staff: boolean; onAdd: (type: B
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<Channel | "all">("all");
   const term = q.trim().toLowerCase();
-  const fits = (t: BlockType) => (staff || !("admin" in BLOCKS[t] && BLOCKS[t].admin)) && (only === "all" || BLOCKS[t].channel === only)
+  const fits = (t: BlockType) => fitsScope(t, staff ? "staff" : "workspace") && (only === "all" || BLOCKS[t].channel === only)
     && (!term || `${BLOCKS[t].label} ${BLOCKS[t].description} ${BLOCKS[t].channel}`.toLowerCase().includes(term));
   const groups = CHANNELS.map((c) => ({ ...c, types: BLOCK_TYPES.filter((t) => BLOCKS[t].channel === c.id && fits(t)) })).filter((g) => g.types.length);
   return (

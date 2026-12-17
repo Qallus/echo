@@ -1,4 +1,4 @@
-import { BLOCKS, BLOCK_TYPES, CHANNELS, MERGE_FIELDS, type Field } from "./blocks.ts";
+import { BLOCKS, BLOCK_TYPES, CHANNELS, MERGE_FIELDS, fitsScope, type Field } from "./blocks.ts";
 import { RULE_FIELDS, RULE_OPS, defaultConfig, type Scope } from "./schema.ts";
 
 // The block catalog as text (Build with AI's prompt) and as data (the
@@ -23,7 +23,7 @@ const fieldText = (f: Field): string => {
 export function catalogText(scope: Scope): string {
   const lines: string[] = [];
   for (const ch of CHANNELS) {
-    const types = BLOCK_TYPES.filter((t) => BLOCKS[t].channel === ch.id && (scope === "staff" || !("admin" in BLOCKS[t] && BLOCKS[t].admin)));
+    const types = BLOCK_TYPES.filter((t) => BLOCKS[t].channel === ch.id && fitsScope(t, scope));
     if (!types.length) continue;
     lines.push(`\n${ch.title}:`);
     for (const t of types) {
@@ -39,7 +39,7 @@ export function catalogText(scope: Scope): string {
 
 /** The catalog as data, for connectors and docs. */
 export function catalogData(scope: Scope) {
-  return BLOCK_TYPES.filter((t) => scope === "staff" || !("admin" in BLOCKS[t] && BLOCKS[t].admin)).map((t) => ({
+  return BLOCK_TYPES.filter((t) => fitsScope(t, scope)).map((t) => ({
     type: t, label: BLOCKS[t].label, channel: BLOCKS[t].channel, description: BLOCKS[t].description,
     outputs: BLOCKS[t].outs.map(([id, label]) => ({ id, label })), fields: BLOCKS[t].fields, defaults: defaultConfig(t),
   }));

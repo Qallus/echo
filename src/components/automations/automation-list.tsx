@@ -26,7 +26,7 @@ const channels = (a: AutomationSummary) => (
   <span className="flex flex-wrap gap-1.5">{a.channels.length ? a.channels.map((c) => <Badge key={c} variant="outline">{c}</Badge>) : <span className="text-xs text-muted-foreground">No messages yet</span>}</span>
 );
 
-export function AutomationList({ items, workspaceName, approvals = [], openApprovals = false }: { items: AutomationSummary[]; workspaceName: string; approvals?: PendingApproval[]; openApprovals?: boolean }) {
+export function AutomationList({ items, workspaceName, base = "/automations", approvals = [], openApprovals = false }: { items: AutomationSummary[]; workspaceName: string; base?: string; approvals?: PendingApproval[]; openApprovals?: boolean }) {
   const router = useRouter();
   const [showApprovals, setShowApprovals] = useState(openApprovals);
   const [creating, setCreating] = useState(false);
@@ -40,12 +40,12 @@ export function AutomationList({ items, workspaceName, approvals = [], openAppro
   const create = () => start(async () => {
     const r = await createAutomation(name || STARTERS.find((s) => s.id === from)!.title, from);
     if (r.error || !r.id) { setError(r.error ?? "Couldn't create the automation."); return; }
-    router.push(`/automations/${r.id}`);
+    router.push(`${base}/${r.id}`);
   });
   const copy = (a: AutomationSummary) => start(async () => {
     const r = await duplicateAutomation(a.id);
     if (r.error || !r.id) { setError(r.error ?? "Couldn't copy it."); return; }
-    router.push(`/automations/${r.id}`);
+    router.push(`${base}/${r.id}`);
   });
 
   return (
@@ -82,7 +82,7 @@ export function AutomationList({ items, workspaceName, approvals = [], openAppro
           <Button onClick={openCreate}><Plus /> New automation</Button>
         </>}
         actions={[
-          { label: "Open", icon: ExternalLink, single: true, run: ([a]) => router.push(`/automations/${a.id}`) },
+          { label: "Open", icon: ExternalLink, single: true, run: ([a]) => router.push(`${base}/${a.id}`) },
           { label: "Duplicate", icon: Copy, single: true, run: ([a]) => copy(a) },
           { label: "Delete", icon: Trash2, destructive: true, run: (rows) => {
             if (rows.length === 1) { setRemoving(rows[0]); return; }
@@ -95,7 +95,7 @@ export function AutomationList({ items, workspaceName, approvals = [], openAppro
         ]}
         previewActions={(a) => (
           <>
-            <Button size="sm" nativeButton={false} render={<Link href={`/automations/${a.id}`} />}><ExternalLink /> Open in builder</Button>
+            <Button size="sm" nativeButton={false} render={<Link href={`${base}/${a.id}`} />}><ExternalLink /> Open in builder</Button>
             <Button size="sm" variant="outline" onClick={() => copy(a)}><Copy /> Duplicate</Button>
             <Button size="sm" variant="outline" onClick={() => setRemoving(a)}><Trash2 /> Delete</Button>
           </>

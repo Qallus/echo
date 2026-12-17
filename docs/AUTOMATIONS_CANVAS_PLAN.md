@@ -292,6 +292,9 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
    - Call Trees: `call_tree_blocks`, `call_tree_create` (blank, sample, outbound job or full definition), `call_tree_add_block`, `call_tree_connect`, `call_tree_delete_block`, joining the existing get, update-block, set-voice and publish tools.
    - The page and the connector share one code path (`src/lib/automations/ops.ts` for publish checks, test runs and Build with AI; the pure edit functions in `build.ts`).
 7. **Admin:** staff triggers, conversion of old rules and email automations, cross-workspace view, Insights.
+   - *(7a, built)* Admin → Automation is the canvas on Redial's own CRM (staff automations: `workspace_id` null, comms.view / comms.manage). Staff-only triggers run: joined the waitlist, new account (adds them to the CRM if needed), purchase or subscription (paid, started, canceled). Texts go from Redial's number (STOP rules as before), email uses staff templates or written text through the staff sender (unsubscribe, tracking), teammates are staff. Texts to Redial's number and opens/clicks on staff email are staff events. Call, voicemail, AI Voice Agent, Call Tree and calendar blocks aren't available to staff yet.
+   - The old single-step rules and email automations had nothing in them, so there's no conversion: they're hidden (code and tables stay until step 8's cleanup).
+   - *(7b, next)* Cross-workspace view with pause/disable for abuse, and Insights.
 8. **Become the all-in-one builder** (only after Jeremy's sign-off):
    - add the live-call (IVR) blocks and inbound/outbound AI voice agent blocks to the registry
    - give calls their own run mode in the engine

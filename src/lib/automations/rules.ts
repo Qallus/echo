@@ -133,6 +133,10 @@ export function triggerMatches(node: Pick<AutoNode, "type" | "config">, ev: Auto
     }
     case "trigger.recording_ready": return ev.kind === "recording_ready";
     case "trigger.meeting_ended": return ev.kind === "meeting_ended";
+    // Staff only (Step 7): data { products } / { email } / { event: paid | started | canceled }.
+    case "trigger.waitlist": return ev.kind === "waitlist_joined";
+    case "trigger.signup": return ev.kind === "signup";
+    case "trigger.purchase": return ev.kind === "purchase" && s(ev.data.event) === (s(c.event) || "paid");
     default: return false;
   }
 }

@@ -16,7 +16,7 @@ import { getUser } from "@/lib/data";
 type R<T = object> = T & { error?: string };
 
 export async function createAutomation(name: string, from: StarterId = "blank"): Promise<R<{ id?: string }>> {
-  const { workspaceId } = await automationsAccess();
+  const { workspaceId, base } = await automationsAccess();
   const clean = name.trim().slice(0, 80);
   if (!clean) return { error: "Give the automation a name." };
   if (!STARTERS.some((s) => s.id === from)) return { error: "Pick a starting point." };
@@ -28,13 +28,13 @@ export async function createAutomation(name: string, from: StarterId = "blank"):
     console.error("[automations] create", error.message);
     return { error: "Couldn't create the automation." };
   }
-  revalidatePath("/automations");
+  revalidatePath(base);
   return { id };
 }
 
 /** A copy of an automation (its draft), as a new draft. */
 export async function duplicateAutomation(id: string): Promise<R<{ id?: string }>> {
-  const { workspaceId } = await automationsAccess();
+  const { workspaceId, base } = await automationsAccess();
   const supabase = await createClient();
   const { data: a } = await supabase.from("automations").select("name, draft").eq("id", id).maybeSingle();
   if (!a) return { error: "That automation is gone, or you no longer have access." };
@@ -42,7 +42,7 @@ export async function duplicateAutomation(id: string): Promise<R<{ id?: string }
   const copy = crypto.randomUUID();
   const { error } = await supabase.from("automations").insert({ id: copy, workspace_id: workspaceId, name, draft: { ...(a.draft as object), name } });
   if (error) return { error: "Couldn't copy the automation." };
-  revalidatePath("/automations");
+  revalidatePath(base);
   return { id: copy };
 }
 
@@ -64,7 +64,7 @@ export async function saveAutomationDraft(id: string, draft: unknown, rev: numbe
 }
 
 export async function publishAutomation(id: string, note: string): Promise<R<{ version?: number }>> {
-  await automationsAccess();
+  const { base } = await automationsAccess();
   const supabase = await createClient();
   const { data: a } = await supabase.from("automations").select("draft, workspace_id").eq("id", id).maybeSingle();
   if (!a) return { error: "This automation was deleted, or you no longer have access." };
@@ -72,36 +72,36 @@ export async function publishAutomation(id: string, note: string): Promise<R<{ v
   if (problem) return { error: problem };
   const { data: version, error } = await supabase.rpc("automation_publish", { p_automation: id, p_note: note.trim().slice(0, 300) });
   if (error) return { error: "Couldn't publish." };
-  revalidatePath(`/automations/${id}`);
-  revalidatePath("/automations");
+  revalidatePath(`${base}/${id}`);
+  revalidatePath(base);
   return { version: version as number };
 }
 
 export async function setAutomationStatus(id: string, status: "live" | "paused"): Promise<R<{ ok?: string }>> {
-  await automationsAccess();
+  const { base } = await automationsAccess();
   const supabase = await createClient();
   const { data, error } = await supabase.from("automations").update({ status }).eq("id", id).select("id").maybeSingle();
   if (error || !data) return { error: status === "live" ? "Publish it first." : "Couldn't pause it." };
-  revalidatePath(`/automations/${id}`);
-  revalidatePath("/automations");
+  revalidatePath(`${base}/${id}`);
+  revalidatePath(base);
   return { ok: status === "live" ? "Running again." : "Paused. Nobody new enters, and nobody moves on until you resume." };
 }
 
 export async function rollbackAutomation(id: string, version: number): Promise<R<{ ok?: string }>> {
-  await automationsAccess();
+  const { base } = await automationsAccess();
   const supabase = await createClient();
   const { error } = await supabase.rpc("automation_rollback", { p_automation: id, p_version: version });
   if (error) return { error: "Couldn't roll back." };
-  revalidatePath(`/automations/${id}`);
+  revalidatePath(`${base}/${id}`);
   return { ok: `Version ${version} is live again, and the draft matches it.` };
 }
 
 export async function deleteAutomation(id: string): Promise<R<{ ok?: string }>> {
-  await automationsAccess();
+  const { base } = await automationsAccess();
   const supabase = await createClient();
   const { data, error } = await supabase.from("automations").delete().eq("id", id).select("id");
   if (error || !data?.length) return { error: "Only its maker or a workspace owner can delete it." };
-  revalidatePath("/automations");
+  revalidatePath(base);
   return { ok: "Deleted." };
 }
 
@@ -128,27 +128,27 @@ export async function loadPeople(id: string): Promise<R<{ people?: EnrolledPerso
 export async function findContacts(id: string, q: string): Promise<R<{ hits?: ContactHit[] }>> {
   await automationsAccess();
   const a = await workspaceOf(id);
-  if (!a?.workspace_id) return { error: "This automation was deleted, or you no longer have access." };
+  if (!a) return { error: "This automation was deleted, or you no longer have access." };
   return { hits: await searchContacts(a.workspace_id, q) };
 }
 
 export async function addPeople(id: string, contactIds: string[]): Promise<R<{ added?: number }>> {
-  await automationsAccess();
+  const { base } = await automationsAccess();
   const ids = [...new Set(contactIds)].slice(0, 500);
   if (!ids.length) return { error: "Choose at least one person." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("automation_enroll", { p_automation: id, p_contacts: ids });
   if (error) return { error: error.code === "22023" || error.code === "42501" ? error.message : "Couldn't add them." };
-  revalidatePath(`/automations/${id}`);
+  revalidatePath(`${base}/${id}`);
   return { added: (data as number) ?? 0 };
 }
 
 export async function removePerson(id: string, enrollmentId: string): Promise<R<{ ok?: true }>> {
-  await automationsAccess();
+  const { base } = await automationsAccess();
   const supabase = await createClient();
   const { error } = await supabase.rpc("automation_exit", { p_enrollment: enrollmentId });
   if (error) return { error: error.code === "42501" ? error.message : "Couldn't remove them." };
-  revalidatePath(`/automations/${id}`);
+  revalidatePath(`${base}/${id}`);
   return { ok: true };
 }
 
@@ -165,7 +165,7 @@ export async function testAutomation(id: string, draft: unknown, contactId: stri
 
 /** Approve or decline a waiting Approval (or an AI-written message, maybe edited first). */
 export async function decideApproval(id: string, approve: boolean, body?: string, subject?: string): Promise<R<{ ok?: string }>> {
-  await automationsAccess();
+  const { base } = await automationsAccess();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("automation_decide", { p_id: id, p_approve: approve, p_body: body ?? null, p_subject: subject ?? null });
   if (error) return { error: error.message };
@@ -173,6 +173,6 @@ export async function decideApproval(id: string, approve: boolean, body?: string
     approved: "Approved. It carries on in a moment.", declined: "Declined.", expired: "Too late: this one timed out.",
     missing: "That approval is gone.", not_allowed: "Only the person asked, or someone who can edit automations, can decide this.",
   };
-  revalidatePath("/automations");
+  revalidatePath(base);
   return data === "approved" || data === "declined" ? { ok: msg[data] } : { error: msg[String(data)] ?? "Couldn't save that." };
 }

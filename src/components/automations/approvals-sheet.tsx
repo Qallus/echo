@@ -36,7 +36,7 @@ function Item({ a, onDone }: { a: PendingApproval; onDone: (msg: string) => void
         <span className="ml-auto text-xs text-muted-foreground">Until {when(a.expiresAt)}</span>
       </div>
       <p className="text-sm">
-        {a.contactId ? <Link href={`/contacts/${a.contactId}`} className="font-medium underline underline-offset-2">{a.contactName}</Link> : <span className="font-medium">{a.contactName}</span>}
+        {a.contactUrl ? <Link href={a.contactUrl} className="font-medium underline underline-offset-2">{a.contactName}</Link> : <span className="font-medium">{a.contactName}</span>}
         <span className="text-muted-foreground"> · {a.message}</span>
       </p>
       {a.draft && (

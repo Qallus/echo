@@ -57,6 +57,12 @@ test("staff-only triggers are refused in a workspace", () => {
   assert.ok(canPublish(validateAutomation(a, "staff").issues));
 });
 
+test("staff automations can't use line, AI Voice Agent or calendar blocks yet", () => {
+  const a = auto([block("t", "trigger.manual", {}, { next: "c" }), block("c", "create_event", { title: "Call back" }, { next: "e" }), block("e", "end")]);
+  assert.ok(canPublish(validateAutomation(a, "workspace").issues));
+  assert.ok(validateAutomation(a, "staff").issues.some((i) => i.node === "c" && /Admin automations/.test(i.message)));
+});
+
 test("send email needs a template or written words", () => {
   const empty = validateAutomation(auto([block("t", "trigger.manual", {}, { next: "m" }), block("m", "send_email")]));
   assert.ok(empty.issues.some((i) => /choose a template/.test(i.message)));

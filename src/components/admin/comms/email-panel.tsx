@@ -10,7 +10,6 @@ import type { Automation, Campaign, SavedAudience, Scheduled, Send, Template, Un
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/admin/crm/crm-kit";
 import { CollectionView } from "@/components/collection/collection-view";
-import { AutomationsPanel } from "./automations-panel";
 import { AudienceList, UnsubscribeList } from "./email/audience-lists";
 import { EmailEditor } from "./email/email-editor";
 import { History } from "./email/history";
@@ -20,7 +19,8 @@ import { cap } from "./email/pick";
 import { SendPanel } from "./email/send-panel";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const SUB = ["send", "scheduled", "templates", "audiences", "automations", "history", "unsubscribes"] as const;
+// Email automations moved to the canvas (Admin -> Automation); the old tab is retired.
+const SUB = ["send", "scheduled", "templates", "audiences", "history", "unsubscribes"] as const;
 const STATUS_TONE: Record<string, string> = { draft: "text-amber-700 dark:text-amber-300", archived: "text-muted-foreground", active: "text-emerald-700 dark:text-emerald-300" };
 
 export function EmailPanel({ templates, sends, campaigns, audiences, unsubscribes, scheduled, people, knownTags, canCustomers, readOnly, automations, cronReady }: {
@@ -57,7 +57,6 @@ export function EmailPanel({ templates, sends, campaigns, audiences, unsubscribe
         onDuplicate={(t) => run(() => saveTemplate(null, { name: `${t.name} (copy)`, subject: t.subject, preheader: t.preheader, category: t.category, status: "draft", mode: t.mode, schema: t.schema, html: t.html }))}
         onDelete={(t) => confirm(`Delete "${t.name}"?${automations.some((a) => a.template_id === t.id) ? " Automations that use it will stop sending." : ""}`) && run(() => deleteTemplate(t.id))} />}
       {sub === "audiences" && <AudienceList audiences={audiences} readOnly={readOnly} />}
-      {sub === "automations" && <AutomationsPanel automations={automations} templates={templates} readOnly={readOnly} cronReady={cronReady} />}
       {sub === "history" && <History sends={sends} campaigns={campaigns} templates={templates} />}
       {sub === "unsubscribes" && <UnsubscribeList unsubscribes={unsubscribes} readOnly={readOnly} />}
     </div>

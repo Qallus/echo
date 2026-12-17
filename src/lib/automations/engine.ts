@@ -1,10 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPEN_STAGES } from "@/lib/crm/deals";
-import { isTrigger } from "./blocks";
+import { BLOCKS, isTrigger } from "./blocks";
 import { aiCallPath, bridgePath, mayEnter, renderText, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
 import { WAIT_FOR_KINDS, dateTarget, goalReached, scheduleDue } from "./timing";
-import { draftNode, gate, runBlock, sendDraft, teammate, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
+import { draftNode, gate, inWs, runBlock, sendDraft, teammate, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
 import { writeDraft, type Draft } from "./ai-blocks";
 import { AI_CALL_WAIT_MS, BRIDGE_WAIT_MS, placeBridgeCall, queueAiCall } from "./voice-blocks";
 import { automationSchema, configSchema, defaultConfig, outputsOf, type Automation, type AutoNode } from "./schema";
@@ -92,17 +92,16 @@ class Cache {
 }
 
 async function runtimeFor(cache: Cache, opts: {
-  ws: string; automationId: string; enrollmentId: string; def: Automation; person: Person; dealId: string | null; sender: Sender;
+  ws: string | null; automationId: string; enrollmentId: string; def: Automation; person: Person; dealId: string | null; sender: Sender;
   values: Record<string, string>; test: Runtime["test"];
 }): Promise<Runtime> {
   const { db } = cache;
-  const { data: deal } = opts.dealId
-    ? await db.from("crm_deals").select("id, title, stage, value_cents, owner_id").eq("id", opts.dealId).eq("workspace_id", opts.ws).maybeSingle()
-    : { data: null };
+  const dq = opts.dealId ? db.from("crm_deals").select("id, title, stage, value_cents, owner_id").eq("id", opts.dealId) : null;
+  const { data: deal } = dq ? await (opts.ws ? dq.eq("workspace_id", opts.ws) : dq.is("workspace_id", null)).maybeSingle() : { data: null };
   const ctx: RunContext = {
     contact: opts.person as RunContact, deal: deal ?? null, vars: opts.values,
     ownerName: (await cache.name("profiles", opts.person.owner_id)) || opts.sender.name,
-    businessName: (await cache.name("workspaces", opts.ws)) || opts.sender.name,
+    businessName: (opts.ws ? await cache.name("workspaces", opts.ws) : "Redial") || opts.sender.name,
   };
   return { db, test: opts.test, ws: opts.ws, automationId: opts.automationId, enrollmentId: opts.enrollmentId, settings: opts.def.settings, person: opts.person, deal: deal ?? null, ctx, sender: opts.sender };
 }
@@ -134,10 +133,10 @@ async function once(db: SupabaseClient, row: { enrollment_id: string; automation
 async function advance(cache: Cache, e: Enrollment) {
   const { db } = cache;
   const version = await cache.version(e.version_id);
-  if (!version || !e.workspace_id) return finish(db, e.id, "failed", "The automation version is missing.");
+  if (!version) return finish(db, e.id, "failed", "The automation version is missing.");
   const sender = await cache.sender(version.publishedBy);
   if (!sender) return finish(db, e.id, "failed", "Whoever published this version can't send anymore. Publish it again.");
-  const { data: person } = await db.from("crm_contacts").select(CONTACT_COLUMNS).eq("id", e.contact_id).eq("workspace_id", e.workspace_id).maybeSingle();
+  const { data: person } = await inWs(db.from("crm_contacts").select(CONTACT_COLUMNS).eq("id", e.contact_id), e.workspace_id).maybeSingle();
   if (!person) return finish(db, e.id, "exited", "The contact was removed.");
 
   const visits = { ...(e.vars?.v ?? {}) };
@@ -168,7 +167,7 @@ async function advance(cache: Cache, e: Enrollment) {
         return;
       }
       const w = waiting;
-      const { data: hit } = await db.from("automation_events").select("kind, data, created_at").eq("workspace_id", e.workspace_id).eq("contact_id", e.contact_id)
+      const { data: hit } = await inWs(db.from("automation_events").select("kind, data, created_at"), e.workspace_id).eq("contact_id", e.contact_id)
         .in("kind", w.kinds.length ? w.kinds : ["none"]).gte("created_at", w.since).order("created_at").limit(1).maybeSingle();
       if (!hit && Date.now() < Date.parse(w.until)) { await save({ node: n.id, wake_at: w.until }); return; }
       if (hit?.kind === "text_received") values.reply = String((hit.data as { body?: string }).body ?? "").slice(0, 500);
@@ -201,7 +200,7 @@ async function advance(cache: Cache, e: Enrollment) {
         continue;
       }
       const w = waiting;
-      const { data: hit } = await db.from("automation_events").select("data").eq("workspace_id", e.workspace_id).eq("contact_id", e.contact_id)
+      const { data: hit } = await inWs(db.from("automation_events").select("data"), e.workspace_id).eq("contact_id", e.contact_id)
         .eq("kind", "ai_outcome").eq("data->>campaign_id", w.agent ?? agent).gte("created_at", w.since).order("created_at").limit(1).maybeSingle();
       if (!hit && Date.now() < Date.parse(w.until)) { await save({ node: n.id, wake_at: w.until }); return; }
       waiting = null;
@@ -261,7 +260,7 @@ async function advance(cache: Cache, e: Enrollment) {
           continue;
         }
         if (added?.length) {
-          await db.from("notifications").insert({ user_id: approver, type: "automation", title: `Approval needed: ${clip(who, 60)}`, body: message, url: "/automations?approvals=1", data: { automation_id: e.automation_id, approval_id: row.id } });
+          await db.from("notifications").insert({ user_id: approver, type: "automation", title: `Approval needed: ${clip(who, 60)}`, body: message, url: e.workspace_id ? "/automations?approvals=1" : "/admin/automation?approvals=1", data: { automation_id: e.automation_id, approval_id: row.id } });
         }
         await db.from("automation_steps").upsert({ ...step, status: "waiting", detail: `Waiting for ${approver === sender.id ? sender.name : "a teammate"} to approve.`, idem: `${idem}:waiting` }, { onConflict: "idem", ignoreDuplicates: true });
         waiting = { node: n.id, visit, since: new Date().toISOString(), until: row.expires_at, kinds: ["approval"], ref: row.id };
@@ -367,15 +366,22 @@ async function advance(cache: Cache, e: Enrollment) {
   await save({ node: nodeId, wake_at: new Date().toISOString() }); // long path: carry on next run
 }
 
-type Live = { id: string; workspace_id: string; version: Version };
+/** A live automation; workspace_id null is a staff automation (Redial's own CRM). */
+type Live = { id: string; workspace_id: string | null; version: Version };
 
-async function liveAutomations(cache: Cache, workspaces: string[]): Promise<Live[]> {
-  if (!workspaces.length) return [];
-  const { data } = await cache.db.from("automations").select("id, workspace_id, published_version_id").in("workspace_id", workspaces).eq("status", "live");
+async function liveAutomations(cache: Cache, workspaces: (string | null)[]): Promise<Live[]> {
+  const ids = workspaces.filter((w): w is string => Boolean(w));
+  const staff = workspaces.includes(null);
+  if (!ids.length && !staff) return [];
+  const pick = () => cache.db.from("automations").select("id, workspace_id, published_version_id").eq("status", "live");
+  const [byWs, ofStaff] = await Promise.all([
+    ids.length ? pick().in("workspace_id", ids) : Promise.resolve({ data: [] }),
+    staff ? pick().is("workspace_id", null) : Promise.resolve({ data: [] }),
+  ]);
   const out: Live[] = [];
-  for (const a of data ?? []) {
+  for (const a of [...(byWs.data ?? []), ...(ofStaff.data ?? [])]) {
     const version = a.published_version_id ? await cache.version(a.published_version_id) : null;
-    if (version && a.workspace_id) out.push({ id: a.id, workspace_id: a.workspace_id, version });
+    if (version) out.push({ id: a.id, workspace_id: a.workspace_id, version });
   }
   return out;
 }
@@ -410,7 +416,7 @@ async function enrollMany(cache: Cache, a: Live, contactIds: string[], start: st
   return n;
 }
 
-type Ev = { workspace_id: string; kind: string; contact_id: string | null; deal_id: string | null; data: Record<string, unknown> };
+type Ev = { workspace_id: string | null; kind: string; contact_id: string | null; deal_id: string | null; data: Record<string, unknown> };
 
 /**
  * Can whoever published this automation see the line an event came in on?
@@ -441,14 +447,29 @@ async function leadFromEvent(cache: Cache, a: Live, ev: Ev): Promise<string | nu
   return data?.id ?? null;
 }
 
+/** Staff triggers (sign-up, purchase) for someone not in Redial's CRM yet: add them. */
+async function contactFromEmail(cache: Cache, a: Live, ev: Ev): Promise<string | null> {
+  const email = String(ev.data.email ?? "").trim().toLowerCase();
+  if (a.workspace_id || !email.includes("@")) return null;
+  const { data: found } = await cache.db.from("crm_contacts").select("id").is("workspace_id", null).ilike("email", email).limit(1).maybeSingle();
+  if (found) return found.id;
+  const name = String(ev.data.name ?? "").trim();
+  const [first, ...rest] = name ? name.split(/\s+/) : [email.split("@")[0]];
+  const { data } = await cache.db.from("crm_contacts").insert({
+    workspace_id: null, owner_id: a.version.publishedBy, first_name: first.slice(0, 80), last_name: rest.join(" ").slice(0, 80) || null, email,
+    role: "lead", lead_status: "new", source: ev.kind === "signup" ? "Sign-up" : "Purchase",
+  }).select("id").maybeSingle();
+  return data?.id ?? null;
+}
+
 /** An event for someone already in an automation: skip ahead to a goal, or wake a Wait for. */
 async function reactToEvent(cache: Cache, ev: Ev) {
   const { db } = cache;
   const now = new Date().toISOString();
   // Due right away, even if this server's clock is a little ahead of the database's.
   const due = new Date(Date.now() - 600_000).toISOString();
-  const { data: active } = await db.from("automation_enrollments").select("id, version_id, node, vars")
-    .eq("workspace_id", ev.workspace_id).eq("contact_id", ev.contact_id!).eq("status", "active").limit(50);
+  const { data: active } = await inWs(db.from("automation_enrollments").select("id, version_id, node, vars"), ev.workspace_id)
+    .eq("contact_id", ev.contact_id!).eq("status", "active").limit(50);
   for (const e of active ?? []) {
     const version = await cache.version(e.version_id);
     const vars = (e.vars ?? {}) as Vars;
@@ -485,8 +506,10 @@ async function processEvents(cache: Cache): Promise<number> {
     for (const a of autos.filter((x) => x.workspace_id === ev.workspace_id)) {
       const t = a.version.def.nodes.find((node) => isTrigger(node.type) && triggerMatches(node, ev));
       if (!t || !t.next.next) continue;
-      if (LINE_TRIGGERS.has(t.type) && !(await publisherHasLine(cache, a, String(ev.data.line_id ?? ""), t.type === "trigger.text_received"))) continue;
+      // Staff automations hear the platform number (no line); workspace ones only lines their publisher can use.
+      if (a.workspace_id && LINE_TRIGGERS.has(t.type) && !(await publisherHasLine(cache, a, String(ev.data.line_id ?? ""), t.type === "trigger.text_received"))) continue;
       if (!contactId && LINE_TRIGGERS.has(t.type)) contactId = await leadFromEvent(cache, a, ev);
+      if (!contactId && (ev.kind === "signup" || ev.kind === "purchase")) contactId = await contactFromEmail(cache, a, ev);
       if (!contactId) continue;
       const values = ev.kind === "text_received" ? { reply: String(ev.data.body ?? "").slice(0, 500) } : undefined;
       if (await enroll(cache, a, contactId, ev.deal_id, t.next.next, values)) n++;
@@ -496,10 +519,10 @@ async function processEvents(cache: Cache): Promise<number> {
 }
 
 /** Who an "On a schedule" trigger starts (up to 5,000). */
-async function audience(db: SupabaseClient, ws: string, c: Record<string, unknown>): Promise<string[]> {
+async function audience(db: SupabaseClient, ws: string | null, c: Record<string, unknown>): Promise<string[]> {
   const ids: string[] = [];
   for (let from = 0; from < 5000; from += 1000) {
-    let q = db.from("crm_contacts").select("id").eq("workspace_id", ws).order("id").range(from, from + 999);
+    let q = inWs(db.from("crm_contacts").select("id"), ws).order("id").range(from, from + 999);
     if (c.who === "leads") q = q.eq("role", "lead").not("lead_status", "in", "(disqualified,in_pipeline)");
     else if (c.who === "clients") q = q.eq("role", "client");
     else if (c.who === "tag") q = q.contains("tags", [String(c.tag ?? "").trim().toLowerCase()]);
@@ -511,10 +534,10 @@ async function audience(db: SupabaseClient, ws: string, c: Record<string, unknow
 }
 
 /** Contacts whose birthday (MM-DD) is the target day. */
-async function birthdays(db: SupabaseClient, ws: string, target: string): Promise<string[]> {
+async function birthdays(db: SupabaseClient, ws: string | null, target: string): Promise<string[]> {
   const ids: string[] = [];
   for (let from = 0; from < 20_000; from += 1000) {
-    const { data } = await db.from("crm_contacts").select("id, birthday").eq("workspace_id", ws).not("birthday", "is", null).order("id").range(from, from + 999);
+    const { data } = await inWs(db.from("crm_contacts").select("id, birthday"), ws).not("birthday", "is", null).order("id").range(from, from + 999);
     ids.push(...(data ?? []).filter((r) => String(r.birthday).slice(5, 10) === target).map((r) => r.id));
     if ((data ?? []).length < 1000) break;
   }
@@ -524,13 +547,13 @@ async function birthdays(db: SupabaseClient, ws: string, target: string): Promis
 /** "On a schedule" and "Date field" triggers: each run happens once (automation_runs). */
 async function enrollScheduled(cache: Cache): Promise<number> {
   const { db } = cache;
-  const { data } = await db.from("automations").select("id, workspace_id, published_version_id").eq("status", "live").not("workspace_id", "is", null);
+  const { data } = await db.from("automations").select("id, workspace_id, published_version_id").eq("status", "live");
   const now = new Date();
   let n = 0;
   for (const a of data ?? []) {
     const version = a.published_version_id ? await cache.version(a.published_version_id) : null;
     if (!version) continue;
-    const live: Live = { id: a.id, workspace_id: a.workspace_id!, version };
+    const live: Live = { id: a.id, workspace_id: a.workspace_id, version };
     const tz = version.def.settings.timezone;
     for (const t of version.def.nodes.filter((x) => (x.type === "trigger.schedule" || x.type === "trigger.date") && x.next.next)) {
       const c = t.config as Record<string, unknown>;
@@ -551,7 +574,7 @@ async function enrollScheduled(cache: Cache): Promise<number> {
 
 /** "Deal stalled": open deals with no change for the chosen number of days. */
 async function enrollStalled(cache: Cache): Promise<number> {
-  const { data } = await cache.db.from("automations").select("id, workspace_id, published_version_id").eq("status", "live").not("workspace_id", "is", null);
+  const { data } = await cache.db.from("automations").select("id, workspace_id, published_version_id").eq("status", "live");
   let n = 0;
   for (const a of data ?? []) {
     const version = a.published_version_id ? await cache.version(a.published_version_id) : null;
@@ -559,13 +582,13 @@ async function enrollStalled(cache: Cache): Promise<number> {
     if (!version || !trigger || !trigger.next.next) continue;
     const days = Math.max(1, Number((trigger.config as { days?: number }).days) || 14);
     const before = new Date(Date.now() - days * 86_400_000).toISOString();
-    const { data: deals } = await cache.db.from("crm_deals").select("id, contact_id, updated_at").eq("workspace_id", a.workspace_id).in("stage", OPEN_STAGES)
+    const { data: deals } = await inWs(cache.db.from("crm_deals").select("id, contact_id, updated_at"), a.workspace_id).in("stage", OPEN_STAGES)
       .not("contact_id", "is", null).lt("updated_at", before).order("updated_at").limit(100);
     for (const d of deals ?? []) {
       // Once per quiet spell: not again until the deal changes.
       const { count } = await cache.db.from("automation_enrollments").select("id", { count: "exact", head: true }).eq("automation_id", a.id).eq("deal_id", d.id).gt("entered_at", d.updated_at);
       if (count) continue;
-      if (await enroll(cache, { id: a.id, workspace_id: a.workspace_id!, version }, d.contact_id!, d.id, trigger.next.next)) n++;
+      if (await enroll(cache, { id: a.id, workspace_id: a.workspace_id, version }, d.contact_id!, d.id, trigger.next.next)) n++;
     }
   }
   return n;
@@ -605,7 +628,7 @@ export type TestLine = { node: string; label: string; status: BlockResult["statu
  * tester's own client, so it can only use what they can.
  */
 export async function testRun(db: SupabaseClient, opts: {
-  def: Automation; ws: string; automationId: string; tester: Sender & { phone: string | null }; person: Person; dealId: string | null; startAt?: string;
+  def: Automation; ws: string | null; automationId: string; tester: Sender & { phone: string | null }; person: Person; dealId: string | null; startAt?: string;
 }): Promise<TestLine[]> {
   const def = normalized(opts.def);
   if (!def) return [{ node: "", label: "Automation", status: "failed", detail: "The automation isn't valid." }];
@@ -625,10 +648,10 @@ export async function testRun(db: SupabaseClient, opts: {
     if (!n) break;
     const count = (seen.get(n.id) ?? 0) + 1;
     seen.set(n.id, count);
-    if (count > 2) { lines.push({ node: n.id, label: n.label || n.type, status: "skipped", detail: "Test stopped here: this loops back." }); break; }
+    if (count > 2) { lines.push({ node: n.id, label: n.label || BLOCKS[n.type].label, status: "skipped", detail: "Test stopped here: this loops back." }); break; }
     let r: BlockResult;
     try { r = await runBlock(n, rt, `test:${opts.automationId}:${n.id}:${Date.now()}`); } catch (e) { r = { status: "failed", detail: e instanceof Error ? e.message : "Something went wrong.", end: true }; }
-    lines.push({ node: n.id, label: n.label || n.type, status: r.status, detail: r.detail });
+    lines.push({ node: n.id, label: n.label || BLOCKS[n.type].label, status: r.status, detail: r.detail });
     if (r.end) break;
     const out = r.out ?? outputsOf(n)[0];
     nodeId = out ? n.next[out] : undefined;

@@ -12,6 +12,6 @@ import { buildWithAi, type AiBuild } from "./ops";
 export type AiResult = AiBuild;
 
 export async function buildAutomationWithAi(request: string, current: unknown): Promise<AiResult> {
-  await automationsAccess();
-  return buildWithAi(await createClient(), request, current);
+  const { workspaceId } = await automationsAccess();
+  return buildWithAi(await createClient(), request, current, undefined, workspaceId ? "workspace" : "staff");
 }

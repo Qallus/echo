@@ -33,7 +33,7 @@ export type BlockDef = {
 };
 
 /** Blocks from build steps up to this one run; later ones show "Soon" and can't be published. */
-export const LIVE_PHASE = 5;
+export const LIVE_PHASE = 7;
 export const isRunning = (t: BlockType) => BLOCKS[t].phase <= LIVE_PHASE;
 
 // Settings whose engine comes in a later step, inside blocks that already run.
@@ -41,6 +41,18 @@ const LATER_SETTINGS: [BlockType, string, string[], string][] = [
   ["wait_for", "event", ["reply_email"], "Wait for an email reply"],
   ["wait_until", "mode", ["before_booking", "after_booking"], "Wait until around a booking"],
 ];
+
+/**
+ * Blocks staff automations (Admin, Redial's own CRM) can't use yet: they need a
+ * Redial line, an AI Voice Agent or a workspace calendar.
+ */
+const NOT_FOR_STAFF = new Set<string>([
+  "trigger.missed_call", "trigger.call_ended", "trigger.voicemail", "trigger.ai_outcome", "trigger.recording_ready", "trigger.meeting_ended",
+  "ai_call", "call_bridge", "send_to_tree", "create_event", "video_meeting",
+]);
+export const forStaff = (t: string) => !NOT_FOR_STAFF.has(t);
+/** Does this block belong in a workspace ("workspace") or staff ("staff") automation? */
+export const fitsScope = (t: BlockType, scope: "workspace" | "staff") => (scope === "staff" ? forStaff(t) : !BLOCKS[t].admin);
 
 /** What in this block isn't running yet (its name), or null when all of it runs. */
 export function notRunning(n: { type: BlockType; config: Record<string, unknown> }): string | null {
@@ -130,7 +142,7 @@ const RAW = {
   "trigger.form": { label: "Form submitted", channel: "trigger", icon: "file-input", phase: 9, outs: NEXT,
     description: "A website, booking or business card form is sent",
     fields: [{ key: "form", kind: "select", label: "Form", default: "any", options: [["any", "Any form"], ["website", "Website contact form"], ["booking", "Booking form"], ["card", "Digital business card"]] }] },
-  "trigger.webhook": { label: "Inbound webhook", channel: "trigger", icon: "webhook", phase: 6, outs: NEXT, fields: [],
+  "trigger.webhook": { label: "Inbound webhook", channel: "trigger", icon: "webhook", phase: 9, outs: NEXT, fields: [],
     description: "Another app adds someone through the Redial API" },
   "trigger.schedule": { label: "On a schedule", channel: "trigger", icon: "calendar-clock", phase: 3, outs: NEXT,
     description: "Every day, week or month, for a group of contacts",

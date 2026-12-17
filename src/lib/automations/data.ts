@@ -1,12 +1,15 @@
 import "server-only";
 import { notFound } from "next/navigation";
+import { requireStaff } from "@/lib/admin/guard";
 import { isStaff } from "@/lib/billing/features";
+import { phoneNumber } from "@/lib/comms/twilio";
 import { crmScope } from "@/lib/crm/scope";
 import { STAGE_ORDER, STAGES } from "@/lib/crm/deals";
 import { getUser, listMembers, listWorkspaces, requireUser } from "@/lib/data";
 import { myLines } from "@/lib/redial/data";
 import { createClient } from "@/lib/supabase/server";
 import { BLOCKS, type Source } from "./blocks";
+import { automationsBase, inWs } from "./scope";
 
 // Automations reads, as the signed-in person (RLS: members of the workspace;
 // staff for staff automations). While Jeremy checks the builder it's staff
@@ -26,26 +29,34 @@ export type AutomationDraft = {
   workspace: { id: string | null; name: string };
 };
 
-/** The preview is for Redial staff until Jeremy opens it up. Returns the workspace in use. */
-export async function automationsAccess(): Promise<{ workspaceId: string; workspaceName: string }> {
+export type AutomationsScope = { workspaceId: string | null; workspaceName: string; base: string };
+
+/**
+ * Whose automations: under /admin, Redial staff's own (workspace_id null, on
+ * the staff CRM, with comms permissions); elsewhere the workspace picked for
+ * the CRM. The workspace side is a staff preview until Jeremy opens it up.
+ */
+export async function automationsAccess(): Promise<AutomationsScope> {
+  const scope = await crmScope();
+  if (scope.staff) {
+    await requireStaff("comms.view");
+    return { workspaceId: null, workspaceName: "Redial (staff)", base: automationsBase(null) };
+  }
   await requireUser();
   const supabase = await createClient();
   if (!(await isStaff(supabase))) notFound();
-  const scope = await crmScope();
-  if (scope.staff) notFound();
   const ws = (await listWorkspaces()).find((w) => w.id === scope.workspaceId);
-  return { workspaceId: scope.workspaceId, workspaceName: ws?.name ?? "Workspace" };
+  return { workspaceId: scope.workspaceId, workspaceName: ws?.name ?? "Workspace", base: automationsBase(scope.workspaceId) };
 }
 
 type Doc = { settings?: { description?: string }; nodes?: { type?: string }[] };
 const CHANNEL_OF: Record<string, string> = { send_email: "Email", email_team: "Email", send_sms: "SMS", sms_team: "SMS", booking_link: "SMS", ai_call: "Voice", call_bridge: "Voice", send_to_tree: "Voice", video_meeting: "Video", ai_write: "AI", ai_classify: "AI", ai_summarize: "AI" };
 
-export async function myAutomations(workspaceId: string): Promise<AutomationSummary[]> {
+export async function myAutomations(workspaceId: string | null): Promise<AutomationSummary[]> {
   const supabase = await createClient();
   const user = await getUser();
-  const { data } = await supabase.from("automations")
-    .select("id, name, status, owner_id, draft, draft_updated_at, published:automation_versions!automations_published_version_fk(version)")
-    .eq("workspace_id", workspaceId).order("draft_updated_at", { ascending: false }).limit(300);
+  const { data } = await inWs(supabase.from("automations")
+    .select("id, name, status, owner_id, draft, draft_updated_at, published:automation_versions!automations_published_version_fk(version)"), workspaceId).order("draft_updated_at", { ascending: false }).limit(300);
   return (data ?? []).map((a) => {
     const doc = (a.draft ?? {}) as Doc;
     const types = (doc.nodes ?? []).map((n) => n.type ?? "");
@@ -78,8 +89,30 @@ export async function automationForEditing(id: string): Promise<AutomationDraft 
   };
 }
 
-/** What the block pickers can choose from, in this automation's workspace. */
-export async function builderChoices(workspaceId: string, selfId: string): Promise<Choices> {
+/** What the block pickers can choose from in a staff automation: Redial's number, staff templates, staff, staff Plans. */
+async function staffChoices(selfId: string): Promise<Choices> {
+  const supabase = await createClient();
+  const [number, templates, staff, plans, autos] = await Promise.all([
+    phoneNumber().catch(() => null),
+    supabase.from("email_templates").select("id, name").eq("status", "active").order("name").limit(300),
+    supabase.rpc("crm_staff"),
+    supabase.from("plans").select("id, name").is("workspace_id", null).eq("status", "active").order("name").limit(200),
+    supabase.from("automations").select("id, name").is("workspace_id", null).neq("id", selfId).order("name").limit(200),
+  ]);
+  return {
+    line: [{ value: "platform", label: `Redial's number${number ? ` · ${number}` : ""}` }],
+    emailTemplate: (templates.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+    agent: [], callTree: [],
+    member: ((staff.data ?? []) as { user_id: string; name: string }[]).map((p) => ({ value: p.user_id, label: p.name })),
+    stage: STAGE_ORDER.map((s) => ({ value: s, label: STAGES[s].label })),
+    plan: (plans.data ?? []).map((p) => ({ value: p.id, label: p.name })),
+    automation: (autos.data ?? []).map((x) => ({ value: x.id, label: x.name })),
+  };
+}
+
+/** What the block pickers can choose from, in this automation's workspace (or staff's). */
+export async function builderChoices(workspaceId: string | null, selfId: string): Promise<Choices> {
+  if (!workspaceId) return staffChoices(selfId);
   const supabase = await createClient();
   const me = (await getUser())?.id ?? "";
   const [lines, templates, agents, trees, members, plans, autos] = await Promise.all([
@@ -144,10 +177,10 @@ export async function automationPeople(automationId: string, labels: Record<stri
 export type ContactHit = { id: string; name: string; detail: string };
 
 /** Contacts and leads in the workspace matching a name, email or phone. */
-export async function searchContacts(workspaceId: string, q: string): Promise<ContactHit[]> {
+export async function searchContacts(workspaceId: string | null, q: string): Promise<ContactHit[]> {
   const supabase = await createClient();
   const term = q.replace(/[,()%*\\]/g, " ").trim().slice(0, 60);
-  let query = supabase.from("crm_contacts").select("id, first_name, last_name, email, phone, role").eq("workspace_id", workspaceId).order("first_name").limit(20);
+  let query = inWs(supabase.from("crm_contacts").select("id, first_name, last_name, email, phone, role"), workspaceId).order("first_name").limit(20);
   // Every word has to match a name, email, phone or company ("Ana Diaz" finds first + last).
   for (const word of term.split(/\s+/).filter(Boolean).slice(0, 4)) {
     query = query.or(["first_name", "last_name", "email", "phone", "company_name"].map((f) => `${f}.ilike.%${word}%`).join(","));
@@ -160,24 +193,24 @@ export async function searchContacts(workspaceId: string, q: string): Promise<Co
 }
 
 export type PendingApproval = {
-  id: string; automationName: string; contactId: string | null; contactName: string; message: string; mine: boolean;
+  id: string; automationName: string; contactId: string | null; contactUrl: string | null; contactName: string; message: string; mine: boolean;
   draft: { via: "sms" | "email"; subject: string; body: string } | null; createdAt: string; expiresAt: string;
 };
 
-/** Approvals waiting on me, or anyone's in this workspace (RLS: approvers and people who can see its automations). */
-export async function pendingApprovals(workspaceId: string): Promise<PendingApproval[]> {
+/** Approvals waiting in this workspace's (or staff's) automations; "mine" marks the ones asking me. */
+export async function pendingApprovals(workspaceId: string | null): Promise<PendingApproval[]> {
   const supabase = await createClient();
   const me = (await getUser())?.id ?? "";
-  const { data } = await supabase.from("automation_approvals")
+  const { data } = await inWs(supabase.from("automation_approvals")
     .select("id, approver_id, message, draft, created_at, expires_at, contact_id, automation:automations(name), contact:crm_contacts(first_name, last_name, phone)")
-    .eq("status", "pending").gt("expires_at", new Date().toISOString())
-    .or(`approver_id.eq.${me},workspace_id.eq.${workspaceId}`).order("created_at").limit(100);
+    .eq("status", "pending").gt("expires_at", new Date().toISOString()), workspaceId).order("created_at").limit(100);
   return (data ?? []).map((r) => {
     const a = r.automation as unknown as { name: string } | null;
     const c = r.contact as unknown as { first_name: string | null; last_name: string | null; phone: string | null } | null;
     const d = r.draft as PendingApproval["draft"];
     return {
       id: r.id, automationName: a?.name ?? "Automation", contactId: r.contact_id, mine: r.approver_id === me,
+      contactUrl: r.contact_id ? `${workspaceId ? "" : "/admin"}/contacts/${r.contact_id}` : null,
       contactName: [c?.first_name, c?.last_name].filter(Boolean).join(" ") || c?.phone || "A contact",
       message: r.message, draft: d ? { via: d.via, subject: d.subject ?? "", body: d.body ?? "" } : null, createdAt: r.created_at, expiresAt: r.expires_at,
     };

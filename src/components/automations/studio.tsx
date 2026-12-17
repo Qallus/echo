@@ -25,6 +25,7 @@ import { BLOCK_TYPES, notRunning, type BlockType } from "@/lib/automations/block
 import { layout, newBlock, starter } from "@/lib/automations/build";
 import type { AutomationDraft, Choices } from "@/lib/automations/data";
 import { automationSchema, validateAutomation, type Automation } from "@/lib/automations/schema";
+import { automationsBase } from "@/lib/automations/scope";
 import { cn } from "@/lib/utils";
 
 // Automations: block library, canvas and settings for one automation, with
@@ -167,7 +168,7 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
     <ChoicesProvider value={choices}>
     <div className="flex h-[calc(100dvh-2.875rem)] flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b px-4 py-2.5">
-        <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href="/automations" aria-label="All automations" />}><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={automationsBase(initial.workspace.id)} aria-label="All automations" />}><ArrowLeft /></Button>
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">Automations · {initial.workspace.name} · {state}</p>
           <p className="truncate font-semibold">{auto.name || "Untitled automation"}</p>
@@ -212,7 +213,9 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
 
       <div className="flex flex-wrap items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-xs">
         <span className="font-semibold">Preview</span>
-        <span className="text-muted-foreground">Live automations really send: emails, texts, alerts and CRM changes. Use Test to try one on yourself first. Only Redial staff can see this page.</span>
+        <span className="text-muted-foreground">{scope === "staff"
+          ? "Admin automations run on Redial's own CRM: they text from Redial's number and email as Redial. Live ones really send, so use Test to try one on yourself first."
+          : "Live automations really send: emails, texts, alerts and CRM changes. Use Test to try one on yourself first. Only Redial staff can see this page."}</span>
       </div>
 
       {(restore || notice || save === "conflict") && (

@@ -116,3 +116,12 @@ test("AI results fill {{ai.*}} merge fields", () => {
   const c = { ...ctx(), vars: { "ai.summary": "Wants a quote.", "ai.message": "Hi Ana!", offer: "10%" } };
   assert.equal(renderText("{{ai.summary}} / {{ai.message}} / {{var.offer}} / {{ai.nope}}", c), "Wants a quote. / Hi Ana! / 10% / ");
 });
+
+test("staff triggers: waitlist, sign-up and the purchase event chosen", () => {
+  assert.ok(triggerMatches({ type: "trigger.waitlist", config: {} }, { kind: "waitlist_joined", data: {} }));
+  assert.ok(triggerMatches({ type: "trigger.signup", config: {} }, { kind: "signup", data: { email: "a@b.co" } }));
+  assert.ok(!triggerMatches({ type: "trigger.signup", config: {} }, { kind: "lead_created", data: {} }));
+  assert.ok(triggerMatches({ type: "trigger.purchase", config: { event: "paid" } }, { kind: "purchase", data: { event: "paid" } }));
+  assert.ok(triggerMatches({ type: "trigger.purchase", config: { event: "canceled" } }, { kind: "purchase", data: { event: "canceled" } }));
+  assert.ok(!triggerMatches({ type: "trigger.purchase", config: { event: "started" } }, { kind: "purchase", data: { event: "paid" } }));
+});

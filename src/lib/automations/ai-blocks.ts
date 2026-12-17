@@ -32,13 +32,19 @@ async function senderLines(rt: Runtime): Promise<string[]> {
 /** The contact's recent history, newest last, as plain lines for a prompt. */
 export async function contactHistory(rt: Runtime): Promise<string> {
   const phone = e164(rt.person.phone);
-  const lines = phone ? await senderLines(rt) : [];
+  // Staff automations: Redial's own number (texts with no line) and staff email.
+  const staff = !rt.ws;
+  const lines = phone && !staff ? await senderLines(rt) : [];
+  const acts0 = rt.db.from("crm_activities").select("kind, subject, body, ai_summary, direction, created_at").eq("contact_id", rt.person.id);
   const [acts, texts, emails, calls] = await Promise.all([
-    rt.db.from("crm_activities").select("kind, subject, body, ai_summary, direction, created_at").eq("workspace_id", rt.ws).eq("contact_id", rt.person.id).order("created_at", { ascending: false }).limit(12),
-    phone && lines.length
-      ? rt.db.from("phone_messages").select("direction, body, created_at").in("line_id", lines).or(`from_number.eq.${phone},to_number.eq.${phone}`).order("created_at", { ascending: false }).limit(15)
+    (rt.ws ? acts0.eq("workspace_id", rt.ws) : acts0.is("workspace_id", null)).order("created_at", { ascending: false }).limit(12),
+    phone && (staff || lines.length)
+      ? (staff ? rt.db.from("phone_messages").select("direction, body, created_at").is("line_id", null) : rt.db.from("phone_messages").select("direction, body, created_at").in("line_id", lines))
+        .or(`from_number.eq.${phone},to_number.eq.${phone}`).order("created_at", { ascending: false }).limit(15)
       : Promise.resolve({ data: [] }),
-    rt.db.from("workspace_emails").select("subject, body, created_at").eq("workspace_id", rt.ws).eq("contact_id", rt.person.id).order("created_at", { ascending: false }).limit(5),
+    staff
+      ? rt.db.from("email_sends").select("subject, body:status, created_at").eq("contact_id", rt.person.id).order("created_at", { ascending: false }).limit(5)
+      : rt.db.from("workspace_emails").select("subject, body, created_at").eq("workspace_id", rt.ws!).eq("contact_id", rt.person.id).order("created_at", { ascending: false }).limit(5),
     phone && lines.length
       ? rt.db.from("redial_calls").select("direction, status, summary, created_at").in("line_id", lines).or(`from_number.eq.${phone},to_number.eq.${phone}`).not("summary", "is", null).order("created_at", { ascending: false }).limit(5)
       : Promise.resolve({ data: [] }),
