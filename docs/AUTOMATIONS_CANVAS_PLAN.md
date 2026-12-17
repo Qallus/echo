@@ -285,7 +285,12 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
 5. **AI blocks, Build with AI, starters.** *(built; Build with AI and the starters came with step 1 and now include these blocks)*
    - AI writes a message (send now, save as `{{ai.message}}`, or ask for approval first: the draft can be edited before it's sent), AI sorts the reply (the reply that started or woke them, else their latest text) and AI summary (`{{ai.summary}}`, plus a note when chosen). They use Redial's AI key and read only this workspace's CRM and the publisher's own lines.
    - Approval: `automation_approvals`, decided with `automation_decide()` from the Approvals sheet on the Automations page (the notification links to it). AI-written texts sent without approval follow the marketing rules (quiet hours, daily cap, STOP line).
-6. **Connector tools for Claude and ChatGPT**, including the missing Call Tree tools.
+6. **Connector tools for Claude and ChatGPT**, including the missing Call Tree tools. *(built; automation tools are staff-only while automations are in preview)*
+   - Read: `automation_blocks` (blocks, outputs, settings, merge fields, starters), `automation_list`, `automation_get`, `automation_runs`, `automation_approvals`.
+   - Draft edits (never live until published): `automation_create` (starter, full definition, or a plain-language request through Build with AI), `automation_set_definition`, `automation_add_block`, `automation_update_block`, `automation_connect`, `automation_delete_block`, `automation_validate`. Each save checks the draft revision and returns problems and the page link.
+   - Confirm first (preview, then `confirm_action`): `automation_publish`, `automation_pause` / `automation_resume`, `automation_enroll`, `automation_test` (same test mode as the page) and `automation_approval_decide`.
+   - Call Trees: `call_tree_blocks`, `call_tree_create` (blank, sample, outbound job or full definition), `call_tree_add_block`, `call_tree_connect`, `call_tree_delete_block`, joining the existing get, update-block, set-voice and publish tools.
+   - The page and the connector share one code path (`src/lib/automations/ops.ts` for publish checks, test runs and Build with AI; the pure edit functions in `build.ts`).
 7. **Admin:** staff triggers, conversion of old rules and email automations, cross-workspace view, Insights.
 8. **Become the all-in-one builder** (only after Jeremy's sign-off):
    - add the live-call (IVR) blocks and inbound/outbound AI voice agent blocks to the registry

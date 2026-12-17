@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import { automationsAccess } from "./data";
 import { createClient } from "@/lib/supabase/server";
 import { STARTERS, starter, type StarterId } from "./build";
-import { automationSchema, canPublish, validateAutomation } from "./schema";
-import { BLOCKS, notRunning } from "./blocks";
+import { automationSchema } from "./schema";
+import { BLOCKS } from "./blocks";
+import { publishProblem, testAs } from "./ops";
 import { automationPeople, searchContacts, type ContactHit, type EnrolledPerson } from "./data";
-import { testRun, type TestLine } from "./engine";
-import type { Person } from "./run-blocks";
-import { getMyProfile, getUser } from "@/lib/data";
+import type { TestLine } from "./engine";
+import { getUser } from "@/lib/data";
 
 // Automations edits, as the signed-in person (RLS decides who can edit).
 
@@ -68,11 +68,8 @@ export async function publishAutomation(id: string, note: string): Promise<R<{ v
   const supabase = await createClient();
   const { data: a } = await supabase.from("automations").select("draft, workspace_id").eq("id", id).maybeSingle();
   if (!a) return { error: "This automation was deleted, or you no longer have access." };
-  const { issues } = validateAutomation(a.draft, a.workspace_id ? "workspace" : "staff");
-  if (!canPublish(issues)) return { error: `Fix ${issues.filter((i) => i.level === "error").length} problem(s) first (see Issues).` };
-  // Blocks marked Soon would stop people mid-flow, so they can't go live yet.
-  const soon = [...new Set(automationSchema.parse(a.draft).nodes.map((n) => notRunning(n)).filter((x): x is string => Boolean(x)))];
-  if (soon.length) return { error: `${soon.join(", ")} ${soon.length === 1 ? "isn't" : "aren't"} running yet. Change or remove ${soon.length === 1 ? "it" : "them"} to publish.` };
+  const problem = publishProblem(a.draft, a.workspace_id);
+  if (problem) return { error: problem };
   const { data: version, error } = await supabase.rpc("automation_publish", { p_automation: id, p_note: note.trim().slice(0, 300) });
   if (error) return { error: "Couldn't publish." };
   revalidatePath(`/automations/${id}`);
@@ -161,37 +158,9 @@ export async function removePerson(id: string, enrollmentId: string): Promise<R<
  */
 export async function testAutomation(id: string, draft: unknown, contactId: string | null): Promise<R<{ lines?: TestLine[] }>> {
   await automationsAccess();
-  const supabase = await createClient();
-  const a = await workspaceOf(id);
-  if (!a) return { error: "This automation was deleted, or you no longer have access." };
-  if (!a.workspace_id) return { error: "Staff automations can't be tested yet." };
-  const { automation, issues } = validateAutomation(draft, "workspace");
-  if (!automation || !canPublish(issues)) return { error: `Fix ${issues.filter((i) => i.level === "error").length} problem(s) first (see Issues).` };
-
-  const [user, profile] = await Promise.all([getUser(), getMyProfile()]);
+  const user = await getUser();
   if (!user) return { error: "Sign in again." };
-  const { data: channel } = await supabase.from("notification_channels").select("address").eq("user_id", user.id).eq("kind", "sms").not("verified_at", "is", null).limit(1).maybeSingle();
-  const phone = channel?.address ?? profile.phone ?? null;
-  const name = profile.fullName || user.email || "You";
-  const tester = { id: user.id, name, email: user.email ?? null, phone };
-
-  let person: Person;
-  let dealId: string | null = null;
-  if (contactId) {
-    const { data: c } = await supabase.from("crm_contacts").select("id, first_name, last_name, email, phone, company_name, tags, lead_status, role, state, source, owner_id, workspace_id")
-      .eq("id", contactId).eq("workspace_id", a.workspace_id).maybeSingle();
-    if (!c) return { error: "That contact isn't in this workspace." };
-    person = { ...(c as Person), tags: (c.tags as string[] | null) ?? [] };
-    const { data: deal } = await supabase.from("crm_deals").select("id").eq("contact_id", contactId).eq("workspace_id", a.workspace_id).order("updated_at", { ascending: false }).limit(1).maybeSingle();
-    dealId = deal?.id ?? null;
-  } else {
-    const [first, ...rest] = name.split(" ");
-    person = {
-      id: "test", first_name: first, last_name: rest.join(" ") || null, email: tester.email, phone, company_name: null, tags: [],
-      lead_status: null, role: "lead", state: null, source: null, owner_id: user.id, workspace_id: a.workspace_id,
-    };
-  }
-  return { lines: await testRun(supabase, { def: automation, ws: a.workspace_id, automationId: id, tester, person, dealId }) };
+  return testAs(await createClient(), { id: user.id, email: user.email ?? null }, id, draft, contactId);
 }
 
 /** Approve or decline a waiting Approval (or an AI-written message, maybe edited first). */

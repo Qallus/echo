@@ -1,5 +1,5 @@
 import { BLOCKS, isTrigger, type BlockType } from "./blocks.ts";
-import { AUTOMATION_SCHEMA, defaultConfig, settingsSchema, type Automation, type AutoNode } from "./schema.ts";
+import { AUTOMATION_SCHEMA, defaultConfig, outputsOf, settingsSchema, type Automation, type AutoNode } from "./schema.ts";
 
 // Making blocks and automations: new block ids, the Tidy up layout, a blank
 // automation and the starters. Pure (unit-tested).
@@ -144,4 +144,61 @@ export function starter(id: StarterId, name: string): Automation {
     ]);
     default: return make(name, [{ id: "added", type: "trigger.manual" }]);
   }
+}
+
+// ---- Block edits (the Redial connector's automation_* tools) ----
+// Each returns the changed automation, or throws an Error whose message is
+// written for the person (the tools pass it on).
+
+/** Add a block, optionally connected from another block's output (what that output pointed to follows the new block). */
+export function addBlock(a: Automation, type: BlockType, opts: { label?: string; config?: Record<string, unknown>; after?: { blockId: string; output: string } } = {}): { automation: Automation; block: AutoNode } {
+  const from = opts.after ? a.nodes.find((n) => n.id === opts.after!.blockId) : undefined;
+  if (opts.after && !from) throw new Error(`No block "${opts.after.blockId}".`);
+  if (from && !outputsOf(from).includes(opts.after!.output)) throw new Error(`"${from.id}" has no output "${opts.after!.output}". Its outputs: ${outputsOf(from).join(", ") || "none"}.`);
+  const bottom = Math.max(0, ...a.nodes.map((n) => n.pos[1]));
+  const block = newBlock(type, a.nodes.map((n) => n.id), from ? [from.pos[0], from.pos[1] + 140] : [0, bottom + 140]);
+  block.config = { ...defaultConfig(type), ...(opts.config ?? {}) };
+  if (opts.label) block.label = opts.label;
+  const nodes = a.nodes.map((n) => {
+    if (!from || n.id !== from.id) return n;
+    const was = n.next[opts.after!.output];
+    const first = outputsOf(block)[0];
+    if (was && first && !isTrigger(type)) block.next = { [first]: was };
+    return { ...n, next: { ...n.next, [opts.after!.output]: block.id } };
+  });
+  if (from && isTrigger(type)) throw new Error("Nothing can connect into a trigger.");
+  return { automation: { ...a, nodes: [...nodes, block] }, block };
+}
+
+/** Change a block's label and settings (null resets a setting); outputs that no longer exist lose their connection. */
+export function updateBlock(a: Automation, blockId: string, label?: string, config?: Record<string, unknown>): { automation: Automation; block: AutoNode } {
+  const node = a.nodes.find((n) => n.id === blockId);
+  if (!node) throw new Error(`No block "${blockId}".`);
+  const defaults = defaultConfig(node.type);
+  const merged: Record<string, unknown> = { ...node.config };
+  for (const [k, v] of Object.entries(config ?? {})) merged[k] = v === null ? defaults[k] : v;
+  const block: AutoNode = { ...node, label: label ?? node.label, config: merged };
+  const outs = outputsOf(block);
+  block.next = Object.fromEntries(Object.entries(node.next).filter(([o]) => outs.includes(o)));
+  return { automation: { ...a, nodes: a.nodes.map((n) => (n.id === blockId ? block : n)) }, block };
+}
+
+/** Point an output at a block, or disconnect it (to undefined). */
+export function connectBlocks(a: Automation, fromId: string, output: string, toId?: string): Automation {
+  const from = a.nodes.find((n) => n.id === fromId);
+  if (!from) throw new Error(`No block "${fromId}".`);
+  if (!outputsOf(from).includes(output)) throw new Error(`"${fromId}" has no output "${output}". Its outputs: ${outputsOf(from).join(", ") || "none"}.`);
+  const to = toId ? a.nodes.find((n) => n.id === toId) : undefined;
+  if (toId && !to) throw new Error(`No block "${toId}".`);
+  if (to && isTrigger(to.type)) throw new Error("Nothing can connect into a trigger.");
+  const next = { ...from.next };
+  if (to) next[output] = to.id; else delete next[output];
+  return { ...a, nodes: a.nodes.map((n) => (n.id === fromId ? { ...n, next } : n)) };
+}
+
+/** Remove a block; outputs that pointed at it are disconnected. */
+export function removeBlock(a: Automation, blockId: string): Automation {
+  if (!a.nodes.some((n) => n.id === blockId)) throw new Error(`No block "${blockId}".`);
+  if (a.nodes.length === 1) throw new Error("An automation needs at least one block.");
+  return { ...a, nodes: a.nodes.filter((n) => n.id !== blockId).map((n) => ({ ...n, next: Object.fromEntries(Object.entries(n.next).filter(([, to]) => to !== blockId)) })) };
 }

@@ -2,7 +2,9 @@ import "server-only";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { publishCallTree } from "@/lib/flows/publish";
-import { validateFlow, type Flow } from "@/lib/flows/schema";
+import { BLOCKS, BLOCK_TYPES, FLOW_SCHEMA, blockFits, flowKind, outputsOf, validateFlow, type BlockType, type Flow } from "@/lib/flows/schema";
+import { CATEGORIES, DEFAULT_CONFIG, DESCRIPTIONS, layoutFlow, newNode, outboundStarter, sampleFlow, starterFlow } from "@/lib/flows/blocks";
+import { OUTBOUND_JOBS, isOutboundJob } from "@/lib/outbound/types";
 import { GEMINI_VOICES, XAI_VOICES } from "@/lib/flows/voices";
 import { saveStudioFile } from "@/lib/studio/save";
 import { synthesize } from "@/lib/studio/tts";
@@ -18,6 +20,8 @@ import { check, id } from "./shared";
 // words, label or settings; call_tree_set_voice: the AI voice (xAI or
 // Gemini). call_tree_publish (confirm): goes live on the chosen lines and
 // makes the voice clips. call_tree_calls: recent calls with every step.
+// call_tree_blocks / _create / _add_block / _connect / _delete_block: build
+// and edit a tree's draft block by block (like the builder).
 // studio_voice_generate: a new Sound Studio clip in an AI voice. Clips
 // themselves are the studio_clip resource; extensions are redial_extension.
 
@@ -92,6 +96,112 @@ export function registerCallTreeTools(server: McpServer, ctx: McpContext) {
     if (!flow) throw new ToolError(`That change isn't valid: ${issues.filter((i) => i.level === "error").map((i) => i.message).slice(0, 3).join("; ")}`);
     await saveDraft(ctx, flow_id, f.draft_rev, flow);
     return { targetId: flow_id, data: { updated: block_id, issues, note: "Saved to the draft. Publish with call_tree_publish." } };
+  });
+
+  defineTool(server, ctx, "call_tree_blocks", {
+    ...base, risk: "read", title: "Call tree blocks",
+    description: "Every Call Tree block type: what it does, its outputs, its default settings, and whether it fits inbound trees (answering a line), outbound trees (AI Voice Agent scripts) or both. Read before adding blocks.",
+    inputSchema: z.object({}),
+  }, async () => ({
+    data: {
+      format: '{"schema":1,"name":"...","settings":{"timezone":"America/Phoenix","recording":"off","onUnconnected":"ai_or_voicemail"},"start":"incoming","nodes":[{"id":"incoming","type":"trigger.call","label":"","config":{},"next":{"next":"greeting"}}]}',
+      categories: CATEGORIES.map((c) => ({ title: c.title, types: c.types })),
+      blocks: BLOCK_TYPES.map((t) => ({
+        type: t, label: BLOCKS[t].label, description: DESCRIPTIONS[t], outputs: BLOCKS[t].outs, defaults: DEFAULT_CONFIG[t],
+        fits: blockFits(t, "inbound") && blockFits(t, "outbound") ? "both" : blockFits(t, "inbound") ? "inbound" : "outbound",
+        dynamic_outputs: t === "gather" ? "one per menu option (config.options[].out)" : t === "split" ? "one per rule (config.rules[].out)" : t === "ai" ? "one per intent (config.intents[].out)" : undefined,
+      })),
+      starters: ["blank", "sample", ...OUTBOUND_JOBS.map((j) => j.id)],
+    },
+  }));
+
+  defineTool(server, ctx, "call_tree_create", {
+    ...base, risk: "write", title: "Create a call tree",
+    description: `Create a call tree as a draft (it answers nothing until call_tree_publish). from: blank (greets the caller, then hangs up), sample (a menu with sales, support and voicemail), or an outbound job for an AI Voice Agent script (${OUTBOUND_JOBS.map((j) => j.id).join(", ")}). Or give definition (the full JSON, see call_tree_blocks).`,
+    inputSchema: z.object({ name: z.string().trim().min(1).max(80), from: z.string().max(40).default("blank"), definition: z.record(z.string(), z.unknown()).optional() }),
+  }, async ({ name, from, definition }) => {
+    let draft: Flow;
+    if (definition) {
+      const { flow, issues } = validateFlow({ ...definition, schema: FLOW_SCHEMA, name });
+      if (!flow) throw new ToolError(`That definition isn't valid: ${issues.slice(0, 3).map((i) => i.message).join("; ")}`);
+      draft = layoutFlow(flow);
+    } else if (isOutboundJob(from)) draft = outboundStarter(name, from);
+    else if (from === "sample") draft = sampleFlow(name);
+    else if (from === "blank") draft = starterFlow(name);
+    else throw new ToolError("from must be blank, sample or an outbound job (see call_tree_blocks).");
+    const newId = crypto.randomUUID();
+    const { error } = await ctx.supabase.from("call_flows").insert({ id: newId, name, draft, kind: flowKind(draft) });
+    check(error);
+    return { targetId: newId, data: { id: newId, name, kind: flowKind(draft), draft, issues: validateFlow(draft).issues } };
+  });
+
+  defineTool(server, ctx, "call_tree_add_block", {
+    ...base, risk: "write", title: "Add a call tree block",
+    description: "Add one block to a call tree's draft, with settings merged over its defaults (call_tree_blocks). Give after {block_id, output} to connect it from an existing block's output; what that output pointed to then follows the new block's first output.",
+    inputSchema: z.object({
+      flow_id: id("Call tree"), type: z.enum(BLOCK_TYPES as [BlockType, ...BlockType[]]), label: z.string().trim().max(80).optional(), config: z.record(z.string(), z.unknown()).optional(),
+      after: z.object({ block_id: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), output: z.string().max(40).default("next") }).optional(),
+    }),
+  }, async ({ flow_id, type, label, config, after }) => {
+    const f = await loadTree(ctx, flow_id);
+    const draft = f.draft as Flow;
+    const kind = flowKind(draft);
+    if (type.startsWith("trigger.")) throw new ToolError("A call tree has exactly one starting block already.");
+    if (!blockFits(type, kind)) throw new ToolError(`${BLOCKS[type].label} can't be used in an ${kind} call tree.`);
+    const from = after ? draft.nodes.find((n) => n.id === after.block_id) : undefined;
+    if (after && !from) throw new ToolError(`No block "${after.block_id}". call_tree_get lists the blocks.`);
+    if (from && !outputsOf(from).includes(after!.output)) throw new ToolError(`"${after!.block_id}" has no output "${after!.output}". Its outputs: ${outputsOf(from).join(", ")}.`);
+    const bottom = Math.max(0, ...draft.nodes.map((n) => n.pos[1]));
+    const node = newNode(type, draft.nodes.map((n) => n.id), from ? [from.pos[0], from.pos[1] + 140] : [0, bottom + 140]);
+    node.config = { ...node.config, ...(config ?? {}) };
+    if (label) node.label = label;
+    const nodes = draft.nodes.map((n) => {
+      if (!from || n.id !== from.id) return n;
+      const was = n.next[after!.output];
+      const first = outputsOf(node)[0];
+      if (was && first) node.next = { [first]: was };
+      return { ...n, next: { ...n.next, [after!.output]: node.id } };
+    });
+    const { flow, issues } = validateFlow({ ...draft, nodes: [...nodes, node] });
+    if (!flow) throw new ToolError(`That block isn't valid: ${issues.filter((i) => i.level === "error").map((i) => i.message).slice(0, 3).join("; ")}`);
+    await saveDraft(ctx, flow_id, f.draft_rev, flow);
+    return { targetId: flow_id, data: { added: node.id, outputs: outputsOf(node), issues, note: "Saved to the draft. Publish with call_tree_publish." } };
+  });
+
+  defineTool(server, ctx, "call_tree_connect", {
+    ...base, risk: "write", title: "Connect call tree blocks",
+    description: "Point one block's output at another block (to_block), or disconnect it (to_block omitted). Unconnected outputs follow the tree's fallback (AI receptionist or voicemail).",
+    inputSchema: z.object({ flow_id: id("Call tree"), from_block: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), output: z.string().max(40).default("next"), to_block: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).optional() }),
+  }, async ({ flow_id, from_block, output, to_block }) => {
+    const f = await loadTree(ctx, flow_id);
+    const draft = f.draft as Flow;
+    const from = draft.nodes.find((n) => n.id === from_block);
+    if (!from) throw new ToolError(`No block "${from_block}".`);
+    if (!outputsOf(from).includes(output)) throw new ToolError(`"${from_block}" has no output "${output}". Its outputs: ${outputsOf(from).join(", ")}.`);
+    if (to_block && !draft.nodes.some((n) => n.id === to_block)) throw new ToolError(`No block "${to_block}".`);
+    if (to_block === draft.start) throw new ToolError("Nothing can connect into the starting block.");
+    const next = { ...from.next };
+    if (to_block) next[output] = to_block; else delete next[output];
+    const { flow, issues } = validateFlow({ ...draft, nodes: draft.nodes.map((n) => (n.id === from_block ? { ...n, next } : n)) });
+    if (!flow) throw new ToolError(`That change isn't valid: ${issues.filter((i) => i.level === "error").map((i) => i.message).slice(0, 3).join("; ")}`);
+    await saveDraft(ctx, flow_id, f.draft_rev, flow);
+    return { targetId: flow_id, data: { [from_block]: next, issues } };
+  });
+
+  defineTool(server, ctx, "call_tree_delete_block", {
+    ...base, risk: "write", title: "Remove a call tree block",
+    description: "Remove a block from a call tree's draft (not the starting block). Outputs that pointed at it are disconnected. The published version keeps answering until you publish.",
+    inputSchema: z.object({ flow_id: id("Call tree"), block_id: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/) }),
+  }, async ({ flow_id, block_id }) => {
+    const f = await loadTree(ctx, flow_id);
+    const draft = f.draft as Flow;
+    if (block_id === draft.start) throw new ToolError("The starting block can't be removed.");
+    if (!draft.nodes.some((n) => n.id === block_id)) throw new ToolError(`No block "${block_id}".`);
+    const nodes = draft.nodes.filter((n) => n.id !== block_id).map((n) => ({ ...n, next: Object.fromEntries(Object.entries(n.next).filter(([, to]) => to !== block_id)) }));
+    const { flow, issues } = validateFlow({ ...draft, nodes });
+    if (!flow) throw new ToolError(`That change isn't valid: ${issues.filter((i) => i.level === "error").map((i) => i.message).slice(0, 3).join("; ")}`);
+    await saveDraft(ctx, flow_id, f.draft_rev, flow);
+    return { targetId: flow_id, data: { removed: block_id, issues } };
   });
 
   defineTool(server, ctx, "call_tree_set_voice", {
