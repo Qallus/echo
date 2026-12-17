@@ -21,7 +21,9 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "sh
 const STATUS: Record<AutomationSummary["status"], { label: string; variant: "default" | "secondary" | "outline" }> = {
   live: { label: "Live", variant: "default" }, paused: { label: "Paused", variant: "outline" }, draft: { label: "Draft", variant: "secondary" },
 };
-const statusBadge = (a: AutomationSummary) => <Badge variant={STATUS[a.status].variant}>{STATUS[a.status].label}{a.publishedVersion ? ` · v${a.publishedVersion}` : ""}</Badge>;
+const statusBadge = (a: AutomationSummary) => a.disabledReason
+  ? <Badge variant="destructive" title={`Turned off by Redial: ${a.disabledReason}`}>Turned off by Redial</Badge>
+  : <Badge variant={STATUS[a.status].variant}>{STATUS[a.status].label}{a.publishedVersion ? ` · v${a.publishedVersion}` : ""}</Badge>;
 const channels = (a: AutomationSummary) => (
   <span className="flex flex-wrap gap-1.5">{a.channels.length ? a.channels.map((c) => <Badge key={c} variant="outline">{c}</Badge>) : <span className="text-xs text-muted-foreground">No messages yet</span>}</span>
 );

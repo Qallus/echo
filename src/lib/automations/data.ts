@@ -21,12 +21,15 @@ export type Choices = Record<Source, Option[]>;
 export type AutomationSummary = {
   id: string; name: string; description: string; status: "draft" | "live" | "paused"; mine: boolean;
   updatedAt: string; publishedVersion: number | null; blocks: number; triggers: string[]; channels: string[];
+  /** Why Redial staff turned it off (it can't go live until they lift it). */
+  disabledReason: string | null;
 };
 export type AutomationVersion = { version: number; note: string | null; publishedAt: string; current: boolean };
 export type AutomationDraft = {
   id: string; name: string; draft: unknown; rev: number; updatedAt: string; status: "draft" | "live" | "paused";
   publishedVersion: number | null; published: unknown; versions: AutomationVersion[]; mine: boolean;
   workspace: { id: string | null; name: string };
+  disabledReason: string | null;
 };
 
 export type AutomationsScope = { workspaceId: string | null; workspaceName: string; base: string };
@@ -56,7 +59,7 @@ export async function myAutomations(workspaceId: string | null): Promise<Automat
   const supabase = await createClient();
   const user = await getUser();
   const { data } = await inWs(supabase.from("automations")
-    .select("id, name, status, owner_id, draft, draft_updated_at, published:automation_versions!automations_published_version_fk(version)"), workspaceId).order("draft_updated_at", { ascending: false }).limit(300);
+    .select("id, name, status, owner_id, draft, draft_updated_at, disabled_at, disabled_reason, published:automation_versions!automations_published_version_fk(version)"), workspaceId).order("draft_updated_at", { ascending: false }).limit(300);
   return (data ?? []).map((a) => {
     const doc = (a.draft ?? {}) as Doc;
     const types = (doc.nodes ?? []).map((n) => n.type ?? "");
@@ -65,6 +68,7 @@ export async function myAutomations(workspaceId: string | null): Promise<Automat
       updatedAt: a.draft_updated_at, publishedVersion: (a.published as unknown as { version: number } | null)?.version ?? null, blocks: types.length,
       triggers: types.filter((t) => t.startsWith("trigger.")).map((t) => (BLOCKS as Record<string, { label: string }>)[t]?.label ?? t),
       channels: [...new Set(types.map((t) => CHANNEL_OF[t]).filter(Boolean))],
+      disabledReason: a.disabled_at ? a.disabled_reason ?? "No reason given" : null,
     };
   });
 }
@@ -73,7 +77,7 @@ export async function automationForEditing(id: string): Promise<AutomationDraft 
   const supabase = await createClient();
   const [{ data: a }, user] = await Promise.all([
     supabase.from("automations")
-      .select("id, name, workspace_id, owner_id, status, draft, draft_rev, draft_updated_at, published_version_id, published:automation_versions!automations_published_version_fk(version, definition)")
+      .select("id, name, workspace_id, owner_id, status, draft, draft_rev, draft_updated_at, published_version_id, disabled_at, disabled_reason, published:automation_versions!automations_published_version_fk(version, definition)")
       .eq("id", id).maybeSingle(),
     getUser(),
   ]);
@@ -86,6 +90,7 @@ export async function automationForEditing(id: string): Promise<AutomationDraft 
     publishedVersion: published?.version ?? null, published: published?.definition ?? null, mine: a.owner_id === user?.id,
     versions: (versions ?? []).map((v) => ({ version: v.version, note: v.note, publishedAt: v.published_at, current: v.id === a.published_version_id })),
     workspace: { id: a.workspace_id, name: ws?.name ?? (a.workspace_id ? "Workspace" : "Redial (staff)") },
+    disabledReason: a.disabled_at ? a.disabled_reason ?? "No reason given" : null,
   };
 }
 
@@ -215,4 +220,79 @@ export async function pendingApprovals(workspaceId: string | null): Promise<Pend
       message: r.message, draft: d ? { via: d.via, subject: d.subject ?? "", body: d.body ?? "" } : null, createdAt: r.created_at, expiresAt: r.expires_at,
     };
   });
+}
+
+// ---- Insights (step 7b) ----
+
+export type InsightsNode = { node: string; type: string; done: number; skipped: number; failed: number };
+export type AutomationInsights = {
+  days: number; entered: number; active: number; done: number; exited: number; failed: number;
+  daily: { day: string; n: number }[]; nodes: InsightsNode[]; here: Record<string, number>;
+  reasons: { reason: string; status: "failed" | "exited"; n: number }[];
+};
+
+/** Counts for one automation over the last `days` (RLS: anyone who can see it). */
+export async function automationInsights(automationId: string, days: number): Promise<AutomationInsights | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("automation_insights", { p_automation: automationId, p_days: days });
+  if (error || !data) return null;
+  const d = data as Omit<AutomationInsights, "days">;
+  const n = (v: unknown) => Number(v) || 0;
+  return {
+    days, entered: n(d.entered), active: n(d.active), done: n(d.done), exited: n(d.exited), failed: n(d.failed),
+    daily: d.daily.map((x) => ({ day: x.day, n: n(x.n) })),
+    nodes: d.nodes.map((x) => ({ ...x, done: n(x.done), skipped: n(x.skipped), failed: n(x.failed) })),
+    here: Object.fromEntries(Object.entries(d.here ?? {}).map(([k, v]) => [k, n(v)])),
+    reasons: d.reasons.map((x) => ({ ...x, n: n(x.n) })),
+  };
+}
+
+// ---- Every automation on Redial, for staff (step 7b) ----
+
+export type AdminAutomationRow = {
+  id: string; name: string; workspaceId: string | null; workspaceName: string; ownerEmail: string | null; ownerName: string | null;
+  status: "draft" | "live" | "paused"; disabledAt: string | null; disabledReason: string | null; publishedVersion: number | null;
+  updatedAt: string; entered: number; active: number; failed: number; sent: number; stepFailures: number; lastRun: string | null;
+};
+
+type AdminListRow = {
+  id: string; name: string; workspace_id: string | null; workspace_name: string | null; owner_email: string | null; owner_name: string | null;
+  status: string; disabled_at: string | null; disabled_reason: string | null; published_version: number | null; updated_at: string;
+  entered: number; active: number; failed: number; sent: number; step_failures: number; last_run: string | null;
+};
+
+/** All automations, staff ones included, with 30-day counts (staff with workspaces.view). */
+export async function adminAutomations(days = 30): Promise<AdminAutomationRow[]> {
+  await requireStaff("workspaces.view");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("automation_admin_list", { p_days: days });
+  if (error) { console.error("[automations] admin list", error.message); return []; }
+  return ((data ?? []) as AdminListRow[]).map((r) => ({
+    id: r.id, name: r.name, workspaceId: r.workspace_id, workspaceName: r.workspace_id ? r.workspace_name ?? "Workspace" : "Redial (staff)",
+    ownerEmail: r.owner_email, ownerName: r.owner_name, status: r.status as AdminAutomationRow["status"], disabledAt: r.disabled_at,
+    disabledReason: r.disabled_reason, publishedVersion: r.published_version, updatedAt: r.updated_at,
+    entered: Number(r.entered), active: Number(r.active), failed: Number(r.failed), sent: Number(r.sent), stepFailures: Number(r.step_failures), lastRun: r.last_run,
+  }));
+}
+
+export type AdminAutomationDetail = {
+  id: string; name: string; status: string; workspaceName: string; ownerEmail: string | null;
+  disabledAt: string | null; disabledReason: string | null; disabledBy: string | null;
+  version: number | null; publishedAt: string | null; live: unknown; draft: unknown;
+  failures: { at: string; type: string; detail: string | null }[];
+};
+
+/** One automation for review: its live version, draft and recent failures. */
+export async function adminAutomation(id: string): Promise<AdminAutomationDetail | null> {
+  await requireStaff("workspaces.view");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("automation_admin_get", { p_automation: id });
+  if (error || !data) return null;
+  const d = data as Record<string, unknown>;
+  return {
+    id: String(d.id), name: String(d.name), status: String(d.status), workspaceName: d.workspace_id ? String(d.workspace_name ?? "Workspace") : "Redial (staff)",
+    ownerEmail: (d.owner_email as string) ?? null, disabledAt: (d.disabled_at as string) ?? null, disabledReason: (d.disabled_reason as string) ?? null,
+    disabledBy: (d.disabled_by as string) ?? null, version: (d.version as number) ?? null, publishedAt: (d.published_at as string) ?? null,
+    live: d.live ?? null, draft: d.draft ?? null, failures: (d.failures as AdminAutomationDetail["failures"]) ?? [],
+  };
 }

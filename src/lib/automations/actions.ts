@@ -7,13 +7,16 @@ import { STARTERS, starter, type StarterId } from "./build";
 import { automationSchema } from "./schema";
 import { BLOCKS } from "./blocks";
 import { publishProblem, testAs } from "./ops";
-import { automationPeople, searchContacts, type ContactHit, type EnrolledPerson } from "./data";
+import { automationInsights, automationPeople, searchContacts, type AutomationInsights, type ContactHit, type EnrolledPerson } from "./data";
 import type { TestLine } from "./engine";
 import { getUser } from "@/lib/data";
 
 // Automations edits, as the signed-in person (RLS decides who can edit).
 
 type R<T = object> = T & { error?: string };
+
+/** Redial staff turned it off for review (automation_admin_disable): say so instead of a generic error. */
+const turnedOff = (e: { message?: string } | null) => (e?.message?.startsWith("Redial turned this automation off") ? e.message : null);
 
 export async function createAutomation(name: string, from: StarterId = "blank"): Promise<R<{ id?: string }>> {
   const { workspaceId, base } = await automationsAccess();
@@ -71,7 +74,7 @@ export async function publishAutomation(id: string, note: string): Promise<R<{ v
   const problem = publishProblem(a.draft, a.workspace_id);
   if (problem) return { error: problem };
   const { data: version, error } = await supabase.rpc("automation_publish", { p_automation: id, p_note: note.trim().slice(0, 300) });
-  if (error) return { error: "Couldn't publish." };
+  if (error) return { error: turnedOff(error) ?? "Couldn't publish." };
   revalidatePath(`${base}/${id}`);
   revalidatePath(base);
   return { version: version as number };
@@ -81,7 +84,7 @@ export async function setAutomationStatus(id: string, status: "live" | "paused")
   const { base } = await automationsAccess();
   const supabase = await createClient();
   const { data, error } = await supabase.from("automations").update({ status }).eq("id", id).select("id").maybeSingle();
-  if (error || !data) return { error: status === "live" ? "Publish it first." : "Couldn't pause it." };
+  if (error || !data) return { error: turnedOff(error) ?? (status === "live" ? "Publish it first." : "Couldn't pause it.") };
   revalidatePath(`${base}/${id}`);
   revalidatePath(base);
   return { ok: status === "live" ? "Running again." : "Paused. Nobody new enters, and nobody moves on until you resume." };
@@ -91,7 +94,7 @@ export async function rollbackAutomation(id: string, version: number): Promise<R
   const { base } = await automationsAccess();
   const supabase = await createClient();
   const { error } = await supabase.rpc("automation_rollback", { p_automation: id, p_version: version });
-  if (error) return { error: "Couldn't roll back." };
+  if (error) return { error: turnedOff(error) ?? "Couldn't roll back." };
   revalidatePath(`${base}/${id}`);
   return { ok: `Version ${version} is live again, and the draft matches it.` };
 }
@@ -123,6 +126,14 @@ export async function loadPeople(id: string): Promise<R<{ people?: EnrolledPerso
   const a = await workspaceOf(id);
   if (!a) return { error: "This automation was deleted, or you no longer have access." };
   return { people: await automationPeople(id, nodeLabels(a.draft)) };
+}
+
+/** Insights for the editor's Insights sheet: the last 7, 30 or 90 days. */
+export async function loadInsights(id: string, days: number): Promise<R<{ insights?: AutomationInsights }>> {
+  await automationsAccess();
+  const span = [7, 30, 90].includes(days) ? days : 30;
+  const insights = await automationInsights(id, span);
+  return insights ? { insights } : { error: "Couldn't load Insights. This automation may have been deleted." };
 }
 
 export async function findContacts(id: string, q: string): Promise<R<{ hits?: ContactHit[] }>> {

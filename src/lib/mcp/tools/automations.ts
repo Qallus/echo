@@ -28,7 +28,7 @@ const issueText = (issues: { level: string; message: string }[]) => issues.map((
 
 async function loadAutomation(ctx: McpContext, automationId: string) {
   const { data, error } = await ctx.supabase.from("automations")
-    .select("id, name, status, workspace_id, draft, draft_rev, published_version_id, draft_updated_at").eq("id", automationId).maybeSingle();
+    .select("id, name, status, workspace_id, draft, draft_rev, published_version_id, draft_updated_at, disabled_reason").eq("id", automationId).maybeSingle();
   check(error);
   return found(data, "Automation");
 }
@@ -176,7 +176,7 @@ export function registerAutomationTools(server: McpServer, ctx: McpContext) {
 
   defineTool(server, ctx, "automation_runs", {
     ...base, risk: "read", title: "People in an automation",
-    description: "Who is in an automation and how it's going: counts by status (active, done, exited, failed), then the most recent people with where they are, when they move next, and their last steps (what each block did).",
+    description: "Who is in an automation and how it's going: counts by status (active, done, exited, failed), insights for the last 30 days (people entered per status, and per block how often it ran, skipped or failed), then the most recent people with where they are, when they move next, and their last steps (what each block did).",
     inputSchema: z.object({ automation_id: id("Automation"), status: z.enum(["active", "done", "exited", "failed"]).optional(), limit: z.number().int().min(1).max(50).default(20) }),
   }, async ({ automation_id, status, limit }) => {
     const a = await loadAutomation(ctx, automation_id);
@@ -192,11 +192,18 @@ export function registerAutomationTools(server: McpServer, ctx: McpContext) {
     const { data: people, error } = await q;
     check(error);
     const ids = (people ?? []).map((p) => p.id);
+    const { data: ins } = await ctx.supabase.rpc("automation_insights", { p_automation: a.id, p_days: 30 });
+    const insights = ins as { entered: number; done: number; exited: number; failed: number; nodes: { node: string; done: number; skipped: number; failed: number }[] } | null;
     const { data: steps } = ids.length ? await ctx.supabase.from("automation_steps").select("enrollment_id, node, status, output, detail, created_at").in("enrollment_id", ids).order("created_at", { ascending: false }).limit(limit * 6) : { data: [] };
     return {
       targetId: a.id, workspaceId: a.workspace_id ?? undefined,
       data: {
         counts,
+        last_30_days: insights ? {
+          entered: insights.entered, finished: insights.done, removed: insights.exited, failed: insights.failed,
+          blocks: insights.nodes.map((n) => ({ block: labels.get(n.node) ?? n.node, ran: n.done, skipped: n.skipped, failed: n.failed })),
+        } : null,
+        turned_off_by_redial: a.disabled_reason ?? null,
         people: (people ?? []).map((p) => {
           const c = p.contact as unknown as { id: string; first_name: string | null; last_name: string | null } | null;
           return {

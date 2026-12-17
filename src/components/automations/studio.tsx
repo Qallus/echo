@@ -4,12 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ReactFlowProvider } from "@xyflow/react";
-import { AlertTriangle, ArrowLeft, Braces, CheckCircle2, Download, FlaskConical, History, MoreHorizontal, Pause, Play, Rocket, Sparkles, Upload, Users, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, Ban, Braces, CheckCircle2, Download, FlaskConical, History, MoreHorizontal, Pause, Play, Rocket, Sparkles, Upload, Users, Workflow } from "lucide-react";
 import { AiBuilder } from "@/components/automations/ai-builder";
 import { BlockLibrary } from "@/components/automations/block-library";
 import { AutomationCanvas } from "@/components/automations/canvas";
 import { ChoicesProvider } from "@/components/automations/choices";
 import { ConfigPanel } from "@/components/automations/config-panel";
+import { InsightsSheet } from "@/components/automations/insights-sheet";
 import { PeopleSheet } from "@/components/automations/people-sheet";
 import { TestSheet } from "@/components/automations/test-sheet";
 import { VersionsSheet } from "@/components/automations/versions-sheet";
@@ -21,7 +22,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Textarea } from "@/components/ui/textarea";
 import { publishAutomation, saveAutomationDraft, setAutomationStatus } from "@/lib/automations/actions";
-import { BLOCK_TYPES, notRunning, type BlockType } from "@/lib/automations/blocks";
+import { BLOCK_TYPES, BLOCKS, notRunning, type BlockType } from "@/lib/automations/blocks";
 import { layout, newBlock, starter } from "@/lib/automations/build";
 import type { AutomationDraft, Choices } from "@/lib/automations/data";
 import { automationSchema, validateAutomation, type Automation } from "@/lib/automations/schema";
@@ -57,6 +58,7 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [insightsOpen, setInsightsOpen] = useState(false);
   const [pending, start] = useTransition();
   const rev = useRef(initial.rev);
   const latest = useRef(auto);
@@ -194,6 +196,7 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
           </Popover>
           <Button variant="outline" size="sm" onClick={() => setTestOpen(true)}><FlaskConical /> Test</Button>
           <Button variant="outline" size="sm" onClick={() => setPeopleOpen(true)}><Users /> People</Button>
+          <Button variant="outline" size="sm" onClick={() => setInsightsOpen(true)}><BarChart3 /> Insights</Button>
           <Button variant="outline" size="sm" onClick={() => setVersionsOpen(true)}><History /> Versions</Button>
           {initial.publishedVersion && (
             <Button variant="outline" size="sm" disabled={pending} onClick={toggleLive}>{initial.status === "paused" ? <><Play /> Resume</> : <><Pause /> Pause</>}</Button>
@@ -217,6 +220,13 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
           ? "Admin automations run on Redial's own CRM: they text from Redial's number and email as Redial. Live ones really send, so use Test to try one on yourself first."
           : "Live automations really send: emails, texts, alerts and CRM changes. Use Test to try one on yourself first. Only Redial staff can see this page."}</span>
       </div>
+
+      {initial.disabledReason && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 text-sm">
+          <Ban className="size-4 text-destructive" />
+          <span><span className="font-semibold">Turned off by Redial:</span> {initial.disabledReason}. It can&apos;t go live until it&apos;s reviewed. Contact support if you think this is a mistake.</span>
+        </div>
+      )}
 
       {(restore || notice || save === "conflict") && (
         <div className="flex flex-wrap items-center gap-3 border-b bg-muted/50 px-4 py-2 text-sm">
@@ -265,6 +275,8 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
 
       <TestSheet open={testOpen} onOpenChange={setTestOpen} automationId={initial.id} automation={auto} onSelect={jumpTo} />
       <PeopleSheet open={peopleOpen} onOpenChange={setPeopleOpen} automationId={initial.id} live={initial.status === "live"} manual={liveManual} onSelect={jumpTo} />
+      <InsightsSheet open={insightsOpen} onOpenChange={setInsightsOpen} automationId={initial.id}
+        nodes={auto.nodes.map((n) => ({ id: n.id, label: n.label || BLOCKS[n.type].label }))} onSelect={jumpTo} />
       <VersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} automationId={initial.id} versions={initial.versions} paused={initial.status === "paused"} />
       <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} id={initial.id} errors={[...issues.filter((i) => i.level === "error").map((i) => i.message), ...soon]}
         warnings={issues.length - errors} saved={save === "saved"} nextVersion={(initial.versions[0]?.version ?? 0) + 1} onDone={(m) => { setNotice(m); router.refresh(); }} />
