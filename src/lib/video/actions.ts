@@ -1,7 +1,6 @@
 "use server";
 
 import { dialInNumber, formatNumber, formatPin } from "./dial-in";
-import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { saveContact } from "@/lib/admin/actions/crm";
 import { videoAccess } from "./access";
@@ -11,7 +10,8 @@ import { msPushDeletes, msPushEventChange } from "@/lib/microsoft/calendar-sync"
 import { siteUrl } from "@/lib/notify/senders";
 import { createClient } from "@/lib/supabase/server";
 import { matchContacts } from "./crm";
-import { sendCancellation, sendInvite, type InviteMeeting } from "./invites";
+import { sendCancellation, type InviteMeeting } from "./invites";
+import { cleanGuests, deliverInvites, textLines, type Delivered, type EmailGuest, type TextGuest } from "./deliver";
 import { liveKitConfig, roomService } from "./livekit";
 import { startAudioEgress, stopEgress, storageConfig } from "./recording";
 
@@ -95,23 +95,25 @@ export async function letGuestsIn(meetingId: string, participantIds: string[], a
   return { ok: true, data: null };
 }
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
 export type ScheduleInput = {
-  title?: string; startsAt: string; minutes: number; guests: string[]; lobby: boolean; addToCalendar: boolean; timeZone: string;
-  /** Start it now instead (no calendar entry; guests are emailed a link to join now). */
+  title?: string; startsAt: string; minutes: number; lobby: boolean; addToCalendar: boolean; timeZone: string;
+  /** Who to invite: by email (with a calendar file when it's later) and by text from one of the person's Redial lines. */
+  emails?: EmailGuest[]; texts?: TextGuest[]; lineId?: string | null;
+  /** Start it now instead (no calendar entry; guests get a link to join now). */
   now?: boolean;
   /** Started from a contact or deal: the meeting is linked to it. */
   contactId?: string | null; dealId?: string | null;
 };
 
+export type Scheduled = { id: string; link: string } & Delivered;
+
 /**
- * Schedules a meeting for later: invited guests each get their own link
- * (already let in, so they skip the waiting room) by email with a calendar
- * file, and the meeting can go on the host's Redial calendar, which syncs to
- * their Google or Outlook calendar when connected.
+ * Schedules a meeting (or starts one now): invited guests each get their own
+ * link (already let in, so they skip the waiting room) by email or text, and a
+ * later meeting can go on the host's Redial calendar, which syncs to their
+ * Google or Outlook calendar when connected.
  */
-export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id: string; link: string; invited: number; failed: string[] }>> {
+export async function scheduleMeeting(input: ScheduleInput): Promise<Result<Scheduled>> {
   const g = await guard();
   if (!g.ok) return { ok: false, error: g.error };
   const now = Boolean(input.now);
@@ -121,10 +123,10 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
   const minutes = Math.round(Number(input.minutes));
   if (!(minutes >= 5 && minutes <= 480)) return { ok: false, error: "Pick how long it runs." };
   const end = new Date(start.getTime() + minutes * 60_000);
-  const guests = [...new Set((input.guests ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean))];
-  const bad = guests.find((e) => !EMAIL.test(e) || e.length > 320);
-  if (bad) return { ok: false, error: `"${bad}" doesn't look like an email address.` };
-  if (guests.length > 20) return { ok: false, error: "Invite up to 20 guests." };
+  const clean = cleanGuests(input.emails ?? [], input.texts ?? []);
+  if ("error" in clean) return { ok: false, error: clean.error };
+  // Texts need a line before the meeting is made, so a missing line doesn't leave a half-sent meeting behind.
+  if (clean.texts.length && !(await textLines()).length) return { ok: false, error: "Texting invites needs a Redial line you can text from. Send them by email instead." };
 
   const ws = (await listWorkspaces()).find((w) => w.isPersonal);
   if (!ws) return { ok: false, error: "No workspace to hold the meeting in." };
@@ -142,24 +144,17 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
       workspace_id: ws.id, host_id: g.user.id, title, lobby: Boolean(input.lobby), contact_id: contactId, deal_id: deal?.id ?? null,
       ...(now ? { status: "live", started_at: "now" } : { status: "scheduled", scheduled_start: start.toISOString(), scheduled_end: end.toISOString() }),
     })
-    .select("id, join_code, dial_pin").single();
+    .select("id, title, join_code, dial_pin, status, scheduled_start, scheduled_end").single();
   if (error || !m) return { ok: false, error: "Couldn't schedule the meeting." };
   const link = siteUrl(`/m/${m.join_code}`);
   const dialNumber = await dialInNumber();
   const dialIn = dialNumber && m.dial_pin ? { number: formatNumber(dialNumber), pin: m.dial_pin } : undefined;
 
-  // Each guest's own link: their participant id plus a key only they get.
-  const keys = new Map(guests.map((e) => [e, randomBytes(24).toString("hex")]));
-  const known = await matchContacts(g.supabase, guests, contactId);
-  const { data: rows } = guests.length ? await g.supabase.from("video_participants").insert(guests.map((e) => ({
-    meeting_id: m.id, role: "guest", name: e.split("@")[0].slice(0, 120), email: e, admitted: true, invited_at: "now", contact_id: known.get(e) ?? null,
-    guest_key_hash: createHash("sha256").update(keys.get(e)!).digest("hex"),
-  }))).select("id, email") : { data: [] as { id: string; email: string | null }[] };
-
   if (input.addToCalendar && !now) {
     const { data: ev } = await g.supabase.from("calendar_events").insert({
       workspace_id: ws.id, kind: "appointment", title, starts_at: start.toISOString(), ends_at: end.toISOString(), all_day: false,
-      location: siteUrl(`/video/${m.id}`), notes: `Redial video meeting.\nGuest link: ${link}${dialIn ? `\nJoin by phone: ${dialIn.number}, PIN ${formatPin(dialIn.pin)}#` : ""}`, attendees: guests.slice(0, 30),
+      location: siteUrl(`/video/${m.id}`), notes: `Redial video meeting.\nGuest link: ${link}${dialIn ? `\nJoin by phone: ${dialIn.number}, PIN ${formatPin(dialIn.pin)}#` : ""}`,
+      attendees: clean.emails.map((e) => e.email).slice(0, 30),
     }).select("id").single();
     if (ev) {
       await g.supabase.from("video_meetings").update({ calendar_event_id: ev.id }).eq("id", m.id);
@@ -168,16 +163,18 @@ export async function scheduleMeeting(input: ScheduleInput): Promise<Result<{ id
     }
   }
 
-  const profile = await getMyProfile();
-  const meeting: InviteMeeting = { id: m.id, title, start, end, timeZone: input.timeZone, host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null, now, dialIn };
-  const failed: string[] = [];
-  await Promise.all((rows ?? []).map(async (r) => {
-    if (!r.email) return;
-    const res = await sendInvite(r.email, meeting, siteUrl(`/m/${m.join_code}?p=${r.id}&k=${keys.get(r.email)}`));
-    if (!res.ok) { failed.push(r.email); console.error("[video] invite email failed:", res.error); }
-  }));
+  let sent: Delivered = { emailed: 0, texted: 0, skipped: [] };
+  if (clean.emails.length || clean.texts.length) {
+    const profile = await getMyProfile();
+    const r = await deliverInvites(g.supabase, m, {
+      emails: clean.emails, texts: clean.texts, lineId: input.lineId, timeZone: input.timeZone,
+      host: profile.fullName || g.user.email.split("@")[0], hostEmail: g.user.email || null, dialIn, prefer: contactId,
+    });
+    // The meeting exists either way; say what didn't go out.
+    sent = "error" in r ? { emailed: 0, texted: 0, skipped: [r.error] } : r;
+  }
   revalidatePath("/video");
-  return { ok: true, data: { id: m.id, link, invited: (rows?.length ?? 0) - failed.length, failed } };
+  return { ok: true, data: { id: m.id, link, ...sent } };
 }
 
 /** Cancels a scheduled meeting: invited guests are told, and it comes off the calendar. */

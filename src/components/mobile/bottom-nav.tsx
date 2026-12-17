@@ -13,7 +13,7 @@ import { RecordMic } from "@/components/icons/record-mic";
 
 // Sticky bottom app bar on phones. The destinations slide sideways when they
 // don't all fit; the mic button (new recording) stays pinned on the right.
-export function BottomNav({ workspaces, phone = false, liveAgent = false, crmReady = false }: { workspaces: Workspace[]; /** Has a Redial line: show Phone. */ phone?: boolean; liveAgent?: boolean; crmReady?: boolean }) {
+export function BottomNav({ workspaces, phone = false, liveAgent = false, crmReady = false, video = false }: { workspaces: Workspace[]; /** Has a Redial line: show Phone. */ phone?: boolean; liveAgent?: boolean; crmReady?: boolean; /** Video is open to them: show Video. */ video?: boolean }) {
   const [features, setFeatures] = useState(false);
   const pathname = usePathname();
   const recorder = useRecorder();
@@ -27,6 +27,7 @@ export function BottomNav({ workspaces, phone = false, liveAgent = false, crmRea
   const items = [
     pick("home"),
     ...(phone ? [pick("dialpad")] : []),
+    ...(video ? [pick("video")] : []),
     { href: "/studio", label: "Studio", icon: AudioLines },
     pick("ask"),
     pick("sms"),
@@ -92,7 +93,7 @@ export function BottomNav({ workspaces, phone = false, liveAgent = false, crmRea
           </button>
         </div>
       </div>
-      <FeatureMenu open={features} onOpenChange={setFeatures} line={phone} liveAgent={liveAgent} crmReady={crmReady} />
+      <FeatureMenu open={features} onOpenChange={setFeatures} line={phone} liveAgent={liveAgent} crmReady={crmReady} video={video} />
     </nav>
   );
 }

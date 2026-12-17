@@ -78,7 +78,7 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
           {readOnly
             ? <Button variant="outline" size="sm" disabled={!contact.email} nativeButton={false} render={<a href={contact.email ? `mailto:${contact.email}` : undefined} />}><Mail /> Email</Button>
             : <Button variant="outline" size="sm" disabled={!contact.email} onClick={() => setComposing(true)}><Mail /> Email</Button>}
-          {canVideo && !readOnly && <ScheduleButton startNow label="Video call" preset={{ title: `Video call with ${contactName(contact)}`, guests: contact.email ?? "", contactId: contact.id }} />}
+          {canVideo && !readOnly && <ScheduleButton startNow label="Video call" preset={{ title: `Video call with ${contactName(contact)}`, guests: contact.email ?? "", phone: contact.phone, name: contactName(contact), contactId: contact.id }} />}
           {!readOnly && <Button size="sm" disabled={pending} onClick={() => start(async () => { const res = await addToPipeline([contact.id]); setMsg(res); if (res.id) router.push(`/admin/pipeline/${res.id}`); })}><GitBranchPlus /> Add to pipeline</Button>}
           {!readOnly && <Button variant="ghost" size="icon-sm" aria-label="Delete contact" disabled={pending}
             onClick={() => confirm(`Delete ${contactName(contact)}? Their activity is deleted too.`) && start(async () => { const res = await deleteContacts([contact.id]); if (res.error) setMsg(res); else router.push("/admin/contacts"); })}><Trash2 /></Button>}

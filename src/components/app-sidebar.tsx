@@ -218,7 +218,7 @@ export function AppSidebar({ me, workspaces, recordings, folders, superAdmin, ca
         <InstallAppButton hideWhenInstalled size="default" />
       </SidebarFooter>
       <SidebarRail />
-      <FeatureMenu open={features} onOpenChange={setFeatures} line={who.line} liveAgent={liveAgent} crmReady={crmReady} />
+      <FeatureMenu open={features} onOpenChange={setFeatures} line={who.line} liveAgent={liveAgent} crmReady={crmReady} video={videoOpen} />
       {folderFor && <NewFolderPanel workspace={folderFor} onClose={() => setFolderFor(null)} />}
     </Sidebar>
   );

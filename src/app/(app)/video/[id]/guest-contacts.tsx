@@ -28,13 +28,13 @@ export function GuestContacts({ meetingId, people }: { meetingId: string; people
   };
 
   return (
-    <div className="mt-8 rounded-lg border text-left">
-      <div className="border-b px-4 py-2 text-sm font-medium">People</div>
+    <div className="mt-6 overflow-hidden rounded-2xl border bg-card text-left">
+      <div className="border-b px-5 py-3 text-sm font-semibold">Who was there</div>
       <ul className="divide-y">
         {people.map((p) => {
           const contactId = linked[p.id] ?? p.contactId;
           return (
-            <li key={p.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+            <li key={p.id} className="flex items-center gap-3 px-5 py-3 text-sm">
               <UserRound className="size-4 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <div className="truncate">{p.name}{p.role === "guest" && <span className="text-muted-foreground"> · guest</span>}</div>

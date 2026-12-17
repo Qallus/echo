@@ -1,7 +1,7 @@
 import {
   Archive, AudioWaveform, Bell, Bot, Briefcase, CalendarDays, CalendarSync, Compass, Contact, CreditCard, FileText, Handshake, Headphones, Headset,
   IdCard, KanbanSquare, LayoutTemplate, ListChecks, Lock, Mail, MessageSquareText, MessagesSquare, Mic, Phone, PhoneForwarded, Plug, ArrowRightLeft,
-  ScanEye, Search, ListOrdered, Plus, Settings, ShieldCheck, Smartphone, Sparkles, Target, Upload, UserCircle, UserPlus, Users, Workflow, ListFilter, BookUser, ListTodo,
+  ScanEye, Search, ListOrdered, Plus, Settings, ShieldCheck, Smartphone, Sparkles, Target, Upload, UserCircle, UserPlus, Users, Video, Workflow, ListFilter, BookUser, ListTodo,
   type LucideIcon,
 } from "lucide-react";
 
@@ -15,6 +15,8 @@ export type Feature = {
   soon?: boolean; needsLine?: boolean;
   /** Workspace CRM feature: coming soon until its database update has run. */
   crm?: boolean; liveAgent?: boolean; keywords?: string;
+  /** Video calls: staff, plus everyone once Video is opened. */
+  video?: boolean;
 };
 
 export const FEATURE_GROUPS = ["Start", "Communication", "Contacts", "Record", "Schedule", "Manage", "Marketing", "File Manager", "Agents", "Build", "Account"] as const;
@@ -43,6 +45,9 @@ export const FEATURES: Feature[] = [
   { group: "Communication", title: "Emails", href: "/email", icon: Mail, crm: true,
     what: "Send emails to your contacts with saved templates and a sent log.",
     personal: "Send the same note to family quickly.", business: "Follow up with leads and clients using templates." },
+  { group: "Communication", title: "Video", href: "/video", icon: Video, video: true, keywords: "video call meeting zoom conference invite",
+    what: "Video calls in the browser: start one now or schedule it, and invite people by text or email. Guests need no app or account.",
+    personal: "Catch up face to face with family from any phone or computer.", business: "Meet clients and leads, record the call and get the summary." },
   { group: "Communication", title: "Notifications", href: "/notifications", icon: Bell, keywords: "alerts bell",
     what: "Everything Redial told you: recordings ready, calls, messages. Mark read, filter by kind.",
     personal: "See which recordings are ready to review.", business: "Catch missed calls and new messages in one list." },
@@ -191,7 +196,7 @@ export const FEATURES: Feature[] = [
     what: "Your plan, minutes used and payments. Orders has your receipts.", personal: "See minutes used.", business: "Upgrade the team plan." },
 ];
 
-export function visibleFeatures(who: { line: boolean; liveAgent: boolean; crmReady?: boolean }) {
-  return FEATURES.filter((f) => (!f.needsLine || who.line) && (!(f.href === "/setup") || !who.line) && (!f.liveAgent || who.liveAgent))
+export function visibleFeatures(who: { line: boolean; liveAgent: boolean; crmReady?: boolean; video?: boolean }) {
+  return FEATURES.filter((f) => (!f.needsLine || who.line) && (!(f.href === "/setup") || !who.line) && (!f.liveAgent || who.liveAgent) && (!f.video || who.video))
     .map((f) => (f.crm && !who.crmReady ? { ...f, soon: true } : f));
 }

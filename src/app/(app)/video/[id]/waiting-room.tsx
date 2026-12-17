@@ -44,12 +44,12 @@ export function WaitingRoom({ meetingId }: { meetingId: string }) {
     <>
       {first && (
         <div className="flex items-center gap-1.5 rounded-full bg-amber-400/15 py-1 pl-3 pr-1 text-xs text-amber-200">
-          <span className="max-w-40 truncate">{first.name} is waiting</span>
+          <span className="max-w-40 truncate max-sm:max-w-20">{first.name} is waiting</span>
           <Button size="xs" className="h-6 rounded-full" disabled={pending} onClick={() => decide([first.id], true)}>Let in</Button>
         </div>
       )}
-      <Button size="sm" variant="ghost" className={cn("text-white hover:bg-white/10 hover:text-white", rows.length > 0 && "text-amber-200")} onClick={() => setOpen(true)}>
-        <Users /> Waiting{rows.length > 0 ? ` (${rows.length})` : ""}
+      <Button size="sm" variant="ghost" aria-label="Waiting room" className={cn("rounded-full text-white hover:bg-white/10 hover:text-white", rows.length > 0 && "text-amber-200")} onClick={() => setOpen(true)}>
+        <Users /> <span className="max-sm:hidden">Waiting</span>{rows.length > 0 ? <span className="tabular-nums"> ({rows.length})</span> : ""}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-full overflow-y-auto p-5 sm:max-w-md">

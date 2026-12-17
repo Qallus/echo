@@ -89,7 +89,7 @@ export function OpportunityWorkspace({ deal, contact, staff, history, activities
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {needsNextStep(deal) && <Badge variant="outline" className="gap-1 border-amber-500/40 text-amber-700 dark:text-amber-300"><CircleAlert className="size-3" /> No next step</Badge>}
-            {canVideo && !readOnly && <ScheduleButton startNow label="Video call" preset={{ title: `Video call: ${deal.title}`, guests: contact?.email ?? "", contactId: contact?.id ?? null, dealId: deal.id }} />}
+            {canVideo && !readOnly && <ScheduleButton startNow label="Video call" preset={{ title: `Video call: ${deal.title}`, guests: contact?.email ?? "", phone: contact?.phone ?? null, name: contact ? [contact.first_name, contact.last_name].filter(Boolean).join(" ") || null : null, contactId: contact?.id ?? null, dealId: deal.id }} />}
             {!readOnly && !closed && <Button size="sm" variant="outline" onClick={() => setClosing("won")}><Trophy /> Closed Won</Button>}
             {!readOnly && !closed && <Button size="sm" variant="outline" onClick={() => setClosing("lost")}><Ban /> Closed Lost</Button>}
           </div>

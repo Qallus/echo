@@ -9,17 +9,21 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
-import { scheduleMeeting } from "@/lib/video/actions";
+import { scheduleMeeting, type Scheduled } from "@/lib/video/actions";
+import { inviteLines } from "@/lib/video/invite-actions";
+import { toPhone, prettyPhone } from "@/lib/video/text-invite";
+import { InviteFields, SentNote, type TextLine } from "./invite-sheet";
+import { asEmails, asTexts, type Picked } from "./people-picker";
 import { cn } from "@/lib/utils";
 
 // Start a meeting now or schedule it: when, how long, who to invite. Invited
-// guests get their own link by email (with a calendar file when it's later)
-// and skip the waiting room. From a contact or deal it opens filled in, and
-// the meeting is linked to that record.
+// guests get their own link by text or email (with a calendar file when it's
+// later) and skip the waiting room. From a contact or deal it opens filled
+// in (by text when they have a number and you have a line), and the meeting
+// is linked to that record.
 
-export type MeetingPreset = { title?: string; guests?: string; contactId?: string | null; dealId?: string | null };
+export type MeetingPreset = { title?: string; guests?: string; phone?: string | null; name?: string | null; contactId?: string | null; dealId?: string | null };
 
 const LENGTHS = [15, 30, 45, 60, 90];
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -31,7 +35,6 @@ function nextSlot() {
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
 }
 
-type Done = { id: string; link: string; invited: number; failed: string[] };
 
 export function ScheduleButton({ preset, label = "Schedule", startNow = false, variant = "outline" }: {
   preset?: MeetingPreset; label?: string; startNow?: boolean; variant?: "outline" | "default";
@@ -42,15 +45,35 @@ export function ScheduleButton({ preset, label = "Schedule", startNow = false, v
   const [title, setTitle] = useState("");
   const [slot, setSlot] = useState(nextSlot);
   const [minutes, setMinutes] = useState(30);
-  const [guests, setGuests] = useState("");
+  const [lines, setLines] = useState<TextLine[] | null>(null);
+  const [texts, setTexts] = useState<Picked[]>([]);
+  const [emails, setEmails] = useState<Picked[]>([]);
+  const [lineId, setLineId] = useState("");
   const [lobby, setLobby] = useState(true);
   const [calendar, setCalendar] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<Done | null>(null);
+  const [done, setDone] = useState<Scheduled | null>(null);
   const [copied, setCopied] = useState(false);
   const [pending, start] = useTransition();
 
-  function reset() { setNow(startNow); setTitle(preset?.title ?? ""); setSlot(nextSlot()); setMinutes(30); setGuests(preset?.guests ?? ""); setLobby(true); setCalendar(true); setError(null); setDone(null); setCopied(false); }
+  // Who it was opened for: by text when they have a number and you have a line, else by email.
+  function prefill(l: TextLine[]) {
+    const phone = toPhone(preset?.phone ?? "");
+    const email = preset?.guests?.trim().toLowerCase();
+    const who = { contactId: preset?.contactId ?? null, name: preset?.name ?? null };
+    setTexts(phone && l.length ? [{ key: phone, label: preset?.name || prettyPhone(phone), phone, ...who }] : []);
+    setEmails(!(phone && l.length) && email ? [{ key: email, label: preset?.name || email, email, ...who }] : []);
+  }
+
+  function openSheet() {
+    setNow(startNow); setTitle(preset?.title ?? ""); setSlot(nextSlot()); setMinutes(30); setLobby(true); setCalendar(true); setError(null); setDone(null); setCopied(false);
+    setOpen(true);
+    if (lines) { prefill(lines); return; }
+    setTexts([]); setEmails([]);
+    // The lines they can text from, once per page.
+    void inviteLines().then((l) => { setLines(l); setLineId((id) => id || l[0]?.id || ""); prefill(l); }).catch(() => setLines([]));
+  }
+  const count = texts.length + emails.length;
 
   function submit() {
     setError(null);
@@ -59,11 +82,11 @@ export function ScheduleButton({ preset, label = "Schedule", startNow = false, v
     start(async () => {
       const r = await scheduleMeeting({
         title, startsAt: startsAt.toISOString(), minutes, lobby, addToCalendar: calendar, now,
-        guests: guests.split(/[\s,;]+/).filter(Boolean), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        emails: asEmails(emails), texts: asTexts(texts), lineId: lineId || null, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         contactId: preset?.contactId ?? null, dealId: preset?.dealId ?? null,
       });
       if (!r.ok) { setError(r.error); return; }
-      if (now) { router.push(`/video/${r.data.id}`); return; }
+      if (now && !r.data.skipped.length) { router.push(`/video/${r.data.id}`); return; }
       setDone(r.data);
       router.refresh();
     });
@@ -71,21 +94,18 @@ export function ScheduleButton({ preset, label = "Schedule", startNow = false, v
 
   return (
     <>
-      <Button size="sm" variant={variant} onClick={() => { reset(); setOpen(true); }}>{startNow ? <Video /> : <CalendarPlus />} {label}</Button>
+      <Button size="sm" variant={variant} onClick={openSheet}>{startNow ? <Video /> : <CalendarPlus />} {label}</Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-full overflow-y-auto p-5 sm:max-w-md">
           <SheetHeader className="p-0">
-            <SheetTitle>{done ? "Meeting scheduled" : now ? "Start a video call" : "Schedule a meeting"}</SheetTitle>
+            <SheetTitle>{done ? (now ? "Meeting started" : "Meeting scheduled") : now ? "Start a video call" : "Schedule a meeting"}</SheetTitle>
             <SheetDescription>{done ? "Here's the link for anyone else you want to bring." : "Guests join from their browser. No app or account needed."}</SheetDescription>
           </SheetHeader>
 
           {done ? (
             <div className="space-y-4">
-              <p className="text-sm">
-                {done.invited > 0 ? `${done.invited} ${done.invited === 1 ? "guest was" : "guests were"} emailed their own link.` : "No one was invited by email."}
-                {calendar && " It's on your calendar."}
-              </p>
-              {done.failed.length > 0 && <p className="text-sm text-destructive">Couldn&apos;t email: {done.failed.join(", ")}.</p>}
+              <SentNote sent={done} />
+              {calendar && !now && <p className="text-sm text-muted-foreground">It&apos;s on your calendar.</p>}
               <div className="space-y-1.5">
                 <Label>Guest link (opens the waiting room)</Label>
                 <div className="flex gap-2">
@@ -132,11 +152,9 @@ export function ScheduleButton({ preset, label = "Schedule", startNow = false, v
                 </div>
               </div>
               </>}
-              <div className="space-y-1.5">
-                <Label htmlFor="vm-guests">Invite guests (optional)</Label>
-                <Textarea id="vm-guests" value={guests} onChange={(e) => setGuests(e.target.value)} rows={3} placeholder="Email addresses, separated by commas or new lines" />
-                <p className="text-xs text-muted-foreground">{now ? "Each guest gets an email with their own link to join now. Up to 20." : "Each guest gets an email with their own link and a calendar file. Up to 20."}</p>
-              </div>
+              {lines
+                ? <InviteFields lines={lines} texts={texts} setTexts={setTexts} emails={emails} setEmails={setEmails} lineId={lineId} setLineId={setLineId} later={!now} />
+                : <div className="h-40 animate-pulse rounded-xl bg-muted" />}
               <label className="flex items-start gap-3">
                 <Switch checked={lobby} onCheckedChange={setLobby} className="mt-0.5" />
                 <span className="text-sm"><span className="font-medium">Waiting room</span><br /><span className="text-muted-foreground">Anyone using the shared link waits until you let them in. Invited guests go straight in.</span></span>
@@ -146,7 +164,7 @@ export function ScheduleButton({ preset, label = "Schedule", startNow = false, v
                 <span className="text-sm"><span className="font-medium">Add to my calendar</span><br /><span className="text-muted-foreground">Also shows in Google or Outlook if you&apos;ve connected them.</span></span>
               </label>}
               {error && <p className="text-sm text-destructive">{error}</p>}
-              <Button disabled={pending} onClick={submit}>{pending ? (now ? "Starting…" : "Scheduling…") : now ? (guests.trim() ? "Start and send link" : "Start now") : guests.trim() ? "Schedule and send invites" : "Schedule"}</Button>
+              <Button disabled={pending} onClick={submit}>{pending ? (now ? "Starting…" : "Scheduling…") : now ? (count ? `Start and invite ${count}` : "Start now") : count ? `Schedule and invite ${count}` : "Schedule"}</Button>
             </div>
           )}
         </SheetContent>

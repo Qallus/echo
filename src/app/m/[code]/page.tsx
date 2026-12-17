@@ -7,7 +7,7 @@ import { GuestJoin } from "./guest-join";
 // A guest's way into a video meeting: no account needed. They check their
 // camera and mic, give their name, and wait until the host lets them in.
 
-type PublicMeeting = { title: string; status: string; lobby: boolean; record: "off" | "ask" | "auto"; scheduled_start: string | null; host: string };
+type PublicMeeting = { title: string; status: string; lobby: boolean; record: "off" | "ask" | "auto"; scheduled_start: string | null; host: string; company?: string | null };
 const CODE = /^[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{3}$/;
 
 const load = cache(async (code: string): Promise<PublicMeeting | null> => {
@@ -29,5 +29,5 @@ export default async function GuestMeetingPage({ params, searchParams }: { param
   const invite = typeof p === "string" && /^[0-9a-f-]{36}$/i.test(p) && typeof k === "string" && /^[0-9a-f]{20,100}$/i.test(k) ? { participantId: p, key: k } : null;
   const m = await load(code);
   if (!m) notFound();
-  return <GuestJoin code={code} title={m.title} host={m.host} ended={m.status === "ended" || m.status === "canceled"} record={m.record} invite={invite} />;
+  return <GuestJoin code={code} title={m.title} host={m.host} company={m.company ?? null} startsAt={m.status === "scheduled" ? m.scheduled_start : null} ended={m.status === "ended" || m.status === "canceled"} record={m.record} invite={invite} />;
 }
