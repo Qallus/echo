@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BLOCKS, BLOCK_TYPES, forStaff, isTrigger, lowerLabel, type BlockType, type Field } from "./blocks.ts";
+import { callConfigSchema, callDefaultConfig, callIssues, callKind, callOutLabel, callOutputs, isCallType } from "./call-blocks.ts";
 
 // The automation document (what the canvas edits and the JSON tab shows) and
 // its checks. Blocks connect through `next` (output name -> block id); every
@@ -50,11 +51,13 @@ function fieldSchema(f: Field): z.ZodType {
   }
 }
 
-const configSchemas = new Map<BlockType, z.ZodType>(BLOCK_TYPES.map((t) => [t, z.object(Object.fromEntries(BLOCKS[t].fields.map((f) => [f.key, fieldSchema(f)])))]));
+// Phone call blocks are checked with Call Tree's own settings schemas.
+const configSchemas = new Map<BlockType, z.ZodType>(BLOCK_TYPES.map((t) => [t, isCallType(t) ? callConfigSchema(t) : z.object(Object.fromEntries(BLOCKS[t].fields.map((f) => [f.key, fieldSchema(f)])))]));
 export const configSchema = (t: BlockType) => configSchemas.get(t)!;
 
 /** A new block's settings: every field's default (lists get starter rows). */
 export function defaultConfig(t: BlockType): Record<string, unknown> {
+  if (isCallType(t)) return callDefaultConfig(t);
   const out: Record<string, unknown> = {};
   for (const f of BLOCKS[t].fields) {
     if (f.kind === "list") {
@@ -89,6 +92,9 @@ export const settingsSchema = z.object({
   // Most texts and emails one person gets from all automations in a day.
   dailyCap: z.number().int().min(1).max(20).default(3),
   fromName: z.string().max(80).default(""),
+  // Phone call automations: Call Tree's own settings (recording, the AI voice,
+  // where unconnected outputs go). Checked by Call Tree when it runs.
+  call: z.record(z.string(), z.unknown()).optional(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -103,6 +109,7 @@ export type AutoNode = Automation["nodes"][number];
 
 /** A block's outputs: one per rule, branch or path, then its fixed ones. */
 export function outputsOf(n: Pick<AutoNode, "type" | "config">): string[] {
+  if (isCallType(n.type)) return callOutputs(n);
   const list = BLOCKS[n.type].fields.find((f) => f.kind === "list");
   const raw = list ? n.config[list.key] : undefined;
   const rows = Array.isArray(raw) ? (raw as { out?: unknown }[]) : [];
@@ -111,6 +118,7 @@ export function outputsOf(n: Pick<AutoNode, "type" | "config">): string[] {
 
 /** The label for one output of a block. */
 export function outLabel(n: Pick<AutoNode, "type" | "config">, out: string): string {
+  if (isCallType(n.type)) return callOutLabel(n, out);
   const list = BLOCKS[n.type].fields.find((f) => f.kind === "list");
   const row = list ? ((n.config[list.key] as { out: string; label?: string; field?: string; op?: string; value?: string; percent?: number }[] | undefined) ?? []).find((r) => r.out === out) : undefined;
   if (row) {
@@ -136,6 +144,7 @@ export function validateAutomation(input: unknown, scope: Scope = "workspace"): 
     return { automation: null, issues: parsed.error.issues.slice(0, 20).map((i) => ({ level: "error" as const, message: `${i.path.join(".") || "automation"}: ${i.message}` })) };
   }
   const a = parsed.data;
+  if (callKind(a.nodes)) return { automation: a, issues: phoneIssues(a, scope) };
   const issues: Issue[] = [];
   const byId = new Map<string, AutoNode>();
   for (const n of a.nodes) {
@@ -147,7 +156,8 @@ export function validateAutomation(input: unknown, scope: Scope = "workspace"): 
 
   for (const n of a.nodes) {
     if (BLOCKS[n.type].admin && scope !== "staff") issues.push({ level: "error", node: n.id, message: `${name(n)} is only for Redial staff automations.` });
-    if (scope === "staff" && !forStaff(n.type)) issues.push({ level: "error", node: n.id, message: `${name(n)} isn't available in Admin automations yet.` });
+    if (isCallType(n.type)) issues.push({ level: "error", node: n.id, message: `${name(n)} only works in a phone call automation (one that starts with Incoming call or Outbound call answered).` });
+    else if (scope === "staff" && !forStaff(n.type)) issues.push({ level: "error", node: n.id, message: `${name(n)} isn't available in Admin automations yet.` });
     // Settings left out (JSON, AI) take the block's defaults, so the messages
     // say what to fill in rather than how the JSON is shaped.
     const merged = { ...defaultConfig(n.type), ...n.config };
@@ -202,6 +212,21 @@ export function validateAutomation(input: unknown, scope: Scope = "workspace"): 
     if (loop) { issues.push({ level: "error", node: n.id, message: `These blocks loop without a Wait: ${loop.join(" → ")}.` }); break; }
   }
   return { automation: a, issues };
+}
+
+/**
+ * A phone call automation runs while the caller is on the line, block by
+ * block, so it's made only of phone call blocks and checked by Call Tree's rules.
+ */
+function phoneIssues(a: Automation, scope: Scope): Issue[] {
+  const issues: Issue[] = [];
+  if (scope === "staff") issues.push({ level: "error", message: "Phone call automations answer a Redial line, so they aren't available in Admin yet." });
+  for (const n of a.nodes) {
+    if (!isCallType(n.type)) issues.push({ level: "error", node: n.id, message: `${name(n)} can't be used in a phone call automation. Use the Phone call blocks; to follow up after the call, start another automation with the Start automation block.` });
+  }
+  if (a.nodes.filter((n) => isTrigger(n.type)).length > 1) issues.push({ level: "error", message: "A phone call automation can have only one trigger." });
+  if (issues.length) return issues;
+  return callIssues(a);
 }
 
 export const canPublish = (issues: Issue[]) => !issues.some((i) => i.level === "error");

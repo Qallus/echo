@@ -14,11 +14,17 @@ import { cn } from "@/lib/utils";
 export const DRAG_TYPE = "application/x-automation-block";
 const FILTERS: (Channel | "all")[] = ["all", "trigger", "email", "sms", "voice", "crm", "calendar", "ai", "logic", "team", "data"];
 
-export function BlockLibrary({ staff, onAdd }: { staff: boolean; onAdd: (type: BlockType) => void }) {
+/**
+ * `phone`: a phone call automation (it started with Incoming call or Outbound
+ * call answered), which is built only from the Phone call blocks. Other
+ * automations show their two triggers so one can be started.
+ */
+export function BlockLibrary({ staff, phone = false, onAdd }: { staff: boolean; phone?: boolean; onAdd: (type: BlockType) => void }) {
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<Channel | "all">("all");
   const term = q.trim().toLowerCase();
-  const fits = (t: BlockType) => fitsScope(t, staff ? "staff" : "workspace") && (only === "all" || BLOCKS[t].channel === only)
+  const kindFits = (t: BlockType) => (phone ? Boolean(BLOCKS[t].callForm) : BLOCKS[t].channel !== "call");
+  const fits = (t: BlockType) => fitsScope(t, staff ? "staff" : "workspace") && kindFits(t) && (only === "all" || BLOCKS[t].channel === only)
     && (!term || `${BLOCKS[t].label} ${BLOCKS[t].description} ${BLOCKS[t].channel}`.toLowerCase().includes(term));
   const groups = CHANNELS.map((c) => ({ ...c, types: BLOCK_TYPES.filter((t) => BLOCKS[t].channel === c.id && fits(t)) })).filter((g) => g.types.length);
   return (
@@ -30,7 +36,7 @@ export function BlockLibrary({ staff, onAdd }: { staff: boolean; onAdd: (type: B
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search blocks" className="h-8 pl-8 text-sm" aria-label="Search blocks" />
         </div>
         <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Show blocks for">
-          {FILTERS.map((f) => (
+          {(phone ? (["all", "trigger", "call"] as const) : FILTERS).map((f) => (
             <button key={f} type="button" role="radio" aria-checked={only === f} onClick={() => setOnly(f)}
               className={cn("rounded-full border px-2 py-0.5 text-[11px] font-medium", only === f ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
               {f === "all" ? "All" : CHANNELS.find((c) => c.id === f)!.label}

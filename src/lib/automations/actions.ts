@@ -6,7 +6,11 @@ import { createClient } from "@/lib/supabase/server";
 import { STARTERS, starter, type StarterId } from "./build";
 import { automationSchema } from "./schema";
 import { BLOCKS } from "./blocks";
-import { publishProblem, testAs } from "./ops";
+import { publishCallAutomation, publishProblem, syncCallTree, testAs } from "./ops";
+import { callKind } from "./call-blocks";
+import { voiceToken } from "@/lib/comms/twilio";
+import { makeTestTicket } from "@/lib/flows/test-call";
+import { memberIdentity } from "@/lib/redial/live";
 import { automationInsights, automationPeople, searchContacts, type AutomationInsights, type ContactHit, type EnrolledPerson } from "./data";
 import type { TestLine } from "./engine";
 import { getUser } from "@/lib/data";
@@ -14,6 +18,11 @@ import { getUser } from "@/lib/data";
 // Automations edits, as the signed-in person (RLS decides who can edit).
 
 type R<T = object> = T & { error?: string };
+
+const isPhone = (draft: unknown) => {
+  const p = automationSchema.safeParse(draft);
+  return p.success && callKind(p.data.nodes) !== null;
+};
 
 /** Redial staff turned it off for review (automation_admin_disable): say so instead of a generic error. */
 const turnedOff = (e: { message?: string } | null) => (e?.message?.startsWith("Redial turned this automation off") ? e.message : null);
@@ -73,6 +82,14 @@ export async function publishAutomation(id: string, note: string): Promise<R<{ v
   if (!a) return { error: "This automation was deleted, or you no longer have access." };
   const problem = publishProblem(a.draft, a.workspace_id);
   if (problem) return { error: problem };
+  if (isPhone(a.draft)) {
+    const user = await getUser();
+    if (!user) return { error: "Sign in again." };
+    const r = await publishCallAutomation(supabase, user.id, id, note);
+    revalidatePath(`${base}/${id}`);
+    revalidatePath(base);
+    return r;
+  }
   const { data: version, error } = await supabase.rpc("automation_publish", { p_automation: id, p_note: note.trim().slice(0, 300) });
   if (error) return { error: turnedOff(error) ?? "Couldn't publish." };
   revalidatePath(`${base}/${id}`);
@@ -83,6 +100,8 @@ export async function publishAutomation(id: string, note: string): Promise<R<{ v
 export async function setAutomationStatus(id: string, status: "live" | "paused"): Promise<R<{ ok?: string }>> {
   const { base } = await automationsAccess();
   const supabase = await createClient();
+  const { data: cur } = await supabase.from("automations").select("draft").eq("id", id).maybeSingle();
+  if (cur && isPhone(cur.draft)) return { error: "A phone call automation answers whichever lines are set to it in Call Tree; change the line there to stop it." };
   const { data, error } = await supabase.from("automations").update({ status }).eq("id", id).select("id").maybeSingle();
   if (error || !data) return { error: turnedOff(error) ?? (status === "live" ? "Publish it first." : "Couldn't pause it.") };
   revalidatePath(`${base}/${id}`);
@@ -93,6 +112,8 @@ export async function setAutomationStatus(id: string, status: "live" | "paused")
 export async function rollbackAutomation(id: string, version: number): Promise<R<{ ok?: string }>> {
   const { base } = await automationsAccess();
   const supabase = await createClient();
+  const { data: cur } = await supabase.from("automations").select("draft").eq("id", id).maybeSingle();
+  if (cur && isPhone(cur.draft)) return { error: "Rolling back isn't available for phone call automations yet. Its call tree keeps every version in Call Tree." };
   const { error } = await supabase.rpc("automation_rollback", { p_automation: id, p_version: version });
   if (error) return { error: turnedOff(error) ?? "Couldn't roll back." };
   revalidatePath(`${base}/${id}`);
@@ -186,4 +207,19 @@ export async function decideApproval(id: string, approve: boolean, body?: string
   };
   revalidatePath(base);
   return data === "approved" || data === "declined" ? { ok: msg[data] } : { error: msg[String(data)] ?? "Couldn't save that." };
+}
+
+// ---- Phone call automations (step 8a) ----
+
+/** A browser test call of a phone call automation's saved draft (through its linked call tree). */
+export async function phoneTestCall(id: string): Promise<R<{ token?: string; ticket?: string; flowId?: string }>> {
+  await automationsAccess();
+  const user = await getUser();
+  if (!user) return { error: "Sign in again." };
+  const supabase = await createClient();
+  const sync = await syncCallTree(supabase, user.id, id);
+  if (!sync.flowId) return { error: sync.error };
+  const [token, ticket] = await Promise.all([voiceToken(memberIdentity(user.id), { incoming: false }), makeTestTicket(sync.flowId)]);
+  if (!token || !ticket) return { error: "Test calls need the browser phone set up (Twilio API key and TwiML App in Admin → Settings → Integrations)." };
+  return { token, ticket, flowId: sync.flowId };
 }

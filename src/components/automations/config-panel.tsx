@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Copy, Trash2 } from "lucide-react";
 import { BlockBadge } from "@/components/automations/block-icon";
+import { CallBlockForm } from "@/components/automations/call-form";
 import { FieldInput } from "@/components/automations/fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { Pick } from "@/components/ui/pick";
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCKS, CHANNELS, isTrigger, notRunning } from "@/lib/automations/blocks";
 import { newId } from "@/lib/automations/build";
+import { callKind } from "@/lib/automations/call-blocks";
 import { outLabel, outputsOf, type Automation, type AutoNode, type Issue, type Settings } from "@/lib/automations/schema";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +56,9 @@ function AutomationSettings({ automation, issues, onChange, onSelect }: { automa
   const s = automation.settings;
   const set = (patch: Partial<Settings>) => onChange((a) => ({ ...a, settings: { ...a.settings, ...patch } }));
   const counts = CHANNELS.map((c) => [c.label, automation.nodes.filter((n) => BLOCKS[n.type].channel === c.id).length] as const).filter(([, n]) => n);
+  const phone = callKind(automation.nodes);
+  const call = (s.call ?? {}) as { recording?: string; onUnconnected?: string };
+  const setCall = (patch: Record<string, unknown>) => set({ call: { ...(s.call ?? {}), ...patch } });
   return (
     <div className="space-y-5 p-4">
       <Heading title="Automation settings" sub="Select a block on the canvas to change it." />
@@ -65,8 +70,25 @@ function AutomationSettings({ automation, issues, onChange, onSelect }: { automa
       </label>
       <label className="block space-y-1.5"><span className="text-sm font-medium">Time zone</span>
         <Input value={s.timezone} maxLength={60} onChange={(e) => set({ timezone: e.target.value })} placeholder="America/Phoenix" />
-        <span className="block text-xs text-muted-foreground">For waits like &quot;until 9:00&quot;. Quiet hours use each contact&apos;s own time zone when it&apos;s known.</span>
+        <span className="block text-xs text-muted-foreground">{phone ? "For times the AI reads out and books." : <>For waits like &quot;until 9:00&quot;. Quiet hours use each contact&apos;s own time zone when it&apos;s known.</>}</span>
       </label>
+      {phone ? (
+        <>
+          {phone === "inbound" && (
+            <div className="space-y-1.5">
+              <span className="text-sm font-medium">Record calls</span>
+              <Pick label="Record calls" value={call.recording ?? "off"} onChange={(v) => setCall({ recording: v })}
+                options={[{ value: "off", label: "Off" }, { value: "all", label: "The whole call" }, { value: "after_connect", label: "Once someone answers" }]} />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">When an output isn&apos;t connected</span>
+            <Pick label="When an output isn't connected" value={call.onUnconnected ?? "ai_or_voicemail"} onChange={(v) => setCall({ onUnconnected: v })}
+              options={[{ value: "ai_or_voicemail", label: "Your AI assistant (or voicemail without AI minutes)" }, { value: "voicemail", label: "Voicemail" }, { value: "goodbye", label: "Say goodbye and hang up" }]} />
+          </div>
+          <p className="text-xs text-muted-foreground">A phone call automation runs while someone is on the call. To follow up afterwards with texts or emails, add a Start automation block.</p>
+        </>
+      ) : (<>
       <div className="space-y-1.5">
         <span className="text-sm font-medium">Quiet hours (no marketing texts or calls)</span>
         <div className="flex items-center gap-2 text-sm">
@@ -90,6 +112,7 @@ function AutomationSettings({ automation, issues, onChange, onSelect }: { automa
       <label className="block space-y-1.5"><span className="text-sm font-medium">Email &quot;from&quot; name</span>
         <Input value={s.fromName} maxLength={80} onChange={(e) => set({ fromName: e.target.value })} placeholder="Your name or business" />
       </label>
+      </>)}
       {counts.length > 0 && <p className="text-xs text-muted-foreground">{automation.nodes.length} {automation.nodes.length === 1 ? "block" : "blocks"} · {counts.map(([l, n]) => `${l} ${n}`).join(" · ")}</p>}
       <div className="space-y-2">
         <p className="text-sm font-medium">Checks</p>
@@ -124,7 +147,12 @@ function BlockSettings({ automation, node, issues, onChange, onSelect }: {
         <Input value={node.label} maxLength={80} onChange={(e) => update((n) => ({ ...n, label: e.target.value }))} />
       </label>
 
-      {def.fields.map((f) => <FieldInput key={f.key} field={f} value={node.config[f.key]} onChange={(v) => setField(f.key, v)} />)}
+      {def.callForm
+        ? <CallBlockForm form={def.callForm} nodeId={node.id} config={node.config} onChange={(config) => update((n) => {
+          const outs = outputsOf({ ...n, config });
+          return { ...n, config, next: Object.fromEntries(Object.entries(n.next).filter(([out]) => outs.includes(out))) };
+        })} />
+        : def.fields.map((f) => <FieldInput key={f.key} field={f} value={node.config[f.key]} onChange={(v) => setField(f.key, v)} />)}
 
       {outs.length > 0 && (
         <div className="space-y-2">

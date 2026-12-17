@@ -12,6 +12,8 @@ const block = (id: string, type: keyof typeof BLOCKS, config: Record<string, unk
 
 test("every block's defaults pass its own settings check, except fields people must fill in", () => {
   for (const t of BLOCK_TYPES) {
+    // Phone call blocks use Call Tree's defaults (some, like who Connect rings, are left for people to choose).
+    if (BLOCKS[t].callForm) continue;
     const r = configSchema(t).safeParse(defaultConfig(t));
     const required = BLOCKS[t].fields.some((f) => (f.kind === "pick" || f.kind === "text") && "required" in f && f.required && !("default" in f && f.default));
     if (!required) assert.ok(r.success, `${t}: ${r.success ? "" : r.error.issues[0]?.message}`);

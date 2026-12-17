@@ -30,6 +30,8 @@ export type AutomationDraft = {
   publishedVersion: number | null; published: unknown; versions: AutomationVersion[]; mine: boolean;
   workspace: { id: string | null; name: string };
   disabledReason: string | null;
+  /** A phone call automation's linked call tree (what answers calls), when the signed-in person can see it. */
+  callFlowId: string | null;
 };
 
 export type AutomationsScope = { workspaceId: string | null; workspaceName: string; base: string };
@@ -82,7 +84,10 @@ export async function automationForEditing(id: string): Promise<AutomationDraft 
     getUser(),
   ]);
   if (!a) return null;
-  const { data: versions } = await supabase.from("automation_versions").select("id, version, note, published_at").eq("automation_id", id).order("version", { ascending: false }).limit(50);
+  const [{ data: versions }, { data: tree }] = await Promise.all([
+    supabase.from("automation_versions").select("id, version, note, published_at").eq("automation_id", id).order("version", { ascending: false }).limit(50),
+    supabase.from("call_flows").select("id").eq("automation_id", id).maybeSingle(),
+  ]);
   const published = a.published as unknown as { version: number; definition: unknown } | null;
   const ws = a.workspace_id ? (await listWorkspaces()).find((w) => w.id === a.workspace_id) : null;
   return {
@@ -91,6 +96,7 @@ export async function automationForEditing(id: string): Promise<AutomationDraft 
     versions: (versions ?? []).map((v) => ({ version: v.version, note: v.note, publishedAt: v.published_at, current: v.id === a.published_version_id })),
     workspace: { id: a.workspace_id, name: ws?.name ?? (a.workspace_id ? "Workspace" : "Redial (staff)") },
     disabledReason: a.disabled_at ? a.disabled_reason ?? "No reason given" : null,
+    callFlowId: tree?.id ?? null,
   };
 }
 

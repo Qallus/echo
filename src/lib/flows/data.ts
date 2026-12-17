@@ -12,12 +12,15 @@ import { createClient } from "@/lib/supabase/server";
 export type FlowSummary = {
   id: string; name: string; description: string | null; mine: boolean; updatedAt: string;
   publishedVersion: number | null; lines: { id: string; label: string; number: string }[]; kind: "inbound" | "outbound";
+  /** Made by a phone call automation (edited in Automations). */
+  automationId: string | null;
 };
 
 export type FlowVersion = { version: number; note: string | null; publishedAt: string; current: boolean };
 export type FlowDraft = {
   id: string; name: string; description: string | null; draft: unknown; rev: number; updatedAt: string; publishedVersion: number | null;
   published: unknown; versions: FlowVersion[]; lineIds: string[]; mine: boolean;
+  automationId: string | null;
 };
 
 type LineRow = { line_id: string; line: { label: string; number: string } | null };
@@ -25,12 +28,12 @@ type LineRow = { line_id: string; line: { label: string; number: string } | null
 export async function myFlows(userId: string): Promise<FlowSummary[]> {
   const supabase = await createClient();
   const { data } = await supabase.from("call_flows")
-    .select("id, name, description, owner_id, kind, draft_updated_at, published:call_flow_versions!call_flows_published_version_fk(version), lines:call_flow_lines(line_id, line:redial_lines(label, number))")
+    .select("id, name, description, owner_id, kind, automation_id, draft_updated_at, published:call_flow_versions!call_flows_published_version_fk(version), lines:call_flow_lines(line_id, line:redial_lines(label, number))")
     .order("draft_updated_at", { ascending: false }).limit(200);
   return (data ?? []).map((f) => ({
     id: f.id, name: f.name, description: f.description, mine: f.owner_id === userId, updatedAt: f.draft_updated_at,
     publishedVersion: (f.published as unknown as { version: number } | null)?.version ?? null,
-    kind: f.kind === "outbound" ? "outbound" as const : "inbound" as const,
+    kind: f.kind === "outbound" ? "outbound" as const : "inbound" as const, automationId: f.automation_id,
     lines: ((f.lines ?? []) as unknown as LineRow[]).map((l) => ({ id: l.line_id, label: l.line?.label ?? "Line", number: l.line?.number ?? "" })),
   }));
 }
@@ -39,7 +42,7 @@ export async function flowForEditing(id: string): Promise<FlowDraft | null> {
   const supabase = await createClient();
   const [{ data: f }, user] = await Promise.all([
     supabase.from("call_flows")
-      .select("id, name, description, owner_id, draft, draft_rev, draft_updated_at, published_version_id, published:call_flow_versions!call_flows_published_version_fk(version, definition)")
+      .select("id, name, description, owner_id, automation_id, draft, draft_rev, draft_updated_at, published_version_id, published:call_flow_versions!call_flows_published_version_fk(version, definition)")
       .eq("id", id).maybeSingle(),
     getUser(),
   ]);
@@ -53,7 +56,7 @@ export async function flowForEditing(id: string): Promise<FlowDraft | null> {
     id: f.id, name: f.name, description: f.description, draft: f.draft, rev: f.draft_rev, updatedAt: f.draft_updated_at,
     publishedVersion: published?.version ?? null, published: published?.definition ?? null, mine: f.owner_id === user?.id,
     versions: (versions ?? []).map((v) => ({ version: v.version, note: v.note, publishedAt: v.published_at, current: v.id === f.published_version_id })),
-    lineIds: (lines ?? []).map((l) => l.line_id),
+    lineIds: (lines ?? []).map((l) => l.line_id), automationId: f.automation_id,
   };
 }
 

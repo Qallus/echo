@@ -1,4 +1,5 @@
 import { BLOCKS, type Source } from "./blocks.ts";
+import { callSummary } from "./call-blocks.ts";
 import type { AutoNode } from "./schema.ts";
 
 // The one-line summary under a block's name on the canvas, made from its
@@ -10,6 +11,7 @@ const clip = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export function summary(n: Pick<AutoNode, "type" | "config">, choices: Record<Source, Opt[]>): string {
   const c = n.config as Record<string, unknown>;
+  if (BLOCKS[n.type].callForm) return callSummary(n.type, c);
   const pick = (source: Source, key: string, none = "") => {
     const v = String(c[key] ?? "");
     return v ? choices[source].find((o) => o.value === v)?.label ?? "(not found)" : none;

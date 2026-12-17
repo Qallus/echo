@@ -1,5 +1,7 @@
 import { BLOCKS, isTrigger, type BlockType } from "./blocks.ts";
-import { AUTOMATION_SCHEMA, defaultConfig, outputsOf, settingsSchema, type Automation, type AutoNode } from "./schema.ts";
+import { outboundStarter, sampleFlow } from "../flows/blocks.ts";
+import { fromFlow } from "./call-blocks.ts";
+import { AUTOMATION_SCHEMA, automationSchema, defaultConfig, outputsOf, settingsSchema, type Automation, type AutoNode } from "./schema.ts";
 
 // Making blocks and automations: new block ids, the Tidy up layout, a blank
 // automation and the starters. Pure (unit-tested).
@@ -57,7 +59,7 @@ function make(name: string, specs: Spec[], description = ""): Automation {
   return layout({ schema: AUTOMATION_SCHEMA, name, settings: settingsSchema.parse({ description }), nodes });
 }
 
-export type StarterId = "blank" | "speed_to_lead" | "booking_reminders" | "missed_call" | "no_show" | "meeting_recap" | "re_engage" | "review_request" | "onboarding" | "birthday" | "keyword";
+export type StarterId = "phone_menu" | "outbound_call" | "blank" | "speed_to_lead" | "booking_reminders" | "missed_call" | "no_show" | "meeting_recap" | "re_engage" | "review_request" | "onboarding" | "birthday" | "keyword";
 
 export const STARTERS: readonly { id: StarterId; title: string; detail: string; channels: string }[] = [
   { id: "blank", title: "Blank", detail: "A trigger to build on.", channels: "" },
@@ -70,6 +72,8 @@ export const STARTERS: readonly { id: StarterId; title: string; detail: string; 
   { id: "review_request", title: "Review request", detail: "When a deal is won, thank them and ask for a review a few days later.", channels: "Email · SMS" },
   { id: "onboarding", title: "New client onboarding", detail: "Welcome email, a kickoff meeting invite and a task for the team.", channels: "Email · Video · CRM" },
   { id: "birthday", title: "Birthday", detail: "A short birthday text from your line.", channels: "SMS" },
+  { id: "phone_menu", title: "Phone menu", detail: "Answers a call: business hours, a greeting, press 1 for sales or 2 for support, your AI assistant and voicemail.", channels: "Phone call" },
+  { id: "outbound_call", title: "Outbound AI call script", detail: "What your AI Voice Agent says when someone answers: the AI disclosure, the conversation, and a voicemail if no one picks up.", channels: "Phone call" },
   { id: "keyword", title: "Keyword text reply", detail: "Someone texts PRICING, they get the price sheet by email and a follow-up text.", channels: "SMS · Email" },
 ];
 
@@ -142,6 +146,9 @@ export function starter(id: StarterId, name: string): Automation {
       { id: "confirm", type: "send_sms", label: "Let them know", config: { body: "Sent! Check your email for our pricing.", purpose: "transactional" } },
       { id: "ask_email", type: "send_sms", label: "Ask for their email", config: { body: "Happy to send it! What's the best email for you?", purpose: "transactional" } },
     ]);
+    // Phone call automations start from Call Tree's own starters.
+    case "phone_menu": return automationSchema.parse(fromFlow(sampleFlow(name), "Answers calls with business hours, a phone menu, your AI assistant and voicemail."));
+    case "outbound_call": return automationSchema.parse(fromFlow(outboundStarter(name, "follow_up"), "The script your AI Voice Agent follows on its calls."));
     default: return make(name, [{ id: "added", type: "trigger.manual" }]);
   }
 }

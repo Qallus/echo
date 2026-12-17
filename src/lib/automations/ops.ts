@@ -3,7 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateText } from "ai";
 import { logUsage, reportKeyFailure, resolveCandidates, type ModelChoice, type Resolved } from "@/lib/ai/providers";
 import { getAiSettings } from "@/lib/ai/settings";
+import { publishCallTree } from "@/lib/flows/publish";
+import { flowKind, flowSchema } from "@/lib/flows/schema";
 import { notRunning } from "./blocks";
+import { callKind, toFlow } from "./call-blocks";
 import { layout } from "./build";
 import { catalogText } from "./catalog";
 import { testRun, type TestLine } from "./engine";
@@ -37,6 +40,7 @@ export async function testAs(supabase: SupabaseClient, user: { id: string; email
   if (!a) return { error: "This automation was deleted, or you no longer have access." };
   const ws: string | null = a.workspace_id;
   const { automation, issues } = validateAutomation(draft, ws ? "workspace" : "staff");
+  if (automation && callKind(automation.nodes)) return { error: "Phone call automations are tested by calling them: use Test call in the builder." };
   if (!automation || !canPublish(issues)) return { error: `Fix ${issues.filter((i) => i.level === "error").length} problem(s) first (see Issues).` };
 
   const [{ data: profile }, { data: channel }] = await Promise.all([
@@ -126,4 +130,54 @@ export async function buildWithAi(supabase: SupabaseClient, request: string, cur
     }
   }
   return { error: "The AI couldn't build a valid automation from that. Try describing it a little differently." };
+}
+
+// ---- Phone call automations (step 8a) ----
+
+/**
+ * Bring a phone call automation's linked call tree in step with its draft,
+ * making the tree the first time. The tree is what the call runner, test
+ * calls, lines and AI Voice Agents use; like every call tree it belongs to one
+ * person, so only the automation's maker can do this. Returns its id.
+ */
+export async function syncCallTree(supabase: SupabaseClient, userId: string, automationId: string): Promise<{ flowId?: string; error?: string }> {
+  const { data: a } = await supabase.from("automations").select("id, name, owner_id, draft").eq("id", automationId).maybeSingle();
+  if (!a) return { error: "This automation was deleted, or you no longer have access." };
+  const parsed = automationSchema.safeParse(a.draft);
+  if (!parsed.success || !callKind(parsed.data.nodes)) return { error: "This isn't a phone call automation." };
+  if (a.owner_id !== userId) return { error: "Only the automation's maker can test or publish a phone call automation: it runs as their call tree, with their lines and voice clips." };
+  const flow = flowSchema.safeParse(toFlow(parsed.data));
+  if (!flow.success) return { error: `Fix the problems first: ${flow.error.issues[0]?.message ?? "the call doesn't check out"}.` };
+  const { data: linked } = await supabase.from("call_flows").select("id, draft, kind").eq("automation_id", automationId).maybeSingle();
+  // Voice clips made on an earlier publish stay on the tree (they're reused while the words match).
+  const voiced = (linked?.draft as { settings?: { voiced?: unknown } } | null)?.settings?.voiced;
+  const draft = voiced && !flow.data.settings.voiced ? { ...flow.data, settings: { ...flow.data.settings, voiced } } : flow.data;
+  const kind = flowKind(flow.data);
+  if (linked) {
+    // A tree's kind is set when it's made (lines and AI Voice Agents rely on it).
+    if (linked.kind !== kind) return { error: kind === "outbound" ? "This automation already answers incoming calls. Make a new automation for outbound calls." : "This automation already runs outbound calls. Make a new automation to answer incoming calls." };
+    const { error } = await supabase.from("call_flows").update({ name: flow.data.name, draft }).eq("id", linked.id);
+    if (error) { console.error("[automations] call tree", error.message); return { error: "Couldn't update its call tree." }; }
+    return { flowId: linked.id };
+  }
+  const id = crypto.randomUUID();
+  const { error } = await supabase.from("call_flows").insert({ id, name: flow.data.name, draft, kind, automation_id: automationId });
+  if (error) { console.error("[automations] call tree", error.message); return { error: "Couldn't make its call tree." }; }
+  return { flowId: id };
+}
+
+/**
+ * Publish a phone call automation: its call tree gets a new version (with
+ * AI voice clips, like Call Tree's publish), the lines already answering
+ * with it keep doing so, and the automation records the same version.
+ */
+export async function publishCallAutomation(supabase: SupabaseClient, userId: string, automationId: string, note: string): Promise<{ version?: number; error?: string }> {
+  const sync = await syncCallTree(supabase, userId, automationId);
+  if (!sync.flowId) return { error: sync.error };
+  const { data: lines } = await supabase.from("call_flow_lines").select("line_id").eq("flow_id", sync.flowId);
+  const tree = await publishCallTree(supabase, userId, sync.flowId, note, (lines ?? []).map((l) => l.line_id));
+  if (tree.error && !tree.version) return { error: tree.error };
+  const { data: version, error } = await supabase.rpc("automation_publish", { p_automation: automationId, p_note: note.trim().slice(0, 300) || null });
+  if (error) return { error: error.message.startsWith("Redial turned") ? error.message : "Its call tree is published, but the automation couldn't record the version." };
+  return { version: version as number, ...(tree.error ? { error: tree.error } : {}) };
 }

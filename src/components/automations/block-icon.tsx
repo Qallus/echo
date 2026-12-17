@@ -3,6 +3,7 @@ import {
   CreditCard, FileInput, FileText, Flag, GitBranch, Hand, Hourglass, Inbox, Kanban, ListChecks, ListPlus, ListTodo, Mail, MailPlus, MessageSquare,
   MessageSquarePlus, MessageSquareText, MousePointerClick, NotebookPen, PhoneCall, PhoneMissed, PhoneOff, PhoneOutgoing, Search, ShieldCheck, Shuffle,
   Sparkles, Split, SquareCheck, Sun, Tag, Timer, UserCheck, UserPen, UserPlus, UserRoundCheck, Variable, Video, Voicemail, Webhook, Workflow,
+  BadgeInfo, BookUser, CircleDot, ClipboardList, Contact, Headset, Keyboard, ListOrdered, PhoneForwarded, PhoneIncoming, RotateCcw, Route, Volume2, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { BLOCKS, type BlockType, type Channel } from "@/lib/automations/blocks";
@@ -21,6 +22,9 @@ const ICONS: Record<string, LucideIcon> = {
   workflow: Workflow, "user-pen": UserPen, "circle-dollar-sign": CircleDollarSign, "user-round-check": UserRoundCheck, "notebook-pen": NotebookPen,
   "square-check": SquareCheck, "list-todo": ListTodo, ban: Ban, "calendar-plus": CalendarPlus, "calendar-days": CalendarDays, sparkles: Sparkles,
   brain: Brain, "file-text": FileText, bell: Bell, "shield-check": ShieldCheck, variable: Variable, search: Search,
+  // Phone call blocks (Call Tree's icon names).
+  "phone-incoming": PhoneIncoming, "volume-2": Volume2, keyboard: Keyboard, "phone-forwarded": PhoneForwarded, headset: Headset, "list-ordered": ListOrdered,
+  "circle-dot": CircleDot, contact: Contact, "book-user": BookUser, "clipboard-list": ClipboardList, route: Route, "badge-info": BadgeInfo, "rotate-ccw": RotateCcw, zap: Zap,
 };
 
 export const TINT: Record<Channel, string> = {
@@ -29,6 +33,7 @@ export const TINT: Record<Channel, string> = {
   email: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
   sms: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   voice: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+  call: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
   crm: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   calendar: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
   ai: "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300",

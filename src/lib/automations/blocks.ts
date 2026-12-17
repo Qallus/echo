@@ -5,7 +5,9 @@
 // phone menu and AI voice agent blocks later on) is one entry here.
 // Pure (no "@/" imports), so it's unit-tested with node --test.
 
-export type Channel = "trigger" | "logic" | "email" | "sms" | "voice" | "crm" | "calendar" | "ai" | "team" | "data";
+import { CALL_BLOCKS, isCallType, type CallType } from "./call-blocks.ts";
+
+export type Channel = "trigger" | "logic" | "email" | "sms" | "voice" | "call" | "crm" | "calendar" | "ai" | "team" | "data";
 
 /** Where a picker's choices come from (loaded for the builder in data.ts). */
 export type Source = "line" | "emailTemplate" | "agent" | "callTree" | "member" | "automation" | "stage" | "plan";
@@ -30,10 +32,12 @@ export type BlockDef = {
   phase: number;
   /** Staff automations only (Admin). */
   admin?: boolean;
+  /** A phone call block: the Call Tree block (and settings form) it is (call-blocks.ts). */
+  callForm?: string;
 };
 
 /** Blocks from build steps up to this one run; later ones show "Soon" and can't be published. */
-export const LIVE_PHASE = 7;
+export const LIVE_PHASE = 8;
 export const isRunning = (t: BlockType) => BLOCKS[t].phase <= LIVE_PHASE;
 
 // Settings whose engine comes in a later step, inside blocks that already run.
@@ -50,7 +54,8 @@ const NOT_FOR_STAFF = new Set<string>([
   "trigger.missed_call", "trigger.call_ended", "trigger.voicemail", "trigger.ai_outcome", "trigger.recording_ready", "trigger.meeting_ended",
   "ai_call", "call_bridge", "send_to_tree", "create_event", "video_meeting",
 ]);
-export const forStaff = (t: string) => !NOT_FOR_STAFF.has(t);
+// Phone call blocks need a Redial line too.
+export const forStaff = (t: string) => !NOT_FOR_STAFF.has(t) && !isCallType(t);
 /** Does this block belong in a workspace ("workspace") or staff ("staff") automation? */
 export const fitsScope = (t: BlockType, scope: "workspace" | "staff") => (scope === "staff" ? forStaff(t) : !BLOCKS[t].admin);
 
@@ -67,6 +72,7 @@ export const CHANNELS: readonly { id: Channel; label: string; title: string }[] 
   { id: "email", label: "Email", title: "Email" },
   { id: "sms", label: "SMS", title: "SMS" },
   { id: "voice", label: "Voice", title: "Voice" },
+  { id: "call", label: "Phone call", title: "Phone call (menus and AI voice)" },
   { id: "crm", label: "CRM", title: "CRM and work" },
   { id: "calendar", label: "Calendar", title: "Calendar and video" },
   { id: "ai", label: "AI", title: "AI" },
@@ -308,8 +314,9 @@ const RAW = {
     fields: [{ key: "by", kind: "select", label: "By", default: "email", options: [["email", "Email"], ["phone", "Phone"]] }, { key: "value", kind: "text", label: "Value", max: 200, required: true, merge: true }] },
 } as const satisfies Record<string, BlockDef>;
 
-export type BlockType = keyof typeof RAW;
-export const BLOCKS: Record<BlockType, BlockDef> = RAW;
+export type BlockType = keyof typeof RAW | CallType;
+// The phone call blocks (Call Tree's, step 8a) come from call-blocks.ts.
+export const BLOCKS: Record<BlockType, BlockDef> = { ...RAW, ...CALL_BLOCKS };
 export const BLOCK_TYPES = Object.keys(BLOCKS) as BlockType[];
 export const def = (t: BlockType): BlockDef => BLOCKS[t];
 export const isTrigger = (t: string) => t.startsWith("trigger.");

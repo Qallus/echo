@@ -4,7 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { BLOCKS, BLOCK_TYPES, MERGE_FIELDS, isRunning, isTrigger, notRunning, type BlockType } from "@/lib/automations/blocks";
 import { STARTERS, addBlock, connectBlocks, layout, removeBlock, starter, updateBlock, type StarterId } from "@/lib/automations/build";
 import { catalogData } from "@/lib/automations/catalog";
-import { buildWithAi, publishProblem, testAs } from "@/lib/automations/ops";
+import { buildWithAi, publishCallAutomation, publishProblem, testAs } from "@/lib/automations/ops";
+import { callKind } from "@/lib/automations/call-blocks";
 import { AUTOMATION_SCHEMA, automationSchema, outputsOf, validateAutomation, type Automation } from "@/lib/automations/schema";
 import { siteUrl } from "@/lib/notify/senders";
 import type { McpContext } from "../auth";
@@ -65,6 +66,12 @@ confirmable("automation_publish", async (ctx, p) => {
   const a = await loadAutomation(ctx, String(p.automation_id));
   const problem = publishProblem(a.draft, a.workspace_id);
   if (problem) throw new ToolError(problem);
+  // A phone call automation publishes its call tree (lines answering with it keep doing so).
+  if (callKind(draftOf(a).nodes)) {
+    const r = await publishCallAutomation(ctx.supabase, ctx.user.id, a.id, String(p.note ?? ""));
+    if (!r.version) throw new ToolError(r.error ?? "Couldn't publish.");
+    return { targetId: a.id, workspaceId: a.workspace_id ?? undefined, data: { published_version: r.version, status: "live", note: r.error ?? "Its call tree is published. Choose which lines answer with it in Call Tree.", link: link(a.id) } };
+  }
   const { data, error } = await ctx.supabase.rpc("automation_publish", { p_automation: a.id, p_note: String(p.note ?? "").slice(0, 300) });
   check(error);
   return { targetId: a.id, workspaceId: a.workspace_id ?? undefined, data: { published_version: data, status: "live", link: link(a.id) } };

@@ -301,6 +301,8 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
    - give calls their own run mode in the engine
    - convert existing Call Trees and AI Voice Agent scripts
    - point the old pages at the new builder and retire the old builders
+   - *(8a, built)* Phone call automations: an automation that starts with "Incoming call" or "Outbound call answered" holds only phone blocks (every Call Tree block, `call.<type>`, with Call Tree's own forms, outputs and checks; starters "Phone menu" and "Outbound AI call script"). It runs as a linked call tree (`call_flows.automation_id`, only the automation's maker can link one), so the existing call runner, line answering, test calls and AI Voice Agent scripts are unchanged. Test call and Publish sync the linked tree; Publish also publishes the tree for the lines already using it. Lines are chosen in Call Tree ("Lines and calls"), which marks these trees "Made in Automations". Not yet: pause and rollback (refused with a message), People and Insights (calls show in Call Tree), switching a tree between incoming and outbound, staff phone automations, an AI voice picker (the tree keeps its voice).
+   - *(8b, not started)* convert existing Call Trees and agent scripts, then retire the old builders.
 9. **Customer bookings, inbox and forms** (not scheduled yet): booking pages for workspaces, inbound email and website forms that reach a workspace's CRM. Then the booking, email received and form triggers, Send booking link and Wait until around a booking run.
 
 ## Jeremy's tasks (added as a Plan when we start)

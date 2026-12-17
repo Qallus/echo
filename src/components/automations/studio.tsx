@@ -4,13 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ReactFlowProvider } from "@xyflow/react";
-import { AlertTriangle, ArrowLeft, BarChart3, Ban, Braces, CheckCircle2, Download, FlaskConical, History, MoreHorizontal, Pause, Play, Rocket, Sparkles, Upload, Users, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BarChart3, Ban, Braces, CheckCircle2, Download, FlaskConical, History, MoreHorizontal, Pause, Phone, PhoneCall, Play, Rocket, Sparkles, Upload, Users, Workflow } from "lucide-react";
 import { AiBuilder } from "@/components/automations/ai-builder";
 import { BlockLibrary } from "@/components/automations/block-library";
 import { AutomationCanvas } from "@/components/automations/canvas";
 import { ChoicesProvider } from "@/components/automations/choices";
 import { ConfigPanel } from "@/components/automations/config-panel";
 import { InsightsSheet } from "@/components/automations/insights-sheet";
+import { PhoneTestCall } from "@/components/automations/phone-test-call";
+import { BuilderProvider } from "@/components/flows/builder-context";
 import { PeopleSheet } from "@/components/automations/people-sheet";
 import { TestSheet } from "@/components/automations/test-sheet";
 import { VersionsSheet } from "@/components/automations/versions-sheet";
@@ -24,6 +26,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { publishAutomation, saveAutomationDraft, setAutomationStatus } from "@/lib/automations/actions";
 import { BLOCK_TYPES, BLOCKS, notRunning, type BlockType } from "@/lib/automations/blocks";
 import { layout, newBlock, starter } from "@/lib/automations/build";
+import { callKind } from "@/lib/automations/call-blocks";
+import type { BuilderContext } from "@/lib/flows/data";
 import type { AutomationDraft, Choices } from "@/lib/automations/data";
 import { automationSchema, validateAutomation, type Automation } from "@/lib/automations/schema";
 import { automationsBase } from "@/lib/automations/scope";
@@ -44,7 +48,9 @@ function readDraft(d: AutomationDraft): Automation {
   return parsed.success ? parsed.data : starter("blank", d.name);
 }
 
-export function AutomationStudio({ initial, choices }: { initial: AutomationDraft; choices: Choices }) {
+const NO_CALL_CONTEXT: BuilderContext = { recordings: [], lines: [], directory: [], extensions: [], flows: [], automations: null };
+
+export function AutomationStudio({ initial, choices, callContext = NO_CALL_CONTEXT }: { initial: AutomationDraft; choices: Choices; callContext?: BuilderContext }) {
   const router = useRouter();
   const [auto, setAuto] = useState<Automation>(() => readDraft(initial));
   const [selected, setSelected] = useState<string | null>(null);
@@ -59,6 +65,7 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
   const [testOpen, setTestOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
   const [pending, start] = useTransition();
   const rev = useRef(initial.rev);
   const latest = useRef(auto);
@@ -162,12 +169,16 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
 
   const status = save === "saving" ? "Saving…" : save === "dirty" ? "Unsaved changes" : save === "error" ? "Couldn't save. Retrying…"
     : save === "conflict" ? "Someone else changed this automation" : `Saved · ${savedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+  // A phone call automation runs on calls (through its call tree), not on people.
+  const phone = callKind(auto.nodes);
+  const labels = Object.fromEntries(auto.nodes.map((n) => [n.id, n.label || BLOCKS[n.type].label]));
   const state = initial.publishedVersion
-    ? `${initial.status === "paused" ? "Paused" : "Live"}: version ${initial.publishedVersion}${changed ? " · draft has unpublished changes" : ""}`
+    ? `${phone ? "Published" : initial.status === "paused" ? "Paused" : "Live"}: version ${initial.publishedVersion}${changed ? " · draft has unpublished changes" : ""}`
     : "Not published yet";
 
   return (
     <ChoicesProvider value={choices}>
+    <BuilderProvider value={callContext}>
     <div className="flex h-[calc(100dvh-2.875rem)] flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b px-4 py-2.5">
         <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href={automationsBase(initial.workspace.id)} aria-label="All automations" />}><ArrowLeft /></Button>
@@ -194,11 +205,20 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
               ) : <p className="text-sm text-muted-foreground">No problems found.</p>}
             </PopoverContent>
           </Popover>
-          <Button variant="outline" size="sm" onClick={() => setTestOpen(true)}><FlaskConical /> Test</Button>
-          <Button variant="outline" size="sm" onClick={() => setPeopleOpen(true)}><Users /> People</Button>
-          <Button variant="outline" size="sm" onClick={() => setInsightsOpen(true)}><BarChart3 /> Insights</Button>
+          {phone ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setCallOpen((o) => !o)}><Phone /> Test call</Button>
+              {initial.callFlowId && <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/call-tree/${initial.callFlowId}`} />}><PhoneCall /> Lines and calls</Button>}
+            </>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setTestOpen(true)}><FlaskConical /> Test</Button>
+              <Button variant="outline" size="sm" onClick={() => setPeopleOpen(true)}><Users /> People</Button>
+              <Button variant="outline" size="sm" onClick={() => setInsightsOpen(true)}><BarChart3 /> Insights</Button>
+            </>
+          )}
           <Button variant="outline" size="sm" onClick={() => setVersionsOpen(true)}><History /> Versions</Button>
-          {initial.publishedVersion && (
+          {initial.publishedVersion && !phone && (
             <Button variant="outline" size="sm" disabled={pending} onClick={toggleLive}>{initial.status === "paused" ? <><Play /> Resume</> : <><Pause /> Pause</>}</Button>
           )}
           <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => void importJson(e.target.files?.[0] ?? null)} />
@@ -245,7 +265,7 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
 
       <ResizablePanelGroup className="min-h-0 flex-1">
         <ResizablePanel defaultSize={260} minSize={200} maxSize={420} className="min-h-0">
-          <BlockLibrary staff={scope === "staff"} onAdd={(t) => { addBlock(t); setTab("visual"); }} />
+          <BlockLibrary staff={scope === "staff"} phone={Boolean(phone)} onAdd={(t) => { addBlock(t); setTab("visual"); }} />
         </ResizablePanel>
         <ResizableHandle withHandle className={HANDLE} />
         <ResizablePanel minSize={360} className="relative min-h-0">
@@ -266,6 +286,11 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
           ) : (
             <JsonEditor key={JSON.stringify(auto).length} automation={auto} onApply={(a) => { change(() => a); setTab("visual"); }} />
           )}
+          {phone && callOpen && (
+            <div className="pointer-events-none absolute right-3 bottom-3 z-20">
+              <PhoneTestCall automationId={initial.id} saved={save === "saved"} labels={labels} onClose={() => setCallOpen(false)} onSelect={jumpTo} />
+            </div>
+          )}
         </ResizablePanel>
         <ResizableHandle withHandle className={HANDLE} />
         <ResizablePanel defaultSize={340} minSize={260} maxSize={560} className="min-h-0 overflow-y-auto">
@@ -279,14 +304,15 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
         nodes={auto.nodes.map((n) => ({ id: n.id, label: n.label || BLOCKS[n.type].label }))} onSelect={jumpTo} />
       <VersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} automationId={initial.id} versions={initial.versions} paused={initial.status === "paused"} />
       <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} id={initial.id} errors={[...issues.filter((i) => i.level === "error").map((i) => i.message), ...soon]}
-        warnings={issues.length - errors} saved={save === "saved"} nextVersion={(initial.versions[0]?.version ?? 0) + 1} onDone={(m) => { setNotice(m); router.refresh(); }} />
+        warnings={issues.length - errors} saved={save === "saved"} nextVersion={(initial.versions[0]?.version ?? 0) + 1} phone={Boolean(phone)} onDone={(m) => { setNotice(m); router.refresh(); }} />
     </div>
+    </BuilderProvider>
     </ChoicesProvider>
   );
 }
 
-function PublishDialog({ open, onOpenChange, id, errors, warnings, saved, nextVersion, onDone }: {
-  open: boolean; onOpenChange: (o: boolean) => void; id: string; errors: string[]; warnings: number; saved: boolean; nextVersion: number; onDone: (msg: string) => void;
+function PublishDialog({ open, onOpenChange, id, errors, warnings, saved, nextVersion, phone, onDone }: {
+  open: boolean; onOpenChange: (o: boolean) => void; id: string; errors: string[]; warnings: number; saved: boolean; nextVersion: number; phone: boolean; onDone: (msg: string) => void;
 }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -294,7 +320,7 @@ function PublishDialog({ open, onOpenChange, id, errors, warnings, saved, nextVe
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
-        <DialogContent title={`Publish version ${nextVersion}`} description="The published version is what runs. You can keep editing the draft and publish again, pause it, or roll back." className="max-w-lg">
+        <DialogContent title={`Publish version ${nextVersion}`} description={phone ? "The published version is what answers. You can keep editing the draft and publish again." : "The published version is what runs. You can keep editing the draft and publish again, pause it, or roll back."} className="max-w-lg">
           {errors.length > 0 ? (
             <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
               <p className="flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-destructive" /> Fix these first</p>
@@ -306,7 +332,9 @@ function PublishDialog({ open, onOpenChange, id, errors, warnings, saved, nextVe
                 <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Added a reminder text" />
               </label>
               {warnings > 0 && <p className="text-xs text-muted-foreground">{warnings} {warnings === 1 ? "warning" : "warnings"}: people stop at outputs that aren&apos;t connected.</p>}
-              <p className="text-xs text-muted-foreground">Once it&apos;s live, people who match the trigger enter it and the messages really go out.</p>
+              <p className="text-xs text-muted-foreground">{phone
+                ? "This publishes its call tree. Lines already answering with it use the new version right away; choose lines in Lines and calls."
+                : "Once it's live, people who match the trigger enter it and the messages really go out."}</p>
             </>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
@@ -317,7 +345,7 @@ function PublishDialog({ open, onOpenChange, id, errors, warnings, saved, nextVe
               if (r.error) { setError(r.error); return; }
               onOpenChange(false);
               setNote("");
-              onDone(`Published version ${r.version}. It's live.`);
+              onDone(phone ? `Published version ${r.version}. Choose which lines answer with it in Lines and calls.` : `Published version ${r.version}. It's live.`);
             })}><Rocket /> {!saved ? "Saving…" : pending ? "Publishing…" : "Publish"}</Button>
           </div>
         </DialogContent>

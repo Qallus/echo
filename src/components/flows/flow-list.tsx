@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 
 const lineBadges = (f: FlowSummary) => (
   <span className="flex flex-wrap gap-1.5">
+    {f.automationId && <Badge variant="secondary">Made in Automations</Badge>}
     {f.kind === "outbound"
       ? <Badge variant="outline"><PhoneOutgoing /> Outbound</Badge>
       : f.lines.length

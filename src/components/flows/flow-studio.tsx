@@ -205,6 +205,13 @@ export function FlowStudio({ initial, context }: { initial: FlowDraft; context: 
           <Button size="sm" onClick={() => setPublishOpen(true)}><Rocket /> Publish</Button>
         </div>
       </header>
+      {initial.automationId && (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-sky-500/10 px-4 py-1.5 text-xs">
+          <span className="font-semibold">Made in Automations</span>
+          <span className="text-muted-foreground">Edit it there: changes made here are replaced the next time it&apos;s tested or published from Automations. Use Publish here to choose which lines answer with it.</span>
+          <Link href={`/automations/${initial.automationId}`} className="font-medium underline underline-offset-2">Open in Automations</Link>
+        </div>
+      )}
 
       {(restore || notice || save === "conflict") && (
         <div className="flex flex-wrap items-center gap-3 border-b bg-muted/50 px-4 py-2 text-sm">
