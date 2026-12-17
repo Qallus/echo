@@ -199,6 +199,11 @@ export const BLOCKS = {
     label: "Send SMS / email", icon: "mail", caller: false, outs: ["sent", "failed"],
     config: z.object({ channel: z.enum(["sms", "email"]), to: text(200).min(1), body: text(1600).min(1), subject: text(200).optional(), enabled: z.boolean().default(true) }),
   },
+  // Starts the caller on one of the owner's live automations (Automations, step 4b).
+  automation: {
+    label: "Start automation", icon: "zap", caller: false, outs: ["started", "skipped"],
+    config: z.object({ automationId: z.string().uuid("Choose the automation to start.") }),
+  },
   directory: {
     label: "Dial by name", icon: "book-user", caller: true, outs: ["connected", "noAnswer", "notFound"],
     config: z.object({
@@ -252,7 +257,7 @@ export const flowKind = (f: Pick<Flow, "start" | "nodes">): FlowKind =>
   f.nodes.find((n) => n.id === f.start)?.type === "trigger.outbound" ? "outbound" : "inbound";
 // Blocks that only make sense one way round.
 export const OUTBOUND_ONLY: readonly BlockType[] = ["trigger.outbound", "disclosure", "leave_voicemail", "outcome", "retry"];
-export const INBOUND_ONLY: readonly BlockType[] = ["trigger.call", "voicemail", "callback", "directory", "human", "queue", "gather", "flow"];
+export const INBOUND_ONLY: readonly BlockType[] = ["trigger.call", "voicemail", "callback", "directory", "human", "queue", "gather", "flow", "automation"];
 export const blockFits = (type: BlockType, kind: FlowKind) => !(kind === "outbound" ? INBOUND_ONLY : OUTBOUND_ONLY).includes(type);
 
 // The transitions a node can have: the block's fixed ones plus one per

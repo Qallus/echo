@@ -11,7 +11,7 @@ import { segmentsOf } from "@/lib/sms/pricing";
 import { BLOCKS, notRunning } from "./blocks";
 import { quietUntil, renderText, splitPath, stateZone, waitMs, type RunContact, type RunContext, type RunDeal } from "./rules";
 import { abPick, isOpen, nextLocal, type Weekday } from "./timing";
-import { createEventBlock, lineFor, queueAiCall, videoMeetingBlock } from "./voice-blocks";
+import { createEventBlock, lineFor, placeBridgeCall, queueAiCall, sendToTreeBlock, videoMeetingBlock } from "./voice-blocks";
 import type { Automation, AutoNode, Rule } from "./schema";
 
 // What each block does for one person. The engine (engine.ts) decides when;
@@ -41,6 +41,7 @@ export type BlockResult = {
   counted?: boolean; // a marketing message (daily cap)
   dealId?: string; // a new deal to follow from here on
   goTo?: string; // Go to automation: move them into this one
+  ref?: string; // Call me, then connect: the call it placed
 };
 
 const PER_DAY_EMAIL = 150;
@@ -56,9 +57,14 @@ const ok = (detail: string, out = "next"): BlockResult => ({ status: "done", out
 const marketing = (n: AutoNode) => cfgOf(n).purpose !== "transactional";
 const clip = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** Before a message goes out: wait out quiet hours and the daily cap (marketing only). */
+/** Before a message goes out: wait out quiet hours and the daily cap (marketing only). Calls wait out quiet hours too. */
 export async function gate(n: AutoNode, rt: Runtime): Promise<{ retryAt: Date; detail: string } | null> {
-  if (rt.test || !(n.type === "send_sms" || n.type === "send_email") || !marketing(n)) return null;
+  if (rt.test) return null;
+  if (n.type === "call_bridge") {
+    const until = quietUntil(new Date(), stateZone(rt.person.state, rt.settings.timezone), rt.settings.quietFrom, rt.settings.quietTo);
+    return until ? { retryAt: until, detail: "Quiet hours: calling in the morning." } : null;
+  }
+  if (!(n.type === "send_sms" || n.type === "send_email") || !marketing(n)) return null;
   if (n.type === "send_sms") {
     const until = quietUntil(new Date(), stateZone(rt.person.state, rt.settings.timezone), rt.settings.quietFrom, rt.settings.quietTo);
     if (until) return { retryAt: until, detail: "Quiet hours: waiting for the morning." };
@@ -76,7 +82,7 @@ async function members(rt: Runtime): Promise<string[]> {
 }
 
 /** A teammate picked on the block, else the contact's owner, else the publisher. Always a member. */
-async function teammate(rt: Runtime, picked: unknown): Promise<string> {
+export async function teammate(rt: Runtime, picked: unknown): Promise<string> {
   const ids = await members(rt);
   const want = str(picked);
   if (want && ids.includes(want)) return want;
@@ -377,6 +383,9 @@ export async function runBlock(n: AutoNode, rt: Runtime, idem: string): Promise<
     case "ai_call": return rt.test ? queueAiCall(n, rt) : { status: "failed", detail: "AI calls run from the engine.", end: true };
     case "create_event": return createEventBlock(n, rt);
     case "video_meeting": return videoMeetingBlock(n, rt);
+    case "send_to_tree": return sendToTreeBlock(n, rt);
+    // Live bridge calls are handled by the engine (it waits for the call to end); this describes it in a Test.
+    case "call_bridge": return rt.test ? placeBridgeCall(n, rt, await teammate(rt, cfgOf(n).to)) : { status: "failed", detail: "Calls run from the engine.", end: true };
     default:
       if (BLOCKS[n.type].channel === "crm") return crmBlock(n, rt);
       return { status: "failed", detail: `${BLOCKS[n.type].label} can't run here.`, end: true };

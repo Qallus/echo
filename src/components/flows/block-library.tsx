@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { BlockIcon } from "@/components/flows/block-icon";
+import { useBuilder } from "@/components/flows/builder-context";
 import { Input } from "@/components/ui/input";
 import { CATEGORIES, DESCRIPTIONS } from "@/lib/flows/blocks";
 import { BLOCKS, blockFits, type BlockType, type FlowKind } from "@/lib/flows/schema";
@@ -15,7 +16,8 @@ export const DRAG_TYPE = "application/x-flow-block";
 // Only the blocks that fit the tree (inbound or outbound) are offered.
 export function BlockLibrary({ kind, onAdd }: { kind: FlowKind; onAdd: (type: BlockType) => void }) {
   const [q, setQ] = useState("");
-  const match = (t: BlockType) => blockFits(t, kind) && (!q.trim() || `${BLOCKS[t].label} ${DESCRIPTIONS[t]}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const { automations } = useBuilder();
+  const match = (t: BlockType) => blockFits(t, kind) && (t !== "automation" || automations !== null) && (!q.trim() || `${BLOCKS[t].label} ${DESCRIPTIONS[t]}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="flex h-full flex-col">
       <div className="space-y-2 border-b p-3">

@@ -7,7 +7,7 @@ import type { OutboundJob } from "../outbound/types.ts";
 export const CATEGORIES: { title: string; types: BlockType[] }[] = [
   { title: "Call handling", types: ["say", "gather", "split", "hours", "connect", "ai", "ai_collect", "ai_transfer", "ai_book", "human", "queue", "voicemail", "callback", "directory", "flow", "hangup"] },
   { title: "Outbound calls", types: ["disclosure", "leave_voicemail", "outcome", "retry"] },
-  { title: "Data and integrations", types: ["set", "http", "crm_lookup", "crm_update", "message"] },
+  { title: "Data and integrations", types: ["set", "http", "crm_lookup", "crm_update", "message", "automation"] },
 ];
 
 export const DESCRIPTIONS: Record<BlockType, string> = {
@@ -37,6 +37,7 @@ export const DESCRIPTIONS: Record<BlockType, string> = {
   crm_lookup: "Find the caller in the CRM",
   crm_update: "Add a note or tag",
   message: "Text or email someone",
+  automation: "Start the caller on one of your automations",
   directory: "Callers say a name to be connected",
 };
 
@@ -77,6 +78,7 @@ export const DEFAULT_CONFIG: Record<BlockType, Record<string, unknown>> = {
   crm_lookup: {},
   crm_update: { note: "", tags: [], createLead: true },
   message: { channel: "sms", to: "", body: "", enabled: true },
+  automation: { automationId: "" },
   directory: { prompt: { text: "Please say the name of the person you're trying to reach." }, ringSeconds: 20, connecting: "Connecting you to {{name}}.", notFound: "Sorry, I didn't catch that name." },
 };
 

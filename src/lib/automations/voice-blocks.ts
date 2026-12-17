@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { e164, twilioSms } from "@/lib/comms/twilio";
+import { e164, twilioRequest, twilioSms } from "@/lib/comms/twilio";
 import { pushEventChange } from "@/lib/google/calendar-sync";
 import { msPushEventChange } from "@/lib/microsoft/calendar-sync";
 import { siteUrl } from "@/lib/notify/senders";
@@ -16,8 +16,8 @@ import { dayAt } from "./timing";
 import type { BlockResult, Runtime } from "./run-blocks";
 import type { AutoNode } from "./schema";
 
-// Voice and calendar blocks (Step 4): AI call, Add to calendar and Video
-// meeting invite. They run as the service role for whoever published the
+// Voice and calendar blocks (Step 4): AI call, Call me then connect, Next call
+// goes to a Call Tree, Add to calendar and Video meeting invite. They run as the service role for whoever published the
 // automation, inside the automation's workspace, with the same rules as the
 // pages they come from: the AI Voice Agent's dialer checks consent, do-not-call
 // and calling hours before every call, and invites skip people who opted out.
@@ -191,4 +191,73 @@ export async function videoMeetingBlock(n: AutoNode, rt: Runtime): Promise<Block
   const what = now ? "Started a video meeting" : `Scheduled "${title}" for ${when(start, tz)}`;
   if (!sent.length) return { status: "failed", out: "failed", detail: `${what}, but no invite went out: ${problems.join("; ")}.` };
   return { status: "done", out: "sent", detail: `${what}; invited them by ${sent.join(" and ")}.${problems.length ? ` Not sent: ${problems.join("; ")}.` : ""}` };
+}
+
+/** How long "Call me, then connect" waits for the call to end before giving up. */
+export const BRIDGE_WAIT_MS = 86_400_000;
+
+/**
+ * Call me, then connect: rings a teammate from the line's number; when they
+ * press 1, /api/webhooks/twilio/redial/bridge dials the contact. Returns out
+ * "placed" with the call's id (ref); the engine waits for the call to end.
+ * Only from a line the publisher owns. A Test run only describes it.
+ */
+export async function placeBridgeCall(n: AutoNode, rt: Runtime, ringUser: string): Promise<BlockResult> {
+  const c = cfgOf(n);
+  const fail = (detail: string): BlockResult => ({ status: "failed", out: "failed", detail });
+  const { data: line } = await rt.db.from("redial_lines").select("id, number, owner_id, forward_to").eq("id", str(c.lineId)).maybeSingle();
+  if (!line?.number || line.owner_id !== rt.sender.id) return fail(`${rt.sender.name} can only call from a line they own. Pick one under "Call from line".`);
+  const to = e164(rt.person.phone);
+  if (!to) return { status: "skipped", out: "failed", detail: "No phone number." };
+  if (!rt.test) {
+    const { data: dnc } = await rt.db.from("call_do_not_call").select("id").eq("workspace_id", rt.ws).eq("phone", to).limit(1).maybeSingle();
+    if (dnc) return { status: "skipped", out: "failed", detail: "They're on your do-not-call list." };
+  }
+  const { data: channel } = await rt.db.from("notification_channels").select("address").eq("user_id", ringUser).eq("kind", "sms").not("verified_at", "is", null).limit(1).maybeSingle();
+  const ring = e164(rt.test ? rt.test.phone : channel?.address) ?? (ringUser === line.owner_id ? e164(line.forward_to) : null);
+  const who = ringUser === rt.sender.id ? (rt.test ? "you" : rt.sender.name) : "a teammate";
+  if (!ring) return fail(`${who === "you" ? "You haven't" : `${who} hasn't`} added a phone in Settings → Notifications.`);
+  if (ring === to) return fail("The contact's number is the same as the phone that rings first.");
+  if (rt.test) return { status: "done", out: "connected", detail: `Test: would ring ${who} first, then call them from ${line.number} (no call placed). Carrying on as if it connected.` };
+
+  const whisper = renderText(str(c.whisper), rt.ctx).trim().slice(0, 300) || "Redial automation call.";
+  const { data: call, error } = await rt.db.from("redial_calls").insert({
+    line_id: line.id, owner_id: line.owner_id, direction: "outbound", from_number: line.number, to_number: to, status: "ringing",
+    reason: "Automation: call me, then connect", purpose: whisper,
+  }).select("id").single();
+  if (error || !call) return fail(`Couldn't start the call: ${error?.message ?? "unknown"}`);
+  const hook = (step: string) => siteUrl(`/api/webhooks/twilio/redial/bridge?call=${call.id}&step=${step}`);
+  const res = await twilioRequest("/Calls.json", { To: ring, From: line.number, Timeout: "25", Url: hook("answer"), StatusCallback: hook("status") });
+  if (!res.ok) {
+    const message = String(res.data.message ?? "Twilio couldn't place the call.").slice(0, 200);
+    await rt.db.from("redial_calls").update({ status: "failed", outcome: "not_placed" }).eq("id", call.id);
+    return fail(`Couldn't place the call: ${message}`);
+  }
+  await rt.db.from("redial_calls").update({ twilio_sid: String(res.data.sid ?? "") || null }).eq("id", call.id);
+  return { status: "done", out: "placed", detail: `Ringing ${who} first, then calling them from ${line.number}.`, ref: call.id };
+}
+
+/**
+ * Next call goes to a Call Tree: their next call to any of the publisher's
+ * lines (within the set days) is answered by that tree, once (routedFlow in
+ * the Call Tree runner). Only the publisher's own inbound, published trees.
+ */
+export async function sendToTreeBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
+  const c = cfgOf(n);
+  const fail = (detail: string): BlockResult => ({ status: "failed", out: "next", detail });
+  const { data: tree } = await rt.db.from("call_flows").select("id, name, owner_id, kind, published_version_id").eq("id", str(c.callTreeId)).maybeSingle();
+  if (!tree || tree.owner_id !== rt.sender.id) return fail(`The Call Tree was deleted, or it isn't ${rt.sender.name}'s (only your own trees answer your lines).`);
+  if (tree.kind !== "inbound") return fail(`"${tree.name}" makes calls; pick a Call Tree that answers them.`);
+  if (!tree.published_version_id) return fail(`"${tree.name}" isn't published yet.`);
+  const { count } = await rt.db.from("redial_lines").select("id", { count: "exact", head: true }).eq("owner_id", rt.sender.id);
+  if (!count) return fail(`${rt.sender.name} has no Redial line for them to call.`);
+  const phone = e164(rt.person.phone);
+  if (!phone) return { status: "skipped", out: "next", detail: "No phone number." };
+  const days = Math.min(90, Math.max(1, Math.round(Number(c.days) || 7)));
+  if (rt.test) return { status: "done", out: "next", detail: `Test: their next call in the next ${days === 1 ? "day" : `${days} days`} would be answered by "${tree.name}".` };
+  const { error } = await rt.db.from("call_tree_next").insert({
+    owner_id: rt.sender.id, phone, flow_id: tree.id, automation_id: rt.automationId, contact_id: rt.person.id,
+    expires_at: new Date(Date.now() + days * 86_400_000).toISOString(),
+  });
+  return error ? fail(`Couldn't set it up: ${error.message}`) : { status: "done", out: "next", detail: `Their next call in the next ${days === 1 ? "day" : `${days} days`} goes to "${tree.name}".` };
 }

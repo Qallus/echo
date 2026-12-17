@@ -18,6 +18,7 @@ const OUT_LABEL: Record<string, string> = {
   noAnswer: "No answer", busy: "Busy", failed: "Failed", handoff: "Hand off", hungUp: "Hung up", error: "Error", none: "None",
   answered: "Answered", timedOut: "Timed out", pressed: "Pressed key", recorded: "Recorded", saved: "Saved", success: "Success",
   found: "Found", notFound: "Not found", sent: "Sent", done: "Got details", refused: "Refused", booked: "Booked", noTime: "No time works", voicemail: "Machine",
+  started: "Started", skipped: "Skipped",
 };
 
 export function outLabel(n: FlowBlock, out: string): string {
@@ -47,6 +48,7 @@ function summary(n: FlowBlock): string {
     case "ai": return c.instructions ? String(c.instructions).slice(0, 80) : "Your assistant takes the call";
     case "voicemail": return `Up to ${c.maxSeconds ?? 120} seconds`;
     case "hangup": return "Ends the call";
+    case "automation": return "Starts the caller on an automation";
     default: return BLOCKS[n.type].label;
   }
 }

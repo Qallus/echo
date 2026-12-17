@@ -1,7 +1,7 @@
 import { e164, twiml, verifyTwilio } from "@/lib/comms/twilio";
 import { callToken, gatewayConfig } from "@/lib/redial/gateway";
 import { conference, conferenceName, lineSipUris, ringOwner, stream, voicemail } from "@/lib/redial/twiml";
-import { lineFlow, startFlowRun } from "@/lib/flows/runner";
+import { lineFlow, routedFlow, startFlowRun } from "@/lib/flows/runner";
 import { decide, type Line } from "@/lib/redial/types";
 import { liveAgentForLine, ringLiveAgent } from "@/lib/live-agents/handoff";
 import { MIN_SECONDS_TO_SCREEN, redialUsage } from "@/lib/redial/usage";
@@ -43,7 +43,8 @@ export async function POST(req: Request) {
 
   // A published call tree answers everyone except blocked callers and VIPs.
   const vip = Boolean(from && !check?.spoofSuspect && (entries ?? []).some((e) => e.number === from && e.kind === "vip"));
-  const tree = decision.action !== "block" && !vip ? await lineFlow(db, line.id) : null;
+  // An automation may have sent this caller's next call to a particular tree.
+  const tree = decision.action !== "block" && !vip ? (await routedFlow(db, line.owner_id, from)) ?? (await lineFlow(db, line.id)) : null;
   if (tree) {
     const { data: call, error: e } = await db.from("redial_calls").upsert({
       line_id: line.id, owner_id: line.owner_id, twilio_sid: p.CallSid, from_number: from ?? p.From ?? null,

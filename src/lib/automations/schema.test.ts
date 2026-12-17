@@ -87,6 +87,7 @@ test("blocks and settings from later steps aren't running yet", () => {
   assert.equal(notRunning({ type: "wait_until", config: { mode: "before_booking" } }), "Wait until around a booking");
   assert.equal(notRunning({ type: "ab", config: {} }), null);
   assert.equal(notRunning({ type: "ai_call", config: {} }), null);
-  assert.equal(notRunning({ type: "call_bridge", config: {} }), BLOCKS.call_bridge.label);
+  assert.equal(notRunning({ type: "call_bridge", config: {} }), null);
+  assert.equal(notRunning({ type: "send_to_tree", config: {} }), null);
   assert.equal(notRunning({ type: "booking_link", config: {} }), BLOCKS.booking_link.label);
 });

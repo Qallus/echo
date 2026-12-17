@@ -79,7 +79,7 @@ const anyLine: Field = { key: "lineId", kind: "pick", source: "line", label: "Li
 const RAW = {
   // Triggers -----------------------------------------------------------------
   "trigger.manual": { label: "Added by hand", channel: "trigger", icon: "hand", phase: 2, outs: NEXT, fields: [],
-    description: "People you (or Claude / ChatGPT) add from a list or a record" },
+    description: "People you (or Claude / ChatGPT) add from a list or a record, or a Call Tree's Start automation block" },
   "trigger.lead_created": { label: "New lead", channel: "trigger", icon: "user-plus", phase: 2, outs: NEXT,
     description: "A lead is added: by hand, an import, a form or a call",
     fields: [{ key: "source", kind: "select", label: "From", default: "any", options: [["any", "Anywhere"], ["form", "A website or booking form"], ["call", "A call"], ["import", "An import"], ["manual", "Added by hand"]] }] },
@@ -215,11 +215,11 @@ const RAW = {
     outs: AI_RESULTS,
     description: "One of your AI Voice Agents calls them",
     fields: [{ key: "agentId", kind: "pick", source: "agent", label: "AI Voice Agent", required: true, help: "The agent calls with its own script, calling hours, retries and consent rules, and this waits up to 7 days for the result. People it can't call take the Skipped path." }] },
-  call_bridge: { label: "Call me, then connect", channel: "voice", icon: "phone-call", phase: 4.5, outs: [["connected", "Connected"], ["noAnswer", "No answer"], ["failed", "Failed"]],
+  call_bridge: { label: "Call me, then connect", channel: "voice", icon: "phone-call", phase: 4, outs: [["connected", "Connected"], ["noAnswer", "No answer"], ["failed", "Failed"]],
     description: "Rings you or a teammate first, then calls the contact",
     fields: [{ key: "to", kind: "pick", source: "member", label: "Ring first", none: "The contact's owner" }, { key: "lineId", kind: "pick", source: "line", label: "Call from line", required: true },
       { key: "whisper", kind: "text", label: "What you hear first", max: 300, default: "Calling {{contact.name}} now.", merge: true }] },
-  send_to_tree: { label: "Next call goes to a Call Tree", channel: "voice", icon: "workflow", phase: 4.5, outs: NEXT,
+  send_to_tree: { label: "Next call goes to a Call Tree", channel: "voice", icon: "workflow", phase: 4, outs: NEXT,
     description: "Their next call to your line is answered by a chosen Call Tree",
     fields: [{ key: "callTreeId", kind: "pick", source: "callTree", label: "Call Tree", required: true }, { key: "days", kind: "number", label: "For (days)", min: 1, max: 90, default: 7 }] },
 

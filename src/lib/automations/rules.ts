@@ -139,6 +139,11 @@ export function triggerMatches(node: Pick<AutoNode, "type" | "config">, ev: Auto
 const onLine = (c: Record<string, unknown>, ev: AutomationEvent) => !String(c.lineId ?? "").trim() || String(c.lineId) === String(ev.data.line_id ?? "");
 
 /** An AI Voice Agent's result for someone (outbound_targets outcome) → the AI call block's path. */
+/** Which path a finished "Call me, then connect" call takes (from its redial_calls status). */
+export function bridgePath(status: unknown): "connected" | "noAnswer" | "failed" {
+  return status === "connected" || status === "completed" ? "connected" : status === "missed" ? "noAnswer" : "failed";
+}
+
 export function aiCallPath(outcome: unknown, status?: unknown): string {
   switch (String(outcome ?? "")) {
     case "booked": case "confirmed": case "rescheduled": return "booked";

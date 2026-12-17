@@ -742,8 +742,26 @@ function RetryForm({ config, onChange }: FormProps) {
   );
 }
 
+function AutomationForm({ config, onChange }: FormProps) {
+  const { automations } = useBuilder();
+  const list = automations ?? [];
+  return (
+    <div className="space-y-4">
+      <Field label="Automation" hint="The caller starts on it from its Added by hand trigger. Someone calling for the first time is added as a new lead.">
+        {list.length ? (
+          <Pick label="Automation" value={String(config.automationId ?? "")} onChange={(v) => onChange({ ...config, automationId: v })}
+            options={[{ value: "", label: "Choose an automation" }, ...list.map((a) => ({ value: a.id, label: a.name }))]} />
+        ) : (
+          <p className="text-sm text-muted-foreground">No live automations yet. <Link href="/automations" className="underline underline-offset-2">Publish one in Automations</Link>, then pick it here.</p>
+        )}
+      </Field>
+      <p className="text-xs text-muted-foreground">The call carries on right away: Started if the automation picked them up, Skipped if it isn&apos;t live anymore.</p>
+    </div>
+  );
+}
+
 export const FORMS: Partial<Record<BlockType, (p: FormProps) => React.ReactNode>> = {
   say: SayForm, gather: GatherForm, split: SplitForm, hours: HoursForm, connect: ConnectForm, voicemail: VoicemailForm, hangup: HangupForm,
   crm_update: CrmUpdateForm, message: MessageForm, directory: DirectoryForm, ai: AiForm, ai_collect: AiCollectForm, ai_transfer: AiTransferForm, ai_book: AiBookForm,
-  disclosure: DisclosureForm, leave_voicemail: LeaveVoicemailForm, outcome: OutcomeForm, retry: RetryForm,
+  disclosure: DisclosureForm, leave_voicemail: LeaveVoicemailForm, outcome: OutcomeForm, retry: RetryForm, automation: AutomationForm,
 };

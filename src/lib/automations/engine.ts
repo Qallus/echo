@@ -2,10 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPEN_STAGES } from "@/lib/crm/deals";
 import { isTrigger } from "./blocks";
-import { aiCallPath, mayEnter, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
+import { aiCallPath, bridgePath, mayEnter, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
 import { WAIT_FOR_KINDS, dateTarget, goalReached, scheduleDue } from "./timing";
-import { gate, runBlock, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
-import { AI_CALL_WAIT_MS, queueAiCall } from "./voice-blocks";
+import { gate, runBlock, teammate, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
+import { AI_CALL_WAIT_MS, BRIDGE_WAIT_MS, placeBridgeCall, queueAiCall } from "./voice-blocks";
 import { automationSchema, configSchema, defaultConfig, outputsOf, type Automation, type AutoNode } from "./schema";
 
 // The automations engine. Runs as the service role from /api/automations/run
@@ -25,11 +25,13 @@ type Enrollment = {
 };
 /** Per-person state: visits per block, saved values, and an open Wait for. */
 type Vars = { v?: Record<string, number>; s?: Record<string, string>; w?: Waiting | null };
-type Waiting = { node: string; visit: number; since: string; until: string; kinds: string[]; agent?: string };
+type Waiting = { node: string; visit: number; since: string; until: string; kinds: string[]; agent?: string; ref?: string };
 type Version = { id: string; automationId: string; def: Automation; byId: Map<string, AutoNode>; publishedBy: string | null };
 
 const CONTACT_COLUMNS = "id, first_name, last_name, email, phone, company_name, tags, lead_status, role, state, source, owner_id, workspace_id";
 const MAX_STEPS_PER_RUN = 30;
+/** How often a waiting "Call me, then connect" checks whether its call has ended. */
+const BRIDGE_CHECK_MS = 3 * 60_000;
 
 /** A published definition, with every block's settings filled in from its defaults. */
 export function normalized(definition: unknown): Automation | null {
@@ -209,6 +211,48 @@ async function advance(cache: Cache, e: Enrollment) {
       nodeId = next;
       continue;
     }
+    if (n.type === "call_bridge") {
+      // Ring a teammate, then the contact; wait for the call to end (checked every few minutes, or sooner when it ends).
+      const idem = `${e.id}:${n.id}:${visit}`;
+      const step = { enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type };
+      if (!waiting || waiting.node !== n.id || waiting.visit !== visit) {
+        const held = await gate(n, rt);
+        if (held) {
+          await db.from("automation_steps").upsert({ ...step, status: "waiting", detail: held.detail, idem: `${idem}:held` }, { onConflict: "idem", ignoreDuplicates: true });
+          await save({ node: n.id, wake_at: held.retryAt.toISOString() });
+          return;
+        }
+        const ringUser = await teammate(rt, (n.config as { to?: string }).to);
+        let ref: string | undefined;
+        const q = await once(db, { ...step, idem: `${idem}:place` }, async () => { const r = await placeBridgeCall(n, rt, ringUser); ref = r.ref; return r; }, n);
+        if (q.out === "placed") {
+          waiting = { node: n.id, visit, since: new Date().toISOString(), until: new Date(Date.now() + BRIDGE_WAIT_MS).toISOString(), kinds: ["call_ended"], ref };
+          await save({ node: n.id, wake_at: new Date(Date.now() + BRIDGE_CHECK_MS).toISOString() });
+          return;
+        }
+        visits[n.id] = visit + 1;
+        const next = n.next[q.out ?? "failed"];
+        if (!next) { await save({}); return finish(db, e.id, "done", "Reached the end of a path."); }
+        nodeId = next;
+        continue;
+      }
+      const w = waiting;
+      const { data: call } = w.ref ? await db.from("redial_calls").select("status, outcome, duration_seconds, ended_at").eq("id", w.ref).maybeSingle() : { data: null };
+      const over = Boolean(call?.ended_at) || call?.status === "failed" || !call;
+      if (!over && Date.now() < Date.parse(w.until)) { await save({ node: n.id, wake_at: new Date(Math.min(Date.parse(w.until), Date.now() + BRIDGE_CHECK_MS)).toISOString() }); return; }
+      waiting = null;
+      const out = call && over ? bridgePath(call.status) : "failed";
+      const detail = !call ? "Lost track of the call." : !over ? "The call didn't finish within a day."
+        : out === "connected" ? `Connected for ${Math.round((call.duration_seconds ?? 0) / 60) || "under a"} minute${Math.round((call.duration_seconds ?? 0) / 60) === 1 ? "" : "s"}.`
+        : out === "noAnswer" ? (call.outcome === "teammate_no_answer" ? "The teammate didn't pick up." : call.outcome === "declined" ? "The teammate didn't press 1." : "They didn't answer.")
+        : "The call failed.";
+      const r = await once(db, { ...step, idem }, async () => ({ status: out === "failed" ? "failed" : "done", out, detail }), n);
+      visits[n.id] = visit + 1;
+      const next = n.next[r.out ?? "failed"];
+      if (!next) { await save({}); return finish(db, e.id, "done", "Reached the end of a path."); }
+      nodeId = next;
+      continue;
+    }
     const held = await gate(n, rt);
     if (held) {
       await db.from("automation_steps").upsert({ enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type, status: "waiting", detail: held.detail, idem: `${e.id}:${n.id}:${visit}:held` }, { onConflict: "idem", ignoreDuplicates: true });
@@ -341,6 +385,16 @@ async function processEvents(cache: Cache): Promise<number> {
   for (const ev of list) {
     if (ev.contact_id) await reactToEvent(cache, ev);
     let contactId = ev.contact_id;
+    if (ev.kind === "call_tree") {
+      // A Call Tree's "Start automation" block: that one automation, from its "Added by hand" trigger.
+      const a = autos.find((x) => x.id === ev.data.automation_id && x.workspace_id === ev.workspace_id);
+      const nodes = a?.version.def.nodes ?? [];
+      const t = nodes.find((x) => x.type === "trigger.manual" && x.next.next) ?? nodes.find((x) => isTrigger(x.type) && x.next.next);
+      if (!a || !t) continue;
+      contactId ??= await leadFromEvent(cache, a, ev);
+      if (contactId && (await enroll(cache, a, contactId, null, t.next.next))) n++;
+      continue;
+    }
     for (const a of autos.filter((x) => x.workspace_id === ev.workspace_id)) {
       const t = a.version.def.nodes.find((node) => isTrigger(node.type) && triggerMatches(node, ev));
       if (!t || !t.next.next) continue;

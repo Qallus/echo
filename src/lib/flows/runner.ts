@@ -122,6 +122,22 @@ export async function lineFlow(db: SupabaseClient, lineId: string) {
   return f?.published_version_id ? f : null;
 }
 
+/**
+ * "Next call goes to a Call Tree" (an automation block): this caller's next
+ * call to any of the owner's lines is answered by that tree, once. Every
+ * waiting route for the caller is used up here; the newest one wins.
+ */
+export async function routedFlow(db: SupabaseClient, ownerId: string, from: string | null) {
+  if (!from) return null;
+  const now = new Date().toISOString();
+  const { data: used } = await db.from("call_tree_next").update({ used_at: now })
+    .eq("owner_id", ownerId).eq("phone", from).is("used_at", null).gt("expires_at", now).select("flow_id, created_at");
+  const newest = (used ?? []).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  if (!newest) return null;
+  const { data: f } = await db.from("call_flows").select("id, name, owner_id, kind, published_version_id").eq("id", newest.flow_id).maybeSingle();
+  return f && f.owner_id === ownerId && f.kind === "inbound" && f.published_version_id ? f : null;
+}
+
 async function loadVersion(db: SupabaseClient, versionId: string): Promise<Flow | null> {
   const { data } = await db.from("call_flow_versions").select("definition").eq("id", versionId).maybeSingle();
   const parsed = data ? flowSchema.safeParse(data.definition) : null;
@@ -262,6 +278,15 @@ async function advance(ctx: Ctx, start: string | undefined, hops = 0): Promise<s
         const r = ctx.test ? { ok: true, skipped: "test call" } : await sendFlowMessage(ctx.db, ctx.line, vars, cfg as Parameters<typeof sendFlowMessage>[3], ctx.run.call_id).catch((e) => ({ ok: false, error: e instanceof Error ? e.message : "failed" }));
         vars.blocks[node.id] = r;
         out = r.ok ? "sent" : "failed";
+        break;
+      }
+      case "automation": {
+        // The owner's automation picks the caller up (a new lead if they aren't in its CRM yet).
+        const { data: r } = ctx.test ? { data: "started" } : await ctx.db.rpc("automation_from_call_tree", {
+          p_automation: String(cfg.automationId ?? ""), p_owner: ctx.ownerId, p_from: vars.call.from || null, p_call: ctx.run.call_id, p_line: ctx.line.id || null,
+        });
+        vars.blocks[node.id] = { result: r ?? "failed" };
+        out = r === "started" ? "started" : "skipped";
         break;
       }
       // Not available yet on calls: take the "nothing happened" output.

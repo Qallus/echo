@@ -1,4 +1,5 @@
 import "server-only";
+import { isStaff } from "@/lib/billing/features";
 import { getUser } from "@/lib/data";
 import { myLines } from "@/lib/redial/data";
 import { allows } from "@/lib/redial/types";
@@ -70,11 +71,16 @@ export type BuilderContext = {
   directory: { id: string; lineId: string; label: string; number: string }[];
   extensions: BuilderExtension[];
   flows: { id: string; name: string }[];
+  /** Live automations in the person's workspaces (Start automation block), or null while Automations is staff-only and they aren't staff. */
+  automations: { id: string; name: string }[] | null;
 };
 
 export async function builderContext(flowId: string): Promise<BuilderContext> {
   const supabase = await createClient();
-  const [audio, lines, flows] = await Promise.all([myStudioAudio(), myLines(), supabase.from("call_flows").select("id, name").neq("id", flowId).order("name")]);
+  const [audio, lines, flows, staff] = await Promise.all([myStudioAudio(), myLines(), supabase.from("call_flows").select("id, name").neq("id", flowId).order("name"), isStaff(supabase)]);
+  const { data: autos } = staff
+    ? await supabase.from("automations").select("id, name, workspace:workspaces(name)").eq("status", "live").order("name").limit(200)
+    : { data: null };
   const lineIds = lines.map((l) => l.id);
   const [{ data: dir }, { data: ext }, { data: onLines }] = lineIds.length
     ? await Promise.all([
@@ -92,6 +98,10 @@ export async function builderContext(flowId: string): Promise<BuilderContext> {
       id: e.id, lineId: e.line_id, ext: e.ext, name: e.name, directoryId: e.directory_id, number: e.number, ringSeconds: e.ring_seconds, voicemailAudioId: e.voicemail_audio_id,
     })),
     flows: (flows.data ?? []).map((f) => ({ id: f.id, name: f.name })),
+    automations: autos ? autos.map((a) => {
+      const ws = (a.workspace as unknown as { name: string } | null)?.name;
+      return { id: a.id, name: ws ? `${a.name} · ${ws}` : a.name };
+    }) : null,
   };
 }
 

@@ -81,11 +81,13 @@ export async function automationForEditing(id: string): Promise<AutomationDraft 
 /** What the block pickers can choose from, in this automation's workspace. */
 export async function builderChoices(workspaceId: string, selfId: string): Promise<Choices> {
   const supabase = await createClient();
+  const me = (await getUser())?.id ?? "";
   const [lines, templates, agents, trees, members, plans, autos] = await Promise.all([
     myLines().catch(() => []),
     supabase.from("workspace_email_templates").select("id, name").eq("workspace_id", workspaceId).order("name").limit(200),
     supabase.from("outbound_campaigns").select("id, name, agent_name").eq("workspace_id", workspaceId).order("name").limit(200),
-    supabase.from("call_flows").select("id, name").order("name").limit(200),
+    // Trees that answer calls (only your own can answer your lines).
+    supabase.from("call_flows").select("id, name").eq("owner_id", me).eq("kind", "inbound").order("name").limit(200),
     listMembers(workspaceId).catch(() => []),
     supabase.from("plans").select("id, name").eq("workspace_id", workspaceId).eq("status", "active").order("name").limit(200),
     supabase.from("automations").select("id, name").eq("workspace_id", workspaceId).neq("id", selfId).order("name").limit(200),

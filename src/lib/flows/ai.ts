@@ -13,7 +13,8 @@ import { BLOCKS, BLOCK_TYPES, FLOW_SCHEMA, blockFits, flowKind, flowSchema, vali
 // and validator as the builder, positions are laid out, and the person sees a
 // preview before anything is applied.
 
-const spec = (kind: FlowKind) => BLOCK_TYPES.filter((t) => blockFits(t, kind)).map((t) => {
+// Start automation needs one of the person's automations picked, so it's added by hand.
+const spec = (kind: FlowKind) => BLOCK_TYPES.filter((t) => blockFits(t, kind) && t !== "automation").map((t) => {
   const outs = [...BLOCKS[t].outs];
   const dyn = t === "gather" ? " plus one output per option (options[].out)" : t === "split" ? " plus one output per rule (rules[].out)" : t === "ai" ? " plus one output per intent (intents[].out)" : "";
   return `- "${t}" (${BLOCKS[t].label}): config like ${JSON.stringify(DEFAULT_CONFIG[t])}. Outputs: ${outs.length ? outs.join(", ") : "none"}${dyn}.`;

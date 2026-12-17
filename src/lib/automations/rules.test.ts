@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aiCallPath, mayEnter, quietUntil, renderText, ruleMatches, splitPath, stateZone, triggerMatches, waitMs, type RunContext } from "./rules.ts";
+import { aiCallPath, bridgePath, mayEnter, quietUntil, renderText, ruleMatches, splitPath, stateZone, triggerMatches, waitMs, type RunContext } from "./rules.ts";
 import type { Rule } from "./schema.ts";
 
 // Run with: npm test
@@ -103,4 +103,11 @@ test("AI call results map to the block's paths", () => {
   assert.equal(aiCallPath(null, "skipped"), "skipped");
   assert.equal(aiCallPath("wrong_number"), "skipped");
   assert.equal(aiCallPath("completed"), "talked");
+});
+
+test("a bridge call's status picks its path", () => {
+  assert.equal(bridgePath("connected"), "connected");
+  assert.equal(bridgePath("missed"), "noAnswer");
+  assert.equal(bridgePath("failed"), "failed");
+  assert.equal(bridgePath("ringing"), "failed");
 });
