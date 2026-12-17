@@ -1,7 +1,8 @@
 "use client";
 
 import "@livekit/components-styles";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { preferredCamera, rememberCamera } from "./camera";
 import { LiveKitRoom, PreJoin, VideoConference, useChat, useRoomContext } from "@livekit/components-react";
 import { CaptionsButton, CaptionsOverlay, CaptionsProvider } from "./captions";
 import { RecordingBadge } from "./recording";
@@ -15,11 +16,16 @@ export type Conn = { url: string; token: string };
 export function JoinScreen({ name, label = "Join meeting", onJoin, error, onDeviceError, children }: {
   name: string; label?: string; onJoin: (c: Choices) => void; error: string | null; onDeviceError: () => void; children?: React.ReactNode;
 }) {
+  // Pick a real camera first (camera.ts), then show LiveKit's device check.
+  const [camera, setCamera] = useState<string | undefined | null>(null);
+  useEffect(() => { void preferredCamera().then(setCamera); }, []);
   return (
     <div className="grid flex-1 place-items-center overflow-auto p-4">
       <div className="w-full max-w-xl">
-        <PreJoin defaults={{ username: name, videoEnabled: true, audioEnabled: true }} joinLabel={label} userLabel="Your name"
-          onSubmit={(c) => onJoin(c as Choices)} onError={onDeviceError} />
+        {camera === null
+          ? <div className="grid aspect-video place-items-center rounded-lg bg-black/40 text-sm text-white/70">Finding your camera…</div>
+          : <PreJoin defaults={{ username: name, videoEnabled: true, audioEnabled: true, ...(camera ? { videoDeviceId: camera } : {}) }} joinLabel={label} userLabel="Your name"
+              onSubmit={(c) => { void rememberCamera((c as Choices).videoDeviceId); onJoin(c as Choices); }} onError={onDeviceError} />}
         {children}
         {error && <p className="mt-3 text-center text-sm text-red-400">{error}</p>}
       </div>
