@@ -30,9 +30,12 @@ export function prettyPhone(e164: string): string {
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
 }
 
-/** The invitation text: who, what, when, their own link, and how to stop texts. */
+/** The invitation text: who, what, when, their own short link, and how to stop texts. Plain and personal, so carriers don't read it as marketing. */
 export function inviteText(o: { host: string; title: string; url: string; when?: string | null }): string {
-  const what = o.title.trim() && o.title.trim() !== "Video call" ? `: ${o.title.trim()}` : "";
-  const lead = o.when ? `${o.host} invited you to a video call${what}, ${o.when}.` : `${o.host} invited you to join a video call now${what}.`;
-  return `${lead} Join from your phone or computer, no app needed: ${o.url} Reply STOP to opt out.`;
+  const what = o.title.trim() && o.title.trim() !== "Video call" ? ` (${o.title.trim()})` : "";
+  const lead = o.when ? `${o.host} set up a video call with you${what} for ${o.when}.` : `${o.host} is starting a video call with you now${what}.`;
+  return `${lead} Your link: ${o.url} Reply STOP to opt out.`;
 }
+
+/** Short codes in texted links: no 0/1/i/l/o, so they read and type cleanly. */
+export const INVITE_CODE = /^[2-9a-hjkmnp-z]{12}$/;

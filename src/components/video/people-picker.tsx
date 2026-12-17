@@ -62,6 +62,7 @@ export function PeoplePicker({ mode, value, onChange, max = 20, id }: {
     setNote(typed.bad.length ? `Couldn't read: ${typed.bad.slice(0, 3).join(", ")}${typed.bad.length > 3 ? "…" : ""}` : null);
     add(typed.ok.map((v) => ({ key: v, label: mode === "phone" ? prettyPhone(v) : v, contactId: null, name: null, ...(mode === "phone" ? { phone: v } : { email: v }) })));
     setQ("");
+    setOpen(false); // typed entries are done: don't leave the list over the Send button
   }
 
   function pick(p: Invitee) {

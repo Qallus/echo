@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inviteText, phonesIn, prettyPhone, toPhone } from "./text-invite.ts";
+import { INVITE_CODE, inviteText, phonesIn, prettyPhone, toPhone } from "./text-invite.ts";
 
 test("numbers people type become E.164", () => {
   assert.equal(toPhone("(602) 555-0100"), "+16025550100");
@@ -25,9 +25,10 @@ test("pretty US numbers", () => {
 });
 
 test("the invitation names the host, the meeting, when, the link and STOP", () => {
-  const later = inviteText({ host: "Jeremy Waters", title: "Weekly sync", url: "https://redial.si/m/abc?p=1&k=2", when: "Fri, Dec 18, 9:00 AM MST" });
-  assert.equal(later, "Jeremy Waters invited you to a video call: Weekly sync, Fri, Dec 18, 9:00 AM MST. Join from your phone or computer, no app needed: https://redial.si/m/abc?p=1&k=2 Reply STOP to opt out.");
-  const now = inviteText({ host: "Jeremy", title: "Video call", url: "https://redial.si/m/x" });
-  assert.equal(now, "Jeremy invited you to join a video call now. Join from your phone or computer, no app needed: https://redial.si/m/x Reply STOP to opt out.");
+  const later = inviteText({ host: "Jeremy Waters", title: "Weekly sync", url: "https://redial.si/m/k7m2q9x4tp3w", when: "Fri, Dec 18, 9:00 AM MST" });
+  assert.equal(later, "Jeremy Waters set up a video call with you (Weekly sync) for Fri, Dec 18, 9:00 AM MST. Your link: https://redial.si/m/k7m2q9x4tp3w Reply STOP to opt out.");
+  const now = inviteText({ host: "Jeremy", title: "Video call", url: "https://redial.si/m/k7m2q9x4tp3w" });
+  assert.equal(now, "Jeremy is starting a video call with you now. Your link: https://redial.si/m/k7m2q9x4tp3w Reply STOP to opt out.");
+  assert.ok(INVITE_CODE.test("k7m2q9x4tp3w") && !INVITE_CODE.test("ed8-70cd-172") && !INVITE_CODE.test("k7m2q9x4tp3l"));
   assert.ok(later.length <= 320);
 });

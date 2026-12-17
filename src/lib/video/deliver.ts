@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { twilioSms } from "@/lib/comms/twilio";
 import { siteUrl } from "@/lib/notify/senders";
@@ -21,6 +21,9 @@ export type TextGuest = { phone: string; contactId?: string | null; name?: strin
 export type Delivered = { emailed: number; texted: number; skipped: string[] };
 
 export const MAX_INVITES = 20;
+const CODE_CHARS = "23456789abcdefghjkmnpqrstuvwxyz";
+/** A texted guest's key, short enough for a link carriers don't filter: redial.si/m/<code> (about 59 bits). */
+const shortCode = () => Array.from({ length: 12 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** Lines this person can text invites from (owned, or shared with "send and read texts"). */
@@ -65,7 +68,7 @@ export async function deliverInvites(db: SupabaseClient, m: Meeting, o: {
     line = lines.find((l) => l.id === o.lineId) ?? lines[0] ?? null;
     if (!line) return { error: "Texting invites needs a Redial line you can text from. Send them by email, or copy the link." };
     const usage = await lineSmsUsage(db, line.id);
-    const sample = inviteText({ host: o.host, title: m.title, url: siteUrl(`/m/${m.join_code}?p=${"0".repeat(36)}&k=${"0".repeat(48)}`), when: now ? null : "Tue, Dec 16, 2:00 PM MST" });
+    const sample = inviteText({ host: o.host, title: m.title, url: siteUrl(`/m/${"0".repeat(12)}`), when: now ? null : "Tue, Dec 16, 2:00 PM MST" });
     const need = segmentsOf(sample) * o.texts.length;
     if (usage && usage.remaining < need) return { error: `That needs ${need} texts and ${usage.remaining} are left on this line. Buy a text pack, or send some invites by email.` };
     const { data: stopped } = await db.rpc("line_opt_outs", { p_line: line.id, p_numbers: o.texts.map((t) => t.phone) });
@@ -88,7 +91,7 @@ export async function deliverInvites(db: SupabaseClient, m: Meeting, o: {
   const { data: existing } = await db.from("video_participants").select("id, email, phone").eq("meeting_id", m.id).eq("role", "guest");
   const guests = [
     ...o.emails.map((g) => ({ g, key: randomBytes(24).toString("hex"), row: (existing ?? []).find((r) => r.email === g.email) })),
-    ...texts.map((g) => ({ g, key: randomBytes(24).toString("hex"), row: (existing ?? []).find((r) => r.phone === g.phone) })),
+    ...texts.map((g) => ({ g, key: shortCode(), row: (existing ?? []).find((r) => r.phone === g.phone) })),
   ];
   const links = new Map<(typeof guests)[number], string>();
   for (const x of guests) {
@@ -106,7 +109,8 @@ export async function deliverInvites(db: SupabaseClient, m: Meeting, o: {
       skipped.push(`${name}: couldn't save the invitation`);
       continue;
     }
-    links.set(x, siteUrl(`/m/${m.join_code}?p=${row.id}&k=${x.key}`));
+    // Texts get the short link (it opens their own link); emails the full one.
+    links.set(x, siteUrl("phone" in x.g ? `/m/${x.key}` : `/m/${m.join_code}?p=${row.id}&k=${x.key}`));
   }
 
   const start = m.scheduled_start ? new Date(m.scheduled_start) : new Date();
