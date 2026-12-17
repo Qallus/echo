@@ -44,6 +44,13 @@ export function nextLocal(now: Date, tz: string, time: unknown, weekday?: Weekda
   return new Date(Math.floor(now.getTime() / 60_000) * 60_000 + delta * 60_000);
 }
 
+/** `days` from today at `time` on the clock in `tz` (Add to calendar, Video meeting invite). */
+export function dayAt(now: Date, tz: string, days: unknown, time: unknown): Date {
+  const p = localParts(now, tz);
+  const delta = Math.max(0, Math.floor(Number(days) || 0)) * 1440 + hhmm(time) - p.minutes;
+  return new Date(Math.floor(now.getTime() / 60_000) * 60_000 + delta * 60_000);
+}
+
 const OPEN_DAYS: Record<string, number[]> = { weekdays: [1, 2, 3, 4, 5], everyday: [0, 1, 2, 3, 4, 5, 6], mon_sat: [1, 2, 3, 4, 5, 6] };
 
 /** Is the business open right now? (Business hours block.) */

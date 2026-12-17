@@ -277,6 +277,11 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
    - AI call block, call triggers (missed / ended / outcome)
    - Call Tree "Start automation" block
    - booking reminders, video meeting
+   - *(4a built)* Triggers: missed call, voicemail left, call ended (answered calls, by direction and length), AI Voice Agent result, recording summary ready (for the contact it's attached to, met with, logged on or called), video meeting ended. A missed call, voicemail or answered call from an unknown number creates a lead (source "Phone call").
+   - *(4a built)* AI call: the person is queued on the chosen AI Voice Agent (`added_via = 'automation'`), whose dialer does the calling with its own consent, do-not-call, calling-hours and retry rules; the block waits up to 7 days for the result and follows Booked, Interested, Not interested, Callback, Voicemail, No answer, Opted out, Talked (no result) or Skipped. An agent that automations feed isn't marked completed when its list runs out. Wait for "a booking" and the Goal "booked" count an AI agent booking; Wait for "an answered call" works.
+   - *(4a built)* Add to calendar (synced to Google / Outlook when connected) and Video meeting invite (hosted by the publisher, linked to the contact, invite by text and/or email). Opt out → "AI calls" adds them to the workspace's do-not-call list.
+   - *(4b, next)* Call Tree "Start automation" block, "Next call goes to a Call Tree" and "Call me, then connect": they touch live call routing, so they're their own step.
+   - Moved to step 9: booking triggers, Before a booking, Send booking link and Wait until around a booking (customer workspaces have no booking pages yet; bookings are Redial's own staff calendar).
 5. **AI blocks, Build with AI, starters.**
 6. **Connector tools for Claude and ChatGPT**, including the missing Call Tree tools.
 7. **Admin:** staff triggers, conversion of old rules and email automations, cross-workspace view, Insights.
@@ -285,6 +290,7 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
    - give calls their own run mode in the engine
    - convert existing Call Trees and AI Voice Agent scripts
    - point the old pages at the new builder and retire the old builders
+9. **Customer bookings, inbox and forms** (not scheduled yet): booking pages for workspaces, inbound email and website forms that reach a workspace's CRM. Then the booking, email received and form triggers, Send booking link and Wait until around a booking run.
 
 ## Jeremy's tasks (added as a Plan when we start)
 - *(done: Plan created)* Add the Coolify scheduled task for `/api/cron/automations` every minute.

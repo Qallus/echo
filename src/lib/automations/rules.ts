@@ -117,7 +117,39 @@ export function triggerMatches(node: Pick<AutoNode, "type" | "config">, ev: Auto
     case "trigger.email_received": return ev.kind === "email_received";
     case "trigger.email_engaged": return ev.kind === (s(c.event) === "opened" ? "email_opened" : "email_clicked");
     case "trigger.form": return ev.kind === "form_submitted" && (s(c.form) === "any" || !s(c.form) || s(ev.data.form) === s(c.form));
+    // Calls and meetings (Step 4): data { line_id, direction, status, seconds } / { campaign_id, outcome, status } / {}.
+    case "trigger.missed_call": return ev.kind === "call_missed" && onLine(c, ev);
+    case "trigger.voicemail": return ev.kind === "voicemail" && onLine(c, ev);
+    case "trigger.call_ended": {
+      if (ev.kind !== "call_answered" || !onLine(c, ev)) return false;
+      const dir = s(c.direction) || "any";
+      return (dir === "any" || s(ev.data.direction) === dir) && Number(ev.data.seconds ?? 0) >= (Number(c.minSeconds) || 0);
+    }
+    case "trigger.ai_outcome": {
+      if (ev.kind !== "ai_outcome" || (s(c.agentId) && s(c.agentId) !== s(ev.data.campaign_id))) return false;
+      const want = String(c.outcome ?? "any");
+      return want === "any" || aiCallPath(ev.data.outcome, ev.data.status) === want;
+    }
+    case "trigger.recording_ready": return ev.kind === "recording_ready";
+    case "trigger.meeting_ended": return ev.kind === "meeting_ended";
     default: return false;
+  }
+}
+
+const onLine = (c: Record<string, unknown>, ev: AutomationEvent) => !String(c.lineId ?? "").trim() || String(c.lineId) === String(ev.data.line_id ?? "");
+
+/** An AI Voice Agent's result for someone (outbound_targets outcome) → the AI call block's path. */
+export function aiCallPath(outcome: unknown, status?: unknown): string {
+  switch (String(outcome ?? "")) {
+    case "booked": case "confirmed": case "rescheduled": return "booked";
+    case "qualified": case "transferred": return "interested";
+    case "not_interested": case "canceled": return "notInterested";
+    case "callback_requested": return "callback";
+    case "voicemail": return "voicemail";
+    case "no_answer": case "busy": return status === "skipped" ? "skipped" : "noAnswer";
+    case "opted_out": return "optedOut";
+    case "completed": return "talked";
+    default: return "skipped"; // wrong number, not called (consent, do-not-call, hours), failed
   }
 }
 

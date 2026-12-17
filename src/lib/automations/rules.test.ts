@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mayEnter, quietUntil, renderText, ruleMatches, splitPath, stateZone, triggerMatches, waitMs, type RunContext } from "./rules.ts";
+import { aiCallPath, mayEnter, quietUntil, renderText, ruleMatches, splitPath, stateZone, triggerMatches, waitMs, type RunContext } from "./rules.ts";
 import type { Rule } from "./schema.ts";
 
 // Run with: npm test
@@ -75,4 +75,32 @@ test("message event triggers", () => {
   assert.equal(triggerMatches({ type: "trigger.email_engaged", config: { event: "clicked" } }, { kind: "email_opened", data: {} }), false);
   assert.equal(triggerMatches({ type: "trigger.form", config: { form: "any" } }, { kind: "form_submitted", data: { form: "card" } }), true);
   assert.equal(triggerMatches({ type: "trigger.form", config: { form: "website" } }, { kind: "form_submitted", data: { form: "card" } }), false);
+});
+
+test("call, AI agent and meeting triggers", () => {
+  const node = (type: string, config: Record<string, unknown> = {}) => ({ type: type as never, config });
+  const call = (kind: string, data: Record<string, unknown> = {}) => ({ kind, data: { line_id: "L1", direction: "inbound", seconds: 45, ...data } });
+  assert.equal(triggerMatches(node("trigger.missed_call"), call("call_missed")), true);
+  assert.equal(triggerMatches(node("trigger.missed_call", { lineId: "L2" }), call("call_missed")), false);
+  assert.equal(triggerMatches(node("trigger.voicemail", { lineId: "L1" }), call("voicemail")), true);
+  assert.equal(triggerMatches(node("trigger.call_ended", { direction: "any", minSeconds: 30 }), call("call_answered")), true);
+  assert.equal(triggerMatches(node("trigger.call_ended", { direction: "any", minSeconds: 30 }), call("call_ended")), false, "unanswered calls don't count");
+  assert.equal(triggerMatches(node("trigger.call_ended", { direction: "any", minSeconds: 60 }), call("call_answered")), false);
+  assert.equal(triggerMatches(node("trigger.call_ended", { direction: "outbound", minSeconds: 0 }), call("call_answered")), false);
+  const ai = (outcome: string | null, status = "done") => ({ kind: "ai_outcome", data: { campaign_id: "A1", outcome, status } });
+  assert.equal(triggerMatches(node("trigger.ai_outcome", { outcome: "any" }), ai("voicemail")), true);
+  assert.equal(triggerMatches(node("trigger.ai_outcome", { agentId: "A2", outcome: "any" }), ai("voicemail")), false);
+  assert.equal(triggerMatches(node("trigger.ai_outcome", { outcome: "interested" }), ai("qualified")), true);
+  assert.equal(triggerMatches(node("trigger.ai_outcome", { outcome: "booked" }), ai("qualified")), false);
+  assert.equal(triggerMatches(node("trigger.recording_ready"), { kind: "recording_ready", data: {} }), true);
+  assert.equal(triggerMatches(node("trigger.meeting_ended"), { kind: "meeting_ended", data: {} }), true);
+});
+
+test("AI call results map to the block's paths", () => {
+  assert.equal(aiCallPath("rescheduled"), "booked");
+  assert.equal(aiCallPath("callback_requested"), "callback");
+  assert.equal(aiCallPath("busy", "done"), "noAnswer");
+  assert.equal(aiCallPath(null, "skipped"), "skipped");
+  assert.equal(aiCallPath("wrong_number"), "skipped");
+  assert.equal(aiCallPath("completed"), "talked");
 });

@@ -24,7 +24,7 @@ Rules:
 - Split rules, A/B branches and AI paths each become an output named by their "out" id.
 - Any loop must pass through a wait, wait_until, wait_for or approval block.
 - Leave pickers (line, email template, agent, member, plan, call tree) as "" unless the person gave an id; they'll pick them.
-- Write short, warm, plain messages. Use merge fields like {{contact.first_name}}, {{business.name}}, {{owner.name}}, {{booking_link}}, {{booking.when}}. Never invent prices, dates, phone numbers or links.
+- Write short, warm, plain messages. Use merge fields like {{contact.first_name}}, {{business.name}}, {{owner.name}}. Never invent prices, dates, phone numbers or links.
 - Marketing texts must stay respectful: no pressure, one clear ask.
 - When changing an existing automation, keep the ids of blocks you don't change.
 

@@ -224,7 +224,7 @@ function PeopleList({ agentId, people, base, readOnly, onAdd, run }: {
         <DetailList rows={[
           ["Phone", fmtPhone(p.phone) || "None"], ["Where they stand", cell(p)], ["Calls so far", String(p.attempts)],
           ["Last outcome", outcomeLabel(p.outcome) || "—"], ["Next try", p.next_attempt_at ? fmtWhen(p.next_attempt_at) : "—"],
-          ["Added", `${fmtWhen(p.created_at)}${p.added_via ? ` (${{ crm: "from the CRM", import: "imported", paste: "pasted", single: "one call" }[p.added_via] ?? p.added_via})` : ""}`],
+          ["Added", `${fmtWhen(p.created_at)}${p.added_via ? ` (${{ crm: "from the CRM", import: "imported", paste: "pasted", single: "one call", automation: "by an automation" }[p.added_via] ?? p.added_via})` : ""}`],
         ]} />
       )}
       empty="Nobody on the list yet. Add people from your CRM, a file or a pasted list."

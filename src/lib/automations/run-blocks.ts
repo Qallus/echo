@@ -11,6 +11,7 @@ import { segmentsOf } from "@/lib/sms/pricing";
 import { BLOCKS, notRunning } from "./blocks";
 import { quietUntil, renderText, splitPath, stateZone, waitMs, type RunContact, type RunContext, type RunDeal } from "./rules";
 import { abPick, isOpen, nextLocal, type Weekday } from "./timing";
+import { createEventBlock, lineFor, queueAiCall, videoMeetingBlock } from "./voice-blocks";
 import type { Automation, AutoNode, Rule } from "./schema";
 
 // What each block does for one person. The engine (engine.ts) decides when;
@@ -67,16 +68,6 @@ export async function gate(n: AutoNode, rt: Runtime): Promise<{ retryAt: Date; d
     .eq("contact_id", rt.person.id).eq("counted", true).gte("created_at", since);
   if ((count ?? 0) >= rt.settings.dailyCap) return { retryAt: new Date(Date.now() + 3_600_000), detail: `Daily limit of ${rt.settings.dailyCap} messages reached: trying again later.` };
   return null;
-}
-
-/** Can this person send texts from this line (its owner, or shared with "send texts")? */
-async function lineFor(rt: Runtime, lineId: string) {
-  if (!lineId) return null;
-  const { data: line } = await rt.db.from("redial_lines").select("id, number, owner_id").eq("id", lineId).maybeSingle();
-  if (!line?.number) return null;
-  if (line.owner_id === rt.sender.id) return line;
-  const { data: grant } = await rt.db.from("redial_line_grants").select("capabilities").eq("line_id", lineId).eq("user_id", rt.sender.id).maybeSingle();
-  return (grant?.capabilities as string[] | null)?.includes("send_texts") ? line : null;
 }
 
 async function members(rt: Runtime): Promise<string[]> {
@@ -285,7 +276,11 @@ async function crmBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
       if (rt.test) return ok(`Test: would stop ${ch === "all" ? "texts and marketing email" : ch} to them.`);
       if ((ch === "all" || ch === "sms") && phone) await db.from("phone_opt_outs").upsert({ number: phone }, { onConflict: "number", ignoreDuplicates: true });
       if ((ch === "all" || ch === "email") && EMAIL.test(email)) await db.from("email_unsubscribes").upsert({ email, reason: "automation" }, { onConflict: "email", ignoreDuplicates: true });
-      return ok(ch === "calls" ? "AI calls aren't running yet; nothing to stop." : "Opted out.");
+      if ((ch === "all" || ch === "calls") && phone) {
+        // The AI Voice Agents' do-not-call list for this workspace (checked before every call).
+        await db.from("call_do_not_call").upsert({ workspace_id: rt.ws, phone, contact_id: rt.person.id, source: "automation", created_by: rt.sender.id }, { onConflict: "workspace_id,phone", ignoreDuplicates: true });
+      }
+      return ok("Opted out.");
     }
     case "create_deal": {
       const stage = str(c.stage);
@@ -378,6 +373,10 @@ export async function runBlock(n: AutoNode, rt: Runtime, idem: string): Promise<
     case "send_email": return sendEmailBlock(n, rt, idem);
     case "send_sms": return sendTextBlock(n, rt);
     case "notify": case "email_team": case "sms_team": return teamBlock(n, rt);
+    // Live AI calls are handled by the engine (it waits for the agent's result); this describes it in a Test.
+    case "ai_call": return rt.test ? queueAiCall(n, rt) : { status: "failed", detail: "AI calls run from the engine.", end: true };
+    case "create_event": return createEventBlock(n, rt);
+    case "video_meeting": return videoMeetingBlock(n, rt);
     default:
       if (BLOCKS[n.type].channel === "crm") return crmBlock(n, rt);
       return { status: "failed", detail: `${BLOCKS[n.type].label} can't run here.`, end: true };

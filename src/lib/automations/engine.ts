@@ -2,9 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPEN_STAGES } from "@/lib/crm/deals";
 import { isTrigger } from "./blocks";
-import { mayEnter, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
+import { aiCallPath, mayEnter, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
 import { WAIT_FOR_KINDS, dateTarget, goalReached, scheduleDue } from "./timing";
 import { gate, runBlock, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
+import { AI_CALL_WAIT_MS, queueAiCall } from "./voice-blocks";
 import { automationSchema, configSchema, defaultConfig, outputsOf, type Automation, type AutoNode } from "./schema";
 
 // The automations engine. Runs as the service role from /api/automations/run
@@ -24,7 +25,7 @@ type Enrollment = {
 };
 /** Per-person state: visits per block, saved values, and an open Wait for. */
 type Vars = { v?: Record<string, number>; s?: Record<string, string>; w?: Waiting | null };
-type Waiting = { node: string; visit: number; since: string; until: string; kinds: string[] };
+type Waiting = { node: string; visit: number; since: string; until: string; kinds: string[]; agent?: string };
 type Version = { id: string; automationId: string; def: Automation; byId: Map<string, AutoNode>; publishedBy: string | null };
 
 const CONTACT_COLUMNS = "id, first_name, last_name, email, phone, company_name, tags, lead_status, role, state, source, owner_id, workspace_id";
@@ -174,6 +175,40 @@ async function advance(cache: Cache, e: Enrollment) {
       nodeId = next;
       continue;
     }
+    if (n.type === "ai_call") {
+      // Hand them to the AI Voice Agent once, then wait for its result (or give up after 7 days).
+      const idem = `${e.id}:${n.id}:${visit}`;
+      const agent = String((n.config as { agentId?: string }).agentId ?? "");
+      if (!waiting || waiting.node !== n.id || waiting.visit !== visit) {
+        const step = { enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type };
+        const q = await once(db, { ...step, idem: `${idem}:queue` }, () => queueAiCall(n, rt), n);
+        if (q.out === "queued") {
+          const { data: row } = await db.from("automation_steps").select("created_at").eq("idem", `${idem}:queue`).maybeSingle();
+          waiting = { node: n.id, visit, since: row?.created_at ?? new Date().toISOString(), until: new Date(Date.now() + AI_CALL_WAIT_MS).toISOString(), kinds: ["ai_outcome"], agent };
+          await save({ node: n.id, wake_at: waiting.until });
+          return;
+        }
+        visits[n.id] = visit + 1;
+        const next = n.next[q.out ?? "skipped"];
+        if (!next) { await save({}); return finish(db, e.id, "done", "Reached the end of a path."); }
+        nodeId = next;
+        continue;
+      }
+      const w = waiting;
+      const { data: hit } = await db.from("automation_events").select("data").eq("workspace_id", e.workspace_id).eq("contact_id", e.contact_id)
+        .eq("kind", "ai_outcome").eq("data->>campaign_id", w.agent ?? agent).gte("created_at", w.since).order("created_at").limit(1).maybeSingle();
+      if (!hit && Date.now() < Date.parse(w.until)) { await save({ node: n.id, wake_at: w.until }); return; }
+      waiting = null;
+      const d = (hit?.data ?? {}) as { outcome?: string; status?: string; reason?: string };
+      const out = hit ? aiCallPath(d.outcome, d.status) : "skipped";
+      const r = await once(db, { enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type, idem },
+        async () => ({ status: "done", out, detail: hit ? `Call result: ${(d.outcome ?? d.status ?? "none").replace(/_/g, " ")}${d.reason ? ` (${d.reason})` : ""}.` : "No result from the agent after 7 days." }), n);
+      visits[n.id] = visit + 1;
+      const next = n.next[r.out ?? "skipped"];
+      if (!next) { await save({}); return finish(db, e.id, "done", "Reached the end of a path."); }
+      nodeId = next;
+      continue;
+    }
     const held = await gate(n, rt);
     if (held) {
       await db.from("automation_steps").upsert({ enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type, status: "waiting", detail: held.detail, idem: `${e.id}:${n.id}:${visit}:held` }, { onConflict: "idem", ignoreDuplicates: true });
@@ -246,22 +281,31 @@ async function enrollMany(cache: Cache, a: Live, contactIds: string[], start: st
 
 type Ev = { workspace_id: string; kind: string; contact_id: string | null; deal_id: string | null; data: Record<string, unknown> };
 
-/** Can whoever published this automation use the line a text came in on? */
-async function publisherHasLine(cache: Cache, a: Live, lineId: string): Promise<boolean> {
+/**
+ * Can whoever published this automation see the line an event came in on?
+ * Texts need "send texts"; calls, any access to the line.
+ */
+async function publisherHasLine(cache: Cache, a: Live, lineId: string, texts: boolean): Promise<boolean> {
   const who = a.version.publishedBy;
   if (!who || !lineId) return false;
   const { data: line } = await cache.db.from("redial_lines").select("owner_id").eq("id", lineId).maybeSingle();
   if (line?.owner_id === who) return true;
   const { data: grant } = await cache.db.from("redial_line_grants").select("capabilities").eq("line_id", lineId).eq("user_id", who).maybeSingle();
-  return Boolean((grant?.capabilities as string[] | null)?.includes("send_texts"));
+  const caps = (grant?.capabilities as string[] | null) ?? null;
+  return texts ? Boolean(caps?.includes("send_texts")) : Boolean(caps);
 }
 
-/** A text from a number that isn't in the CRM yet becomes a new lead. */
-async function leadFromText(cache: Cache, a: Live, ev: Ev): Promise<string | null> {
+const LINE_TRIGGERS = new Set(["trigger.text_received", "trigger.missed_call", "trigger.voicemail", "trigger.call_ended"]);
+
+/** A text or call from a number that isn't in the CRM yet becomes a new lead. */
+async function leadFromEvent(cache: Cache, a: Live, ev: Ev): Promise<string | null> {
   const from = String(ev.data.from ?? "").trim();
-  if (!from) return null;
+  const inbound = ev.kind === "text_received" || ev.data.direction === "inbound";
+  if (!from || !inbound) return null;
+  const name = String(ev.data.caller_name ?? "").trim();
   const { data } = await cache.db.from("crm_contacts").insert({
-    workspace_id: a.workspace_id, owner_id: a.version.publishedBy, first_name: from, phone: from, role: "lead", lead_status: "new", source: "Text message",
+    workspace_id: a.workspace_id, owner_id: a.version.publishedBy, first_name: name || from, phone: from, role: "lead", lead_status: "new",
+    source: ev.kind === "text_received" ? "Text message" : "Phone call",
   }).select("id").maybeSingle();
   return data?.id ?? null;
 }
@@ -300,8 +344,8 @@ async function processEvents(cache: Cache): Promise<number> {
     for (const a of autos.filter((x) => x.workspace_id === ev.workspace_id)) {
       const t = a.version.def.nodes.find((node) => isTrigger(node.type) && triggerMatches(node, ev));
       if (!t || !t.next.next) continue;
-      if (t.type === "trigger.text_received" && !(await publisherHasLine(cache, a, String(ev.data.line_id ?? "")))) continue;
-      if (!contactId && ev.kind === "text_received") contactId = await leadFromText(cache, a, ev);
+      if (LINE_TRIGGERS.has(t.type) && !(await publisherHasLine(cache, a, String(ev.data.line_id ?? ""), t.type === "trigger.text_received"))) continue;
+      if (!contactId && LINE_TRIGGERS.has(t.type)) contactId = await leadFromEvent(cache, a, ev);
       if (!contactId) continue;
       const values = ev.kind === "text_received" ? { reply: String(ev.data.body ?? "").slice(0, 500) } : undefined;
       if (await enroll(cache, a, contactId, ev.deal_id, t.next.next, values)) n++;

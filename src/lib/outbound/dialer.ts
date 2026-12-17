@@ -144,6 +144,9 @@ async function finish(db: Db, agent: Agent, why: "done" | "ended"): Promise<numb
     if (left) return 0;
     const { count: anyone } = await db.from("outbound_targets").select("id", { count: "exact", head: true }).eq("campaign_id", agent.id);
     if (!anyone) return 0;
+    // An agent that automations hand people to keeps running: more will come.
+    const { count: fed } = await db.from("outbound_targets").select("id", { count: "exact", head: true }).eq("campaign_id", agent.id).eq("added_via", "automation");
+    if (fed) return 0;
   } else {
     await db.from("outbound_targets").update({ status: "canceled", skip_reason: "The agent's end date passed." }).eq("campaign_id", agent.id).eq("status", "queued");
   }

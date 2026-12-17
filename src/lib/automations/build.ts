@@ -78,7 +78,7 @@ export function starter(id: StarterId, name: string): Automation {
     case "speed_to_lead": return make(name, [
       { id: "new_lead", type: "trigger.lead_created", next: { next: "text_now" } },
       { id: "text_now", type: "send_sms", label: "Text them now", config: { body: "Hi {{contact.first_name}}, thanks for reaching out to {{business.name}}! When's a good time for a quick call?", purpose: "transactional" }, next: { sent: "email_details" } },
-      { id: "email_details", type: "send_email", label: "Email the details", config: { subject: "Thanks for your interest, {{contact.first_name}}", body: "Hi {{contact.first_name}},\n\nThanks for getting in touch. Here's a little more about how we can help. Reply to this email or pick a time here: {{booking_link}}\n\n{{owner.name}}", purpose: "transactional" }, next: { sent: "wait_reply" } },
+      { id: "email_details", type: "send_email", label: "Email the details", config: { subject: "Thanks for your interest, {{contact.first_name}}", body: "Hi {{contact.first_name}},\n\nThanks for getting in touch. Here's a little more about how we can help. Just reply to this email and I'll get right back to you.\n\n{{owner.name}}", purpose: "transactional" }, next: { sent: "wait_reply" } },
       { id: "wait_reply", type: "wait_for", label: "Wait for a reply", config: { event: "reply_text", amount: 1, unit: "days" }, next: { happened: "tell_owner", timedOut: "ai_call" } },
       { id: "ai_call", type: "ai_call", label: "AI follow-up call", next: { booked: "tell_owner" } },
       { id: "tell_owner", type: "notify", label: "Tell the owner", config: { title: "{{contact.name}} is engaged", body: "They replied or booked. Take it from here." }, next: { next: "end" } },
@@ -90,12 +90,12 @@ export function starter(id: StarterId, name: string): Automation {
       { id: "wait_2h", type: "wait_until", label: "2 hours before", config: { mode: "before_booking", amount: 2 }, next: { next: "text_reminder" } },
       { id: "text_reminder", type: "send_sms", label: "Text reminder", config: { body: "Hi {{contact.first_name}}, see you {{booking.when}}. Reply C to confirm or R to reschedule.", purpose: "transactional" }, next: { sent: "wait_confirm" } },
       { id: "wait_confirm", type: "wait_for", label: "Wait for a confirmation", config: { event: "reply_text", amount: 1, unit: "hours" }, next: { timedOut: "confirm_call" } },
-      { id: "confirm_call", type: "ai_call", label: "AI confirmation call", config: { reason: "Confirm their appointment {{booking.when}}." } },
+      { id: "confirm_call", type: "ai_call", label: "AI confirmation call" },
     ], "Fewer no-shows: email, text and an AI confirmation call.");
     case "missed_call": return make(name, [
       { id: "missed", type: "trigger.missed_call", next: { next: "text_back" } },
-      { id: "text_back", type: "send_sms", label: "Text them back", config: { body: "Sorry we missed your call! Book a time that works for you: {{booking_link}} or reply here.", purpose: "transactional" }, next: { sent: "alert" } },
-      { id: "alert", type: "notify", label: "Alert the owner", config: { title: "Missed call from {{contact.name}}", body: "We texted them a booking link." } },
+      { id: "text_back", type: "send_sms", label: "Text them back", config: { body: "Sorry we missed your call! This is {{business.name}}. Reply here and we'll get right back to you.", purpose: "transactional" }, next: { sent: "alert" } },
+      { id: "alert", type: "notify", label: "Alert the owner", config: { title: "Missed call from {{contact.name}}", body: "We texted them back." } },
     ]);
     case "no_show": return make(name, [
       { id: "no_show", type: "trigger.booking", label: "Marked no-show", config: { event: "no_show" }, next: { next: "text" } },

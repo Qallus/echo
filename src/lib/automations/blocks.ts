@@ -33,12 +33,12 @@ export type BlockDef = {
 };
 
 /** Blocks from build steps up to this one run; later ones show "Soon" and can't be published. */
-export const LIVE_PHASE = 3;
+export const LIVE_PHASE = 4;
 export const isRunning = (t: BlockType) => BLOCKS[t].phase <= LIVE_PHASE;
 
 // Settings whose engine comes in a later step, inside blocks that already run.
 const LATER_SETTINGS: [BlockType, string, string[], string][] = [
-  ["wait_for", "event", ["reply_email", "booking", "call_answered"], "Wait for an email reply, a booking or an answered call"],
+  ["wait_for", "event", ["reply_email"], "Wait for an email reply"],
   ["wait_until", "mode", ["before_booking", "after_booking"], "Wait until around a booking"],
 ];
 
@@ -71,6 +71,9 @@ const PURPOSE: Field = {
   options: [["marketing", "Marketing (adds the opt-out line or unsubscribe link)"], ["transactional", "Transactional (reminders, confirmations, replies)"]],
 };
 const LEAD_STATUS = [["new", "New"], ["attempting", "Attempting"], ["contacted", "Contacted"], ["nurture", "Nurture"], ["qualified", "Qualified"], ["disqualified", "Disqualified"], ["in_pipeline", "In pipeline"], ["existing", "Existing"]] as const;
+// An AI Voice Agent call's result: the AI call block's paths and the trigger's choices.
+const AI_RESULTS = [["booked", "Booked"], ["interested", "Interested"], ["notInterested", "Not interested"], ["callback", "Callback"], ["voicemail", "Voicemail"],
+  ["noAnswer", "No answer"], ["optedOut", "Opted out"], ["talked", "Talked, no result"], ["skipped", "Skipped"]] as const;
 const anyLine: Field = { key: "lineId", kind: "pick", source: "line", label: "Line", none: "Any of your lines" };
 
 const RAW = {
@@ -94,10 +97,10 @@ const RAW = {
   "trigger.deal_stalled": { label: "Deal stalled", channel: "trigger", icon: "hourglass", phase: 2, outs: NEXT,
     description: "An open deal hasn't changed in a while",
     fields: [{ key: "days", kind: "number", label: "Days without a change", min: 1, max: 365, default: 14 }] },
-  "trigger.booking": { label: "Booking", channel: "trigger", icon: "calendar-check", phase: 4, outs: NEXT,
+  "trigger.booking": { label: "Booking", channel: "trigger", icon: "calendar-check", phase: 9, outs: NEXT,
     description: "Someone books, cancels, reschedules or doesn't show",
     fields: [{ key: "event", kind: "select", label: "When a booking is", default: "created", options: [["created", "Made"], ["canceled", "Canceled"], ["rescheduled", "Rescheduled"], ["no_show", "Marked no-show"]] }] },
-  "trigger.before_booking": { label: "Before a booking", channel: "trigger", icon: "alarm-clock", phase: 4, outs: NEXT,
+  "trigger.before_booking": { label: "Before a booking", channel: "trigger", icon: "alarm-clock", phase: 9, outs: NEXT,
     description: "A set time before each booking starts (reminders)",
     fields: [amount("How long before", 24, 720), unit("hours")] },
   "trigger.missed_call": { label: "Missed call", channel: "trigger", icon: "phone-missed", phase: 4, outs: NEXT,
@@ -111,11 +114,11 @@ const RAW = {
   "trigger.ai_outcome": { label: "AI Voice Agent result", channel: "trigger", icon: "bot", phase: 4, outs: NEXT,
     description: "An AI Voice Agent call ends with a result",
     fields: [{ key: "agentId", kind: "pick", source: "agent", label: "Agent", none: "Any agent" },
-      { key: "outcome", kind: "select", label: "Result", default: "any", options: [["any", "Any result"], ["booked", "Booked"], ["interested", "Interested"], ["not_interested", "Not interested"], ["callback_requested", "Asked for a callback"], ["voicemail", "Voicemail"], ["no_answer", "No answer"]] }] },
+      { key: "outcome", kind: "select", label: "Result", default: "any", options: [["any", "Any result"], ...AI_RESULTS] }] },
   "trigger.text_received": { label: "Text received", channel: "trigger", icon: "message-square", phase: 3, outs: NEXT,
     description: "Someone texts your line, optionally with a keyword",
     fields: [anyLine, { key: "keyword", kind: "text", label: "Keyword (optional)", max: 30, placeholder: "PRICING", help: "Only texts that start with this word. Leave empty for every text." }] },
-  "trigger.email_received": { label: "Email received", channel: "trigger", icon: "inbox", phase: 4, outs: NEXT, fields: [],
+  "trigger.email_received": { label: "Email received", channel: "trigger", icon: "inbox", phase: 9, outs: NEXT, fields: [],
     description: "Someone emails you (a reply or a new message)" },
   "trigger.email_engaged": { label: "Email opened or clicked", channel: "trigger", icon: "mouse-pointer-click", phase: 3, outs: NEXT,
     description: "Someone opens an email or clicks a link in it",
@@ -124,7 +127,7 @@ const RAW = {
     description: "Echo finishes a call or meeting summary for a contact" },
   "trigger.meeting_ended": { label: "Video meeting ended", channel: "trigger", icon: "video", phase: 4, outs: NEXT, fields: [],
     description: "A video meeting with a contact ends" },
-  "trigger.form": { label: "Form submitted", channel: "trigger", icon: "file-input", phase: 4, outs: NEXT,
+  "trigger.form": { label: "Form submitted", channel: "trigger", icon: "file-input", phase: 9, outs: NEXT,
     description: "A website, booking or business card form is sent",
     fields: [{ key: "form", kind: "select", label: "Form", default: "any", options: [["any", "Any form"], ["website", "Website contact form"], ["booking", "Booking form"], ["card", "Digital business card"]] }] },
   "trigger.webhook": { label: "Inbound webhook", channel: "trigger", icon: "webhook", phase: 6, outs: NEXT, fields: [],
@@ -139,7 +142,7 @@ const RAW = {
       { key: "tag", kind: "text", label: "Tag (when Who is a tag)", max: 40 },
     ] },
   "trigger.date": { label: "Date field", channel: "trigger", icon: "cake", phase: 3, outs: NEXT,
-    description: "A birthday, renewal or other date on the contact",
+    description: "A day before (or on) a contact's birthday",
     fields: [{ key: "field", kind: "select", label: "Date", default: "birthday", options: [["birthday", "Birthday"]] }, { key: "daysBefore", kind: "number", label: "Days before (0 = on the day)", min: 0, max: 90, default: 0 }] },
   "trigger.waitlist": { label: "Joined the waitlist", channel: "trigger", icon: "list-plus", phase: 7, admin: true, outs: NEXT, fields: [],
     description: "Someone joins a Redial or Echo waitlist (Admin)" },
@@ -209,15 +212,14 @@ const RAW = {
 
   // Voice --------------------------------------------------------------------
   ai_call: { label: "AI call", channel: "voice", icon: "phone-outgoing", phase: 4,
-    outs: [["booked", "Booked"], ["interested", "Interested"], ["notInterested", "Not interested"], ["callback", "Callback"], ["voicemail", "Voicemail"], ["noAnswer", "No answer"], ["optedOut", "Opted out"], ["skipped", "Skipped"]],
+    outs: AI_RESULTS,
     description: "One of your AI Voice Agents calls them",
-    fields: [{ key: "agentId", kind: "pick", source: "agent", label: "AI Voice Agent", required: true, help: "Calls follow the agent's script, calling hours and consent rules. People who can't be called take the Skipped path." },
-      { key: "reason", kind: "text", label: "Reason for the call (optional)", rows: 3, max: 500, merge: true }] },
-  call_bridge: { label: "Call me, then connect", channel: "voice", icon: "phone-call", phase: 4, outs: [["connected", "Connected"], ["noAnswer", "No answer"], ["failed", "Failed"]],
+    fields: [{ key: "agentId", kind: "pick", source: "agent", label: "AI Voice Agent", required: true, help: "The agent calls with its own script, calling hours, retries and consent rules, and this waits up to 7 days for the result. People it can't call take the Skipped path." }] },
+  call_bridge: { label: "Call me, then connect", channel: "voice", icon: "phone-call", phase: 4.5, outs: [["connected", "Connected"], ["noAnswer", "No answer"], ["failed", "Failed"]],
     description: "Rings you or a teammate first, then calls the contact",
     fields: [{ key: "to", kind: "pick", source: "member", label: "Ring first", none: "The contact's owner" }, { key: "lineId", kind: "pick", source: "line", label: "Call from line", required: true },
       { key: "whisper", kind: "text", label: "What you hear first", max: 300, default: "Calling {{contact.name}} now.", merge: true }] },
-  send_to_tree: { label: "Next call goes to a Call Tree", channel: "voice", icon: "workflow", phase: 4, outs: NEXT,
+  send_to_tree: { label: "Next call goes to a Call Tree", channel: "voice", icon: "workflow", phase: 4.5, outs: NEXT,
     description: "Their next call to your line is answered by a chosen Call Tree",
     fields: [{ key: "callTreeId", kind: "pick", source: "callTree", label: "Call Tree", required: true }, { key: "days", kind: "number", label: "For (days)", min: 1, max: 90, default: 7 }] },
 
@@ -247,7 +249,7 @@ const RAW = {
     fields: [{ key: "channel", kind: "select", label: "Stop", default: "all", options: [["all", "Everything"], ["sms", "Texts"], ["email", "Marketing email"], ["calls", "AI calls"]] }] },
 
   // Calendar and video ---------------------------------------------------------
-  booking_link: { label: "Send booking link", channel: "calendar", icon: "calendar-plus", phase: 4, outs: [["sent", "Sent"], ["failed", "Failed"]],
+  booking_link: { label: "Send booking link", channel: "calendar", icon: "calendar-plus", phase: 9, outs: [["sent", "Sent"], ["failed", "Failed"]],
     description: "Text or email your booking page",
     fields: [{ key: "via", kind: "select", label: "Send by", default: "sms", options: [["sms", "Text"], ["email", "Email"]] }, { key: "lineId", kind: "pick", source: "line", label: "From line (texts)" },
       { key: "message", kind: "text", label: "Message", rows: 3, max: 600, default: "Pick a time that works for you: {{booking_link}}", merge: true }] },
@@ -259,7 +261,8 @@ const RAW = {
     fields: [{ key: "title", kind: "text", label: "Title", max: 120, default: "Call with {{contact.first_name}}", merge: true },
       { key: "when", kind: "select", label: "When", default: "scheduled", options: [["now", "Right now"], ["scheduled", "Later"]] },
       { key: "inDays", kind: "number", label: "In (days)", min: 0, max: 60, default: 1 }, { key: "time", kind: "text", label: "At (24h)", max: 5, default: "10:00" },
-      { key: "via", kind: "select", label: "Invite by", default: "both", options: [["both", "Text and email"], ["sms", "Text"], ["email", "Email"]] }] },
+      { key: "via", kind: "select", label: "Invite by", default: "both", options: [["both", "Text and email"], ["sms", "Text"], ["email", "Email"]] },
+      { key: "lineId", kind: "pick", source: "line", label: "From line (texts)" }] },
 
   // AI -------------------------------------------------------------------------
   ai_write: { label: "AI writes a message", channel: "ai", icon: "sparkles", phase: 5, outs: [["next", "Next"], ["failed", "Failed"]],

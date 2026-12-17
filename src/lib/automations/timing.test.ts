@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { abPick, dateTarget, goalReached, hhmm, isOpen, localParts, nextLocal, scheduleDue } from "./timing.ts";
+import { abPick, dateTarget, dayAt, goalReached, hhmm, isOpen, localParts, nextLocal, scheduleDue } from "./timing.ts";
 
 const PHX = "America/Phoenix"; // UTC-7 all year
 // Wednesday 2026-12-16, 21:48 in Phoenix.
@@ -62,4 +62,12 @@ test("goals", () => {
   assert.equal(goalReached({ event: "deal_won" }, { kind: "deal_stage", data: { stage: "proposal" } }), false);
   assert.equal(goalReached({ event: "tag", tag: "VIP" }, { kind: "tag_added", data: { tag: "vip" } }), true);
   assert.equal(goalReached({ event: "tag", tag: "" }, { kind: "tag_added", data: { tag: "vip" } }), false);
+});
+
+test("a day and time ahead in a time zone", () => {
+  const now = new Date("2026-12-17T15:52:00Z"); // 8:52 am in Phoenix
+  assert.equal(dayAt(now, "America/Phoenix", 0, "10:00").toISOString(), "2026-12-17T17:00:00.000Z");
+  assert.equal(dayAt(now, "America/Phoenix", 1, "10:00").toISOString(), "2026-12-18T17:00:00.000Z");
+  assert.equal(dayAt(now, "America/Phoenix", 0, "08:00").toISOString(), "2026-12-17T15:00:00.000Z"); // earlier today: in the past
+  assert.equal(dayAt(now, "America/New_York", 2, "09:30").toISOString(), "2026-12-19T14:30:00.000Z");
 });
