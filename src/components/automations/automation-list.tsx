@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Copy, ExternalLink, Plus, Trash2, Workflow } from "lucide-react";
+import { Copy, ExternalLink, Plus, ShieldCheck, Trash2, Workflow } from "lucide-react";
 import { CollectionView } from "@/components/collection/collection-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { createAutomation, deleteAutomation, duplicateAutomation } from "@/lib/automations/actions";
 import { STARTERS, type StarterId } from "@/lib/automations/build";
-import type { AutomationSummary } from "@/lib/automations/data";
+import type { AutomationSummary, PendingApproval } from "@/lib/automations/data";
+import { ApprovalsSheet } from "./approvals-sheet";
 
 // The automation list in the shared list layout: start one (blank or a
 // starter), preview and open it, copy it, or delete it.
@@ -25,8 +26,9 @@ const channels = (a: AutomationSummary) => (
   <span className="flex flex-wrap gap-1.5">{a.channels.length ? a.channels.map((c) => <Badge key={c} variant="outline">{c}</Badge>) : <span className="text-xs text-muted-foreground">No messages yet</span>}</span>
 );
 
-export function AutomationList({ items, workspaceName }: { items: AutomationSummary[]; workspaceName: string }) {
+export function AutomationList({ items, workspaceName, approvals = [], openApprovals = false }: { items: AutomationSummary[]; workspaceName: string; approvals?: PendingApproval[]; openApprovals?: boolean }) {
   const router = useRouter();
+  const [showApprovals, setShowApprovals] = useState(openApprovals);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [from, setFrom] = useState<StarterId>("speed_to_lead");
@@ -75,7 +77,10 @@ export function AutomationList({ items, workspaceName }: { items: AutomationSumm
           { id: "blocks", label: "Blocks", sort: (a) => a.blocks, cell: (a) => <span className="tabular-nums">{a.blocks}</span> },
           { id: "updated", label: "Edited", sort: (a) => a.updatedAt, cell: (a) => <span className="text-muted-foreground">{when(a.updatedAt)}</span> },
         ]}
-        toolbar={<Button onClick={openCreate}><Plus /> New automation</Button>}
+        toolbar={<>
+          <Button variant="outline" onClick={() => setShowApprovals(true)}><ShieldCheck /> Approvals{approvals.length ? <Badge className="ml-1">{approvals.length}</Badge> : null}</Button>
+          <Button onClick={openCreate}><Plus /> New automation</Button>
+        </>}
         actions={[
           { label: "Open", icon: ExternalLink, single: true, run: ([a]) => router.push(`/automations/${a.id}`) },
           { label: "Duplicate", icon: Copy, single: true, run: ([a]) => copy(a) },
@@ -148,6 +153,7 @@ export function AutomationList({ items, workspaceName }: { items: AutomationSumm
           </DialogContent>
         )}
       </Dialog>
+      <ApprovalsSheet open={showApprovals} onOpenChange={setShowApprovals} items={approvals} />
     </div>
   );
 }

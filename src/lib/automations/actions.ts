@@ -193,3 +193,17 @@ export async function testAutomation(id: string, draft: unknown, contactId: stri
   }
   return { lines: await testRun(supabase, { def: automation, ws: a.workspace_id, automationId: id, tester, person, dealId }) };
 }
+
+/** Approve or decline a waiting Approval (or an AI-written message, maybe edited first). */
+export async function decideApproval(id: string, approve: boolean, body?: string, subject?: string): Promise<R<{ ok?: string }>> {
+  await automationsAccess();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("automation_decide", { p_id: id, p_approve: approve, p_body: body ?? null, p_subject: subject ?? null });
+  if (error) return { error: error.message };
+  const msg: Record<string, string> = {
+    approved: "Approved. It carries on in a moment.", declined: "Declined.", expired: "Too late: this one timed out.",
+    missing: "That approval is gone.", not_allowed: "Only the person asked, or someone who can edit automations, can decide this.",
+  };
+  revalidatePath("/automations");
+  return data === "approved" || data === "declined" ? { ok: msg[data] } : { error: msg[String(data)] ?? "Couldn't save that." };
+}

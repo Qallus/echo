@@ -2,9 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPEN_STAGES } from "@/lib/crm/deals";
 import { isTrigger } from "./blocks";
-import { aiCallPath, bridgePath, mayEnter, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
+import { aiCallPath, bridgePath, mayEnter, renderText, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
 import { WAIT_FOR_KINDS, dateTarget, goalReached, scheduleDue } from "./timing";
-import { gate, runBlock, teammate, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
+import { draftNode, gate, runBlock, sendDraft, teammate, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
+import { writeDraft, type Draft } from "./ai-blocks";
 import { AI_CALL_WAIT_MS, BRIDGE_WAIT_MS, placeBridgeCall, queueAiCall } from "./voice-blocks";
 import { automationSchema, configSchema, defaultConfig, outputsOf, type Automation, type AutoNode } from "./schema";
 
@@ -32,6 +33,9 @@ const CONTACT_COLUMNS = "id, first_name, last_name, email, phone, company_name, 
 const MAX_STEPS_PER_RUN = 30;
 /** How often a waiting "Call me, then connect" checks whether its call has ended. */
 const BRIDGE_CHECK_MS = 3 * 60_000;
+/** How long an AI-written message waits for approval before it's dropped. */
+const AI_APPROVAL_MS = 3 * 86_400_000;
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** A published definition, with every block's settings filled in from its defaults. */
 export function normalized(definition: unknown): Automation | null {
@@ -208,6 +212,89 @@ async function advance(cache: Cache, e: Enrollment) {
       visits[n.id] = visit + 1;
       const next = n.next[r.out ?? "skipped"];
       if (!next) { await save({}); return finish(db, e.id, "done", "Reached the end of a path."); }
+      nodeId = next;
+      continue;
+    }
+    if (n.type === "approval" || (n.type === "ai_write" && ((n.config as { then?: string }).then ?? "approve") === "approve")) {
+      // Ask a teammate (for AI writes: to OK the draft first), then wait for their answer.
+      const idem = `${e.id}:${n.id}:${visit}`;
+      const step = { enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type };
+      const c = n.config as Record<string, unknown>;
+      const ai = n.type === "ai_write";
+      const take = async (out: string) => {
+        visits[n.id] = visit + 1;
+        const next = n.next[out];
+        if (!next) { await save({}); await finish(db, e.id, "done", "Reached the end of a path."); return null; }
+        return next;
+      };
+      if (!waiting || waiting.node !== n.id || waiting.visit !== visit) {
+        let draft: Draft | null = null;
+        if (ai) {
+          const w = await once(db, { ...step, idem: `${idem}:write` }, async () => {
+            const r = await writeDraft(n, rt);
+            if ("error" in r) return { status: "failed", out: "failed", detail: r.error };
+            draft = r.draft;
+            return { status: "done", out: "drafted", detail: `Drafted: "${clip(r.draft.body, 200)}"` };
+          }, n);
+          if (w.out !== "drafted" || !draft) {
+            const next = await take("failed");
+            if (!next) return;
+            nodeId = next;
+            continue;
+          }
+        }
+        const approver = await teammate(rt, c.to);
+        const who = [person.first_name, person.last_name].filter(Boolean).join(" ") || person.phone || "a contact";
+        const d = draft as Draft | null;
+        const message = ai ? `AI wrote ${d!.via === "sms" ? "a text" : "an email"} to ${who}. OK it before it's sent.` : renderText(String(c.message ?? ""), rt.ctx).trim().slice(0, 1000) || `Approve the next step for ${who}?`;
+        const until = new Date(Date.now() + (ai ? AI_APPROVAL_MS : waitMs(c.amount, c.unit))).toISOString();
+        const { data: added } = await db.from("automation_approvals").upsert({
+          workspace_id: e.workspace_id, automation_id: e.automation_id, enrollment_id: e.id, contact_id: e.contact_id, node: n.id, visit,
+          approver_id: approver, message, draft: d, expires_at: until,
+        }, { onConflict: "enrollment_id,node,visit", ignoreDuplicates: true }).select("id");
+        const { data: row } = await db.from("automation_approvals").select("id, expires_at").eq("enrollment_id", e.id).eq("node", n.id).eq("visit", visit).maybeSingle();
+        if (!row) {
+          await once(db, { ...step, idem }, async () => ({ status: "failed", out: ai ? "failed" : "timedOut", detail: "Couldn't ask for approval." }), n);
+          const next = await take(ai ? "failed" : "timedOut");
+          if (!next) return;
+          nodeId = next;
+          continue;
+        }
+        if (added?.length) {
+          await db.from("notifications").insert({ user_id: approver, type: "automation", title: `Approval needed: ${clip(who, 60)}`, body: message, url: "/automations?approvals=1", data: { automation_id: e.automation_id, approval_id: row.id } });
+        }
+        await db.from("automation_steps").upsert({ ...step, status: "waiting", detail: `Waiting for ${approver === sender.id ? sender.name : "a teammate"} to approve.`, idem: `${idem}:waiting` }, { onConflict: "idem", ignoreDuplicates: true });
+        waiting = { node: n.id, visit, since: new Date().toISOString(), until: row.expires_at, kinds: ["approval"], ref: row.id };
+        await save({ node: n.id, wake_at: row.expires_at });
+        return;
+      }
+      const w = waiting;
+      const { data: ap } = await db.from("automation_approvals").select("status, draft").eq("id", w.ref ?? "00000000-0000-0000-0000-000000000000").maybeSingle();
+      if (ap?.status === "pending" && Date.now() < Date.parse(w.until)) { await save({ node: n.id, wake_at: w.until }); return; }
+      if (ap?.status === "pending") await db.from("automation_approvals").update({ status: "expired" }).eq("id", w.ref!).eq("status", "pending");
+      const decided = ap?.status === "approved" || ap?.status === "declined" ? ap.status : "expired";
+      let r: BlockResult;
+      if (!ai) {
+        const out = decided === "approved" ? "approved" : decided === "declined" ? "declined" : "timedOut";
+        waiting = null;
+        r = await once(db, { ...step, idem }, async () => ({ status: "done", out, detail: out === "approved" ? "Approved." : out === "declined" ? "Declined." : "Nobody answered in time." }), n);
+      } else if (decided !== "approved") {
+        waiting = null;
+        r = await once(db, { ...step, idem }, async () => ({ status: "skipped", out: "failed", detail: decided === "declined" ? "Declined, so it wasn't sent." : "Nobody approved it in 3 days, so it wasn't sent." }), n);
+      } else {
+        const d = ap!.draft as Draft;
+        const held = await gate(draftNode(n, d), rt);
+        if (held) {
+          await db.from("automation_steps").upsert({ ...step, status: "waiting", detail: `Approved. ${held.detail}`, idem: `${idem}:held` }, { onConflict: "idem", ignoreDuplicates: true });
+          await save({ node: n.id, wake_at: held.retryAt.toISOString() });
+          return;
+        }
+        waiting = null;
+        values["ai.message"] = d.body;
+        r = await once(db, { ...step, idem }, () => sendDraft(n, rt, d, idem), n);
+      }
+      const next = await take(r.out ?? (ai ? "failed" : "timedOut"));
+      if (!next) return;
       nodeId = next;
       continue;
     }

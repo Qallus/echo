@@ -30,7 +30,8 @@ export function mergeValue(key: string, ctx: RunContext): string {
     case "business.name": return ctx.businessName;
     case "deal.name": return ctx.deal?.title ?? "";
     case "deal.stage": return ctx.deal && isStage(ctx.deal.stage) ? STAGES[ctx.deal.stage].label : "";
-    default: return key.startsWith("var.") ? ctx.vars[key.slice(4)] ?? "" : "";
+    // {{var.name}} from Set a value; {{ai.message}} and {{ai.summary}} from the AI blocks.
+    default: return key.startsWith("var.") ? ctx.vars[key.slice(4)] ?? "" : key.startsWith("ai.") ? ctx.vars[key] ?? "" : "";
   }
 }
 

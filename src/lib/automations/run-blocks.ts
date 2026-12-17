@@ -11,6 +11,7 @@ import { segmentsOf } from "@/lib/sms/pricing";
 import { BLOCKS, notRunning } from "./blocks";
 import { quietUntil, renderText, splitPath, stateZone, waitMs, type RunContact, type RunContext, type RunDeal } from "./rules";
 import { abPick, isOpen, nextLocal, type Weekday } from "./timing";
+import { classifyBlock, summarizeBlock, writeDraft, type Draft } from "./ai-blocks";
 import { createEventBlock, lineFor, placeBridgeCall, queueAiCall, sendToTreeBlock, videoMeetingBlock } from "./voice-blocks";
 import type { Automation, AutoNode, Rule } from "./schema";
 
@@ -64,8 +65,10 @@ export async function gate(n: AutoNode, rt: Runtime): Promise<{ retryAt: Date; d
     const until = quietUntil(new Date(), stateZone(rt.person.state, rt.settings.timezone), rt.settings.quietFrom, rt.settings.quietTo);
     return until ? { retryAt: until, detail: "Quiet hours: calling in the morning." } : null;
   }
-  if (!(n.type === "send_sms" || n.type === "send_email") || !marketing(n)) return null;
-  if (n.type === "send_sms") {
+  // AI-written messages sent straight away count as marketing messages too.
+  const aiSend = n.type === "ai_write" && cfgOf(n).then === "send";
+  if (!(n.type === "send_sms" || n.type === "send_email" || aiSend) || !marketing(n)) return null;
+  if (n.type === "send_sms" || (aiSend && cfgOf(n).via !== "email")) {
     const until = quietUntil(new Date(), stateZone(rt.person.state, rt.settings.timezone), rt.settings.quietFrom, rt.settings.quietTo);
     if (until) return { retryAt: until, detail: "Quiet hours: waiting for the morning." };
   }
@@ -177,6 +180,30 @@ async function sendTextBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
   if (rt.test) return res.ok ? { status: "done", out: "sent", detail: `Test: texted you from ${line.number}.` } : { status: "failed", out: "sent", detail: `Test text failed: ${res.error ?? "not sent"}` };
   return res.ok ? { status: "done", out: "sent", detail: `Texted from ${line.number}.`, counted: isMarketing }
     : { status: "failed", out: "failed", detail: `Text failed: ${res.error ?? "not sent"}` };
+}
+
+/** A Send text / Send email block carrying an AI-written (or approved) draft, with the same checks. */
+export const draftNode = (n: AutoNode, d: Draft): AutoNode => ({
+  ...n, type: d.via === "email" ? "send_email" : "send_sms",
+  config: { lineId: d.lineId, subject: d.subject, body: d.body, purpose: "marketing", templateId: "" },
+});
+
+export async function sendDraft(n: AutoNode, rt: Runtime, d: Draft, idem: string): Promise<BlockResult> {
+  const msg = draftNode(n, d);
+  const r = d.via === "email" ? await sendEmailBlock(msg, rt, idem) : await sendTextBlock(msg, rt);
+  return { ...r, out: r.out === "sent" ? "next" : "failed" };
+}
+
+/** AI writes a message: send it now or save it as {{ai.message}} (asking for approval runs in the engine). */
+async function aiWriteBlock(n: AutoNode, rt: Runtime, idem: string): Promise<BlockResult> {
+  const r = await writeDraft(n, rt);
+  if ("error" in r) return { status: "failed", out: "failed", detail: r.error };
+  const then = str(cfgOf(n).then) || "approve";
+  rt.ctx.vars["ai.message"] = r.draft.body;
+  if (then === "save") return ok(`Wrote: "${clip(r.draft.body, 200)}" (saved as {{ai.message}}).`);
+  if (then === "approve" && !rt.test) return { status: "failed", detail: "Approvals run from the engine.", end: true };
+  const sent = await sendDraft(n, rt, r.draft, idem);
+  return { ...sent, detail: `${then === "approve" ? "Test: (would be approved first) " : ""}${sent.detail} Wrote: "${clip(r.draft.body, 200)}"` };
 }
 
 async function teamBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
@@ -384,6 +411,13 @@ export async function runBlock(n: AutoNode, rt: Runtime, idem: string): Promise<
     case "create_event": return createEventBlock(n, rt);
     case "video_meeting": return videoMeetingBlock(n, rt);
     case "send_to_tree": return sendToTreeBlock(n, rt);
+    case "ai_write": return aiWriteBlock(n, rt, idem);
+    case "ai_classify": return classifyBlock(n, rt);
+    case "ai_summarize": return summarizeBlock(n, rt);
+    // Live approvals wait in the engine; a Test only describes them.
+    case "approval": return rt.test
+      ? ok(`Test: would ask ${(await teammate(rt, cfgOf(n).to)) === rt.sender.id ? "you" : "a teammate"} to approve "${clip(render(rt, cfgOf(n).message), 80)}". Carrying on as approved.`, "approved")
+      : { status: "failed", detail: "Approvals run from the engine.", end: true };
     // Live bridge calls are handled by the engine (it waits for the call to end); this describes it in a Test.
     case "call_bridge": return rt.test ? placeBridgeCall(n, rt, await teammate(rt, cfgOf(n).to)) : { status: "failed", detail: "Calls run from the engine.", end: true };
     default:

@@ -158,3 +158,28 @@ export async function searchContacts(workspaceId: string, q: string): Promise<Co
     detail: [c.role === "lead" ? "Lead" : "Contact", c.email, c.phone].filter(Boolean).join(" · "),
   }));
 }
+
+export type PendingApproval = {
+  id: string; automationName: string; contactId: string | null; contactName: string; message: string; mine: boolean;
+  draft: { via: "sms" | "email"; subject: string; body: string } | null; createdAt: string; expiresAt: string;
+};
+
+/** Approvals waiting on me, or anyone's in this workspace (RLS: approvers and people who can see its automations). */
+export async function pendingApprovals(workspaceId: string): Promise<PendingApproval[]> {
+  const supabase = await createClient();
+  const me = (await getUser())?.id ?? "";
+  const { data } = await supabase.from("automation_approvals")
+    .select("id, approver_id, message, draft, created_at, expires_at, contact_id, automation:automations(name), contact:crm_contacts(first_name, last_name, phone)")
+    .eq("status", "pending").gt("expires_at", new Date().toISOString())
+    .or(`approver_id.eq.${me},workspace_id.eq.${workspaceId}`).order("created_at").limit(100);
+  return (data ?? []).map((r) => {
+    const a = r.automation as unknown as { name: string } | null;
+    const c = r.contact as unknown as { first_name: string | null; last_name: string | null; phone: string | null } | null;
+    const d = r.draft as PendingApproval["draft"];
+    return {
+      id: r.id, automationName: a?.name ?? "Automation", contactId: r.contact_id, mine: r.approver_id === me,
+      contactName: [c?.first_name, c?.last_name].filter(Boolean).join(" ") || c?.phone || "A contact",
+      message: r.message, draft: d ? { via: d.via, subject: d.subject ?? "", body: d.body ?? "" } : null, createdAt: r.created_at, expiresAt: r.expires_at,
+    };
+  });
+}

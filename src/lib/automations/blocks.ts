@@ -33,7 +33,7 @@ export type BlockDef = {
 };
 
 /** Blocks from build steps up to this one run; later ones show "Soon" and can't be published. */
-export const LIVE_PHASE = 4;
+export const LIVE_PHASE = 5;
 export const isRunning = (t: BlockType) => BLOCKS[t].phase <= LIVE_PHASE;
 
 // Settings whose engine comes in a later step, inside blocks that already run.

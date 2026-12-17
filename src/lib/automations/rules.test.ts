@@ -111,3 +111,8 @@ test("a bridge call's status picks its path", () => {
   assert.equal(bridgePath("failed"), "failed");
   assert.equal(bridgePath("ringing"), "failed");
 });
+
+test("AI results fill {{ai.*}} merge fields", () => {
+  const c = { ...ctx(), vars: { "ai.summary": "Wants a quote.", "ai.message": "Hi Ana!", offer: "10%" } };
+  assert.equal(renderText("{{ai.summary}} / {{ai.message}} / {{var.offer}} / {{ai.nope}}", c), "Wants a quote. / Hi Ana! / 10% / ");
+});
