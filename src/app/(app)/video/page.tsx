@@ -16,7 +16,7 @@ export default async function VideoPage() {
   if (!(await canUseVideo(supabase))) notFound();
   const [{ data }, cfg] = await Promise.all([
     supabase.from("video_meetings")
-      .select("id, title, status, scheduled_start, scheduled_end, started_at, ended_at, created_at, recording_id, workspace:workspaces(name), people:video_participants(count)")
+      .select("id, title, status, scheduled_start, scheduled_end, started_at, ended_at, created_at, recording_id, workspace:workspaces(name), people:video_participants(count), contact:crm_contacts(first_name, last_name, company_name)")
       .order("created_at", { ascending: false }).limit(300),
     liveKitConfig(),
   ]);
