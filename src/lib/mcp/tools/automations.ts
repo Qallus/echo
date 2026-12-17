@@ -388,7 +388,10 @@ export function registerAutomationTools(server: McpServer, ctx: McpContext) {
       const a = await loadAutomation(ctx, automation_id);
       if (status === "live" && !a.published_version_id) throw new ToolError("Publish it first (automation_publish).");
       const { count } = await ctx.supabase.from("automation_enrollments").select("id", { count: "exact", head: true }).eq("automation_id", a.id).eq("status", "active");
-      return prepare(ctx, "automation_status", { automation_id, status }, `${status === "live" ? "Resume" : "Pause"} "${a.name}"`, { people_in_it: count ?? 0, effect: what });
+      const effect = !callKind(draftOf(a).nodes) ? what : status === "paused"
+        ? "It's a phone call automation: its lines answer with their usual screening and AI Voice Agents using it stop calling until it's resumed. Calls already going finish."
+        : "It's a phone call automation: its lines and AI Voice Agents use its published version again.";
+      return prepare(ctx, "automation_status", { automation_id, status }, `${status === "live" ? "Resume" : "Pause"} "${a.name}"`, { people_in_it: count ?? 0, effect });
     });
   }
 

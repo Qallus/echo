@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { STARTERS, starter, type StarterId } from "./build";
 import { automationSchema } from "./schema";
 import { BLOCKS } from "./blocks";
-import { publishCallAutomation, publishProblem, syncCallTree, testAs } from "./ops";
+import { publishCallAutomation, publishProblem, republishCallTree, syncCallTree, testAs } from "./ops";
 import { callKind } from "./call-blocks";
 import { voiceToken } from "@/lib/comms/twilio";
 import { makeTestTicket } from "@/lib/flows/test-call";
@@ -101,21 +101,33 @@ export async function setAutomationStatus(id: string, status: "live" | "paused")
   const { base } = await automationsAccess();
   const supabase = await createClient();
   const { data: cur } = await supabase.from("automations").select("draft").eq("id", id).maybeSingle();
-  if (cur && isPhone(cur.draft)) return { error: "A phone call automation answers whichever lines are set to it in Call Tree; change the line there to stop it." };
+  const phone = Boolean(cur && isPhone(cur.draft));
   const { data, error } = await supabase.from("automations").update({ status }).eq("id", id).select("id").maybeSingle();
   if (error || !data) return { error: turnedOff(error) ?? (status === "live" ? "Publish it first." : "Couldn't pause it.") };
   revalidatePath(`${base}/${id}`);
   revalidatePath(base);
+  if (phone) return { ok: status === "live" ? "Answering again on its lines and AI Voice Agents." : "Paused. Its lines answer with their usual screening and AI Voice Agents using it stop calling until you resume. Calls already going finish." };
   return { ok: status === "live" ? "Running again." : "Paused. Nobody new enters, and nobody moves on until you resume." };
 }
 
 export async function rollbackAutomation(id: string, version: number): Promise<R<{ ok?: string }>> {
   const { base } = await automationsAccess();
   const supabase = await createClient();
-  const { data: cur } = await supabase.from("automations").select("draft").eq("id", id).maybeSingle();
-  if (cur && isPhone(cur.draft)) return { error: "Rolling back isn't available for phone call automations yet. Its call tree keeps every version in Call Tree." };
+  const { data: cur } = await supabase.from("automations").select("draft, status, owner_id").eq("id", id).maybeSingle();
+  // A phone call automation's call tree is published again from that version, for the same lines.
+  const maker = cur && isPhone(cur.draft) ? await getUser() : null;
+  if (cur && isPhone(cur.draft)) {
+    if (!maker) return { error: "Sign in again." };
+    if (cur.owner_id !== maker.id) return { error: "Only the automation's maker can roll back a phone call automation: it runs as their call tree." };
+    if (cur.status === "paused") return { error: "Resume it first, or publish: a paused phone call automation stays off its lines." };
+  }
   const { error } = await supabase.rpc("automation_rollback", { p_automation: id, p_version: version });
   if (error) return { error: turnedOff(error) ?? "Couldn't roll back." };
+  if (maker) {
+    const tree = await republishCallTree(supabase, maker.id, id, `Rolled back to version ${version}`);
+    revalidatePath(`${base}/${id}`);
+    if (tree.error && !tree.version) return { error: `The automation is back to version ${version}, but its call tree couldn't be published: ${tree.error}` };
+  }
   revalidatePath(`${base}/${id}`);
   return { ok: `Version ${version} is live again, and the draft matches it.` };
 }

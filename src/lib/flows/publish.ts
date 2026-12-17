@@ -7,10 +7,14 @@ import { voiceFlow } from "./voice-clips";
 // Publish a call tree's draft as the next version and choose which lines
 // answer with it (a line runs one call tree, so choosing a line takes it from
 // any other tree). Shared by the Call Tree page and the Claude connector; runs
-// as the signed-in person (RLS decides who can publish).
-export async function publishCallTree(supabase: SupabaseClient, userId: string, id: string, note: string, requestedLines: string[]): Promise<{ version?: number; error?: string; voiced?: number }> {
-  const { data: f } = await supabase.from("call_flows").select("draft, owner_id").eq("id", id).maybeSingle();
+// as the signed-in person (RLS decides who can publish). A tree made by a
+// phone call automation that's paused is off its lines until the automation
+// runs again, so only the automation itself (fromAutomation) publishes it then.
+export async function publishCallTree(supabase: SupabaseClient, userId: string, id: string, note: string, requestedLines: string[], fromAutomation = false): Promise<{ version?: number; error?: string; voiced?: number }> {
+  const { data: f } = await supabase.from("call_flows").select("draft, owner_id, automation:automations(status)").eq("id", id).maybeSingle();
   if (!f) return { error: "This call tree was deleted, or you no longer have access." };
+  const auto = f.automation as unknown as { status: string } | null;
+  if (!fromAutomation && auto?.status === "paused") return { error: "This call tree belongs to a paused phone call automation. Resume or publish it in Automations." };
   const { flow, issues } = validateFlow(f.draft);
   if (!canPublish(issues) || !flow) return { error: "Fix the problems marked in red first." };
   // Outbound trees are scripts for Outbound campaigns: they never answer a line.

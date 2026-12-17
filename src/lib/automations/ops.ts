@@ -167,15 +167,23 @@ export async function syncCallTree(supabase: SupabaseClient, userId: string, aut
 }
 
 /**
+ * Sync a phone call automation's draft to its call tree and publish the tree
+ * for the lines already answering with it.
+ */
+export async function republishCallTree(supabase: SupabaseClient, userId: string, automationId: string, note: string): Promise<{ version?: number; error?: string }> {
+  const sync = await syncCallTree(supabase, userId, automationId);
+  if (!sync.flowId) return { error: sync.error };
+  const { data: lines } = await supabase.from("call_flow_lines").select("line_id").eq("flow_id", sync.flowId);
+  return publishCallTree(supabase, userId, sync.flowId, note, (lines ?? []).map((l) => l.line_id), true);
+}
+
+/**
  * Publish a phone call automation: its call tree gets a new version (with
  * AI voice clips, like Call Tree's publish), the lines already answering
  * with it keep doing so, and the automation records the same version.
  */
 export async function publishCallAutomation(supabase: SupabaseClient, userId: string, automationId: string, note: string): Promise<{ version?: number; error?: string }> {
-  const sync = await syncCallTree(supabase, userId, automationId);
-  if (!sync.flowId) return { error: sync.error };
-  const { data: lines } = await supabase.from("call_flow_lines").select("line_id").eq("flow_id", sync.flowId);
-  const tree = await publishCallTree(supabase, userId, sync.flowId, note, (lines ?? []).map((l) => l.line_id));
+  const tree = await republishCallTree(supabase, userId, automationId, note);
   if (tree.error && !tree.version) return { error: tree.error };
   const { data: version, error } = await supabase.rpc("automation_publish", { p_automation: automationId, p_note: note.trim().slice(0, 300) || null });
   if (error) return { error: error.message.startsWith("Redial turned") ? error.message : "Its call tree is published, but the automation couldn't record the version." };

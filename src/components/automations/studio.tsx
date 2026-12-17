@@ -173,7 +173,7 @@ export function AutomationStudio({ initial, choices, callContext = NO_CALL_CONTE
   const phone = callKind(auto.nodes);
   const labels = Object.fromEntries(auto.nodes.map((n) => [n.id, n.label || BLOCKS[n.type].label]));
   const state = initial.publishedVersion
-    ? `${phone ? "Published" : initial.status === "paused" ? "Paused" : "Live"}: version ${initial.publishedVersion}${changed ? " · draft has unpublished changes" : ""}`
+    ? `${initial.status === "paused" ? "Paused" : phone ? "Published" : "Live"}: version ${initial.publishedVersion}${changed ? " · draft has unpublished changes" : ""}`
     : "Not published yet";
 
   return (
@@ -218,7 +218,7 @@ export function AutomationStudio({ initial, choices, callContext = NO_CALL_CONTE
             </>
           )}
           <Button variant="outline" size="sm" onClick={() => setVersionsOpen(true)}><History /> Versions</Button>
-          {initial.publishedVersion && !phone && (
+          {initial.publishedVersion && (
             <Button variant="outline" size="sm" disabled={pending} onClick={toggleLive}>{initial.status === "paused" ? <><Play /> Resume</> : <><Pause /> Pause</>}</Button>
           )}
           <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(e) => void importJson(e.target.files?.[0] ?? null)} />
@@ -320,7 +320,7 @@ function PublishDialog({ open, onOpenChange, id, errors, warnings, saved, nextVe
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
-        <DialogContent title={`Publish version ${nextVersion}`} description={phone ? "The published version is what answers. You can keep editing the draft and publish again." : "The published version is what runs. You can keep editing the draft and publish again, pause it, or roll back."} className="max-w-lg">
+        <DialogContent title={`Publish version ${nextVersion}`} description={phone ? "The published version is what answers. You can keep editing the draft and publish again, pause it, or roll back." : "The published version is what runs. You can keep editing the draft and publish again, pause it, or roll back."} className="max-w-lg">
           {errors.length > 0 ? (
             <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
               <p className="flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-destructive" /> Fix these first</p>

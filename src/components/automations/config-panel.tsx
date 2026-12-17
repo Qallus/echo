@@ -11,6 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { BLOCKS, CHANNELS, isTrigger, notRunning } from "@/lib/automations/blocks";
 import { newId } from "@/lib/automations/build";
 import { callKind } from "@/lib/automations/call-blocks";
+import { GEMINI_VOICES, XAI_VOICES } from "@/lib/flows/voices";
+import { useDefaultVoice } from "@/lib/studio/default-voice";
 import { outLabel, outputsOf, type Automation, type AutoNode, type Issue, type Settings } from "@/lib/automations/schema";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +59,8 @@ function AutomationSettings({ automation, issues, onChange, onSelect }: { automa
   const set = (patch: Partial<Settings>) => onChange((a) => ({ ...a, settings: { ...a.settings, ...patch } }));
   const counts = CHANNELS.map((c) => [c.label, automation.nodes.filter((n) => BLOCKS[n.type].channel === c.id).length] as const).filter(([, n]) => n);
   const phone = callKind(automation.nodes);
-  const call = (s.call ?? {}) as { recording?: string; onUnconnected?: string };
+  const call = (s.call ?? {}) as { recording?: string; onUnconnected?: string; voice?: { provider: "gemini" | "xai"; id: string } };
+  const defaultVoice = useDefaultVoice();
   const setCall = (patch: Record<string, unknown>) => set({ call: { ...(s.call ?? {}), ...patch } });
   return (
     <div className="space-y-5 p-4">
@@ -74,6 +77,22 @@ function AutomationSettings({ automation, issues, onChange, onSelect }: { automa
       </label>
       {phone ? (
         <>
+          <div className="space-y-1.5">
+            <span className="text-sm font-medium">AI voice</span>
+            <Pick label="AI voice" value={call.voice ? `${call.voice.provider}:${call.voice.id}` : ""}
+              onChange={(v) => { const [provider, id] = v.split(":"); setCall({ voice: v ? { provider, id } : undefined }); }}
+              options={[
+                { value: "", label: "Standard phone voice" },
+                ...XAI_VOICES.map((x) => ({ value: `xai:${x.id}`, label: `${x.label} (xAI, your AI receptionist's voices)` })),
+                ...GEMINI_VOICES.map((id) => ({ value: `gemini:${id}`, label: `${id} (Gemini)` })),
+              ]} />
+            {defaultVoice && (defaultVoice.provider === "gemini" || defaultVoice.provider === "xai") && call.voice?.id !== defaultVoice.voice && (
+              <button type="button" className="text-xs font-medium underline underline-offset-2" onClick={() => setCall({ voice: { provider: defaultVoice.provider, id: defaultVoice.voice } })}>
+                Use your default voice ({defaultVoice.voice})
+              </button>
+            )}
+            <span className="block text-xs text-muted-foreground">When you publish, greetings, menus and short phrases are made into clips in this voice and saved in Sound Studio. Text with {"{{…}}"} is read live in the closest matching voice.</span>
+          </div>
           {phone === "inbound" && (
             <div className="space-y-1.5">
               <span className="text-sm font-medium">Record calls</span>
