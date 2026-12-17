@@ -17,6 +17,7 @@ import { sendWeeklySummaries } from "@/lib/redial/alerts";
 import { pruneWebhooks, sendDueWebhooks } from "@/lib/api/webhooks";
 import { secret } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { endAbandonedMeetings } from "@/lib/video/auto-end";
 
 // Scheduled job (a Coolify scheduled task every 5 minutes):
 //   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://redial.si/api/cron/comms
@@ -27,7 +28,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 // finishes prospect lookup runs nobody's page is driving, copies Google
 // Search Console daily, runs the monthly AI visibility check and sends the
 // Monday analytics digest, publishes scheduled social posts, and gives a
-// week's notice before a LinkedIn sign-in runs out.
+// week's notice before a LinkedIn sign-in runs out. Video meetings whose
+// room has been empty for 10 minutes are marked ended.
 
 export const maxDuration = 300;
 
@@ -72,7 +74,9 @@ async function run(req: Request) {
   // Outgoing webhooks that need another try, and the 30-day log limit.
   const webhooks = await sendDueWebhooks(db, 20_000).catch((e) => { console.error("[webhooks out]", e); return 0; });
   await pruneWebhooks(db);
-  return Response.json({ ok: true, webhooks, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, aiChecks, digest, social, socialReminders });
+  // Video meetings nobody ended (room empty for 10 minutes).
+  const meetings = await endAbandonedMeetings(db).catch((e) => { console.error("[video auto-end]", e); return 0; });
+  return Response.json({ ok: true, webhooks, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, aiChecks, digest, social, socialReminders, meetings });
 }
 
 export const GET = run;

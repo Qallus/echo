@@ -15,7 +15,9 @@ import { nameMeetingSpeakers } from "@/lib/video/recording";
 //   participant_joined  a phone caller (dial-in, over SIP) is listed as a guest
 //   participant_left  mark when that person left
 // (An empty room isn't treated as the end of the meeting: LiveKit closes it
-// seconds after the last person leaves, e.g. while the host reloads.)
+// seconds after the last person leaves, e.g. while the host reloads. The
+// comms cron ends a meeting once its room has been empty for 10 minutes:
+// lib/video/auto-end.ts.)
 
 const ns = (v: bigint | number | undefined) => Number(v ?? 0);
 const SIP_KIND = 3; // ParticipantInfo_Kind.SIP (not exported by livekit-server-sdk)
