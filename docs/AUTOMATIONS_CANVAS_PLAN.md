@@ -255,7 +255,7 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
 - **Both get:** the feature flag `automations`, Insights, and notifications on failures and limits.
 
 ## Build order (one approval-gated step each)
-1. **The builder on its own, for Jeremy to check (it sends nothing yet):**
+1. **The builder on its own, for Jeremy to check (it sends nothing yet):** *(built)*
    - The block registry with every block in this plan. Blocks whose engine isn't built yet are marked "coming soon" but can still be placed and configured.
    - `automations` and `automation_versions` tables with RLS.
    - `/automations` list and editor: canvas, library with channel filters, config panel, checks, autosave, versions, publish.
@@ -267,6 +267,7 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
    - blocks: wait, split, send email, send text, notify, CRM updates, end
    - Test, People
    - enrollments / steps / events tables
+   - *(built)* The database records CRM changes (`automation_events`, only for workspaces with a live automation) and pings `/api/automations/run`; the 1-minute `/api/cron/automations` task wakes waits, and the 5-minute comms cron runs the engine as a fallback. Each step is written before it runs (one row per enrollment, block and visit), so a retry never sends twice. Sends run as the person who published the version, re-checked every time. Blocks marked Soon can't be published.
 3. **Wait-for blocks and message events:** reply, open, click, keyword text, email received, quiet hours, goal, A/B.
 4. **Voice and calendar:**
    - AI call block, call triggers (missed / ended / outcome)

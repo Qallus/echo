@@ -18,6 +18,7 @@ import { pruneWebhooks, sendDueWebhooks } from "@/lib/api/webhooks";
 import { secret } from "@/lib/secrets";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { endAbandonedMeetings } from "@/lib/video/auto-end";
+import { runAutomations } from "@/lib/automations/engine";
 
 // Scheduled job (a Coolify scheduled task every 5 minutes):
 //   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://redial.si/api/cron/comms
@@ -29,7 +30,8 @@ import { endAbandonedMeetings } from "@/lib/video/auto-end";
 // Search Console daily, runs the monthly AI visibility check and sends the
 // Monday analytics digest, publishes scheduled social posts, and gives a
 // week's notice before a LinkedIn sign-in runs out. Video meetings whose
-// room has been empty for 10 minutes are marked ended.
+// room has been empty for 10 minutes are marked ended. Automations (the
+// visual builder) get a fallback run in case the 1-minute task is missing.
 
 export const maxDuration = 300;
 
@@ -76,7 +78,9 @@ async function run(req: Request) {
   await pruneWebhooks(db);
   // Video meetings nobody ended (room empty for 10 minutes).
   const meetings = await endAbandonedMeetings(db).catch((e) => { console.error("[video auto-end]", e); return 0; });
-  return Response.json({ ok: true, webhooks, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, aiChecks, digest, social, socialReminders, meetings });
+  // Automations: fallback for the 1-minute /api/cron/automations task.
+  const flows = await runAutomations(db, 20_000).catch((e) => { console.error("[automations]", e); return { enrolled: 0, advanced: 0 }; });
+  return Response.json({ ok: true, flows, webhooks, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, aiChecks, digest, social, socialReminders, meetings });
 }
 
 export const GET = run;

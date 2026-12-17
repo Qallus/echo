@@ -32,6 +32,10 @@ export type BlockDef = {
   admin?: boolean;
 };
 
+/** Blocks from build steps up to this one run; later ones show "Soon" and can't be published. */
+export const LIVE_PHASE = 2;
+export const isRunning = (t: BlockType) => BLOCKS[t].phase <= LIVE_PHASE;
+
 export const CHANNELS: readonly { id: Channel; label: string; title: string }[] = [
   { id: "trigger", label: "Triggers", title: "Triggers (who enters)" },
   { id: "logic", label: "Logic", title: "Timing and logic" },

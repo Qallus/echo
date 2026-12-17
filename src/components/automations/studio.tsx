@@ -10,6 +10,8 @@ import { BlockLibrary } from "@/components/automations/block-library";
 import { AutomationCanvas } from "@/components/automations/canvas";
 import { ChoicesProvider } from "@/components/automations/choices";
 import { ConfigPanel } from "@/components/automations/config-panel";
+import { PeopleSheet } from "@/components/automations/people-sheet";
+import { TestSheet } from "@/components/automations/test-sheet";
 import { VersionsSheet } from "@/components/automations/versions-sheet";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -19,7 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Textarea } from "@/components/ui/textarea";
 import { publishAutomation, saveAutomationDraft, setAutomationStatus } from "@/lib/automations/actions";
-import { BLOCK_TYPES, type BlockType } from "@/lib/automations/blocks";
+import { BLOCKS, BLOCK_TYPES, isRunning, type BlockType } from "@/lib/automations/blocks";
 import { layout, newBlock, starter } from "@/lib/automations/build";
 import type { AutomationDraft, Choices } from "@/lib/automations/data";
 import { automationSchema, validateAutomation, type Automation } from "@/lib/automations/schema";
@@ -52,6 +54,8 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
   const [notice, setNotice] = useState<string | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [pending, start] = useTransition();
   const rev = useRef(initial.rev);
   const latest = useRef(auto);
@@ -62,6 +66,11 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
   const { issues } = useMemo(() => validateAutomation(auto, scope), [auto, scope]);
   const errors = issues.filter((i) => i.level === "error").length;
   const selectedNode = auto.nodes.find((n) => n.id === selected) ?? null;
+  // Blocks marked Soon can't go live yet (the publish dialog lists them).
+  const soon = useMemo(() => [...new Set(auto.nodes.filter((n) => !isRunning(n.type)).map((n) => BLOCKS[n.type].label))].map((l) => `${l} isn't running yet. Remove it to publish.`), [auto.nodes]);
+  // People can be added by hand only when the live version starts with "Added by hand".
+  const liveManual = useMemo(() => { const p = automationSchema.safeParse(initial.published); return p.success && p.data.nodes.some((n) => n.type === "trigger.manual"); }, [initial.published]);
+  const jumpTo = (node: string) => { setSelected(node); setFocus(node); setTab("visual"); };
   const published = useMemo(() => { const p = automationSchema.safeParse(initial.published); return p.success ? JSON.stringify(p.data) : null; }, [initial.published]);
   const changed = published !== null && published !== JSON.stringify(auto);
 
@@ -182,8 +191,8 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
               ) : <p className="text-sm text-muted-foreground">No problems found.</p>}
             </PopoverContent>
           </Popover>
-          <Button variant="outline" size="sm" disabled title="Comes with the sending engine (next step)"><FlaskConical /> Test</Button>
-          <Button variant="outline" size="sm" disabled title="Comes with the sending engine (next step)"><Users /> People</Button>
+          <Button variant="outline" size="sm" onClick={() => setTestOpen(true)}><FlaskConical /> Test</Button>
+          <Button variant="outline" size="sm" onClick={() => setPeopleOpen(true)}><Users /> People</Button>
           <Button variant="outline" size="sm" onClick={() => setVersionsOpen(true)}><History /> Versions</Button>
           {initial.publishedVersion && (
             <Button variant="outline" size="sm" disabled={pending} onClick={toggleLive}>{initial.status === "paused" ? <><Play /> Resume</> : <><Pause /> Pause</>}</Button>
@@ -203,7 +212,7 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
 
       <div className="flex flex-wrap items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-xs">
         <span className="font-semibold">Preview</span>
-        <span className="text-muted-foreground">Build, check and publish automations here. Nothing is sent to anyone yet: the sending engine is the next step. Only Redial staff can see this page.</span>
+        <span className="text-muted-foreground">Live automations really send: emails, texts, alerts and CRM changes. Use Test to try one on yourself first. Only Redial staff can see this page.</span>
       </div>
 
       {(restore || notice || save === "conflict") && (
@@ -251,8 +260,10 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
         </ResizablePanel>
       </ResizablePanelGroup>
 
+      <TestSheet open={testOpen} onOpenChange={setTestOpen} automationId={initial.id} automation={auto} onSelect={jumpTo} />
+      <PeopleSheet open={peopleOpen} onOpenChange={setPeopleOpen} automationId={initial.id} live={initial.status === "live"} manual={liveManual} onSelect={jumpTo} />
       <VersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} automationId={initial.id} versions={initial.versions} paused={initial.status === "paused"} />
-      <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} id={initial.id} errors={issues.filter((i) => i.level === "error").map((i) => i.message)}
+      <PublishDialog open={publishOpen} onOpenChange={setPublishOpen} id={initial.id} errors={[...issues.filter((i) => i.level === "error").map((i) => i.message), ...soon]}
         warnings={issues.length - errors} saved={save === "saved"} nextVersion={(initial.versions[0]?.version ?? 0) + 1} onDone={(m) => { setNotice(m); router.refresh(); }} />
     </div>
     </ChoicesProvider>
@@ -280,7 +291,7 @@ function PublishDialog({ open, onOpenChange, id, errors, warnings, saved, nextVe
                 <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Added a reminder text" />
               </label>
               {warnings > 0 && <p className="text-xs text-muted-foreground">{warnings} {warnings === 1 ? "warning" : "warnings"}: people stop at outputs that aren&apos;t connected.</p>}
-              <p className="text-xs text-muted-foreground">Preview: publishing saves the version and marks it live, but nothing is sent until the sending engine is built.</p>
+              <p className="text-xs text-muted-foreground">Once it&apos;s live, people who match the trigger enter it and the messages really go out.</p>
             </>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}

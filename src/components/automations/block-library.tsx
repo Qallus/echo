@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { BlockBadge } from "@/components/automations/block-icon";
 import { Input } from "@/components/ui/input";
-import { BLOCKS, BLOCK_TYPES, CHANNELS, type BlockType, type Channel } from "@/lib/automations/blocks";
+import { BLOCKS, BLOCK_TYPES, CHANNELS, isRunning, type BlockType, type Channel } from "@/lib/automations/blocks";
 import { cn } from "@/lib/utils";
 
 // The left panel: every block, grouped by channel, searchable and filterable
@@ -50,7 +50,7 @@ export function BlockLibrary({ staff, onAdd }: { staff: boolean; onAdd: (type: B
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
                     <span className="truncate text-sm font-medium">{BLOCKS[t].label}</span>
-                    {BLOCKS[t].phase > 2 && <span className="shrink-0 rounded bg-muted px-1 text-[9px] font-semibold tracking-wide text-muted-foreground uppercase">Soon</span>}
+                    {!isRunning(t) && <span className="shrink-0 rounded bg-muted px-1 text-[9px] font-semibold tracking-wide text-muted-foreground uppercase">Soon</span>}
                   </span>
                   <span className="block truncate text-[11px] text-muted-foreground">{BLOCKS[t].description}</span>
                 </span>

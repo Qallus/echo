@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pick } from "@/components/ui/pick";
 import { Textarea } from "@/components/ui/textarea";
-import { BLOCKS, CHANNELS, isTrigger } from "@/lib/automations/blocks";
+import { BLOCKS, CHANNELS, isRunning, isTrigger } from "@/lib/automations/blocks";
 import { newId } from "@/lib/automations/build";
 import { outLabel, outputsOf, type Automation, type AutoNode, type Issue, type Settings } from "@/lib/automations/schema";
 import { cn } from "@/lib/utils";
@@ -119,7 +119,7 @@ function BlockSettings({ automation, node, issues, onChange, onSelect }: {
         <BlockBadge type={node.type} />
         <Heading title={def.label} sub={def.description} />
       </div>
-      {def.phase > 2 && <p className="rounded-md border border-dashed px-2.5 py-2 text-xs text-muted-foreground">Coming soon: you can place and set up this block now; it starts working in a later step.</p>}
+      {!isRunning(node.type) && <p className="rounded-md border border-dashed px-2.5 py-2 text-xs text-muted-foreground">Coming soon: you can place and set up this block now, but the automation can&apos;t be published until it&apos;s running (or until you remove it).</p>}
       <label className="block space-y-1.5"><span className="text-sm font-medium">Block label</span>
         <Input value={node.label} maxLength={80} onChange={(e) => update((n) => ({ ...n, label: e.target.value }))} />
       </label>

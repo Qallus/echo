@@ -1,0 +1,351 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { e164, twilioSms } from "@/lib/comms/twilio";
+import { STOP_LINE } from "@/lib/comms/sms-kinds";
+import { unsubscribeUrl } from "@/lib/comms/unsubscribe";
+import { blockingSteps, parseStageConfig } from "@/lib/crm/guidance";
+import { PIPELINE_PATH, STAGES, isStage } from "@/lib/crm/deals";
+import type { Deal } from "@/lib/crm/types";
+import { emailHtml, sendEmail, sendSms, siteUrl } from "@/lib/notify/senders";
+import { segmentsOf } from "@/lib/sms/pricing";
+import { BLOCKS, isRunning } from "./blocks";
+import { quietUntil, renderText, splitPath, stateZone, waitMs, type RunContact, type RunContext, type RunDeal } from "./rules";
+import type { Automation, AutoNode, Rule } from "./schema";
+
+// What each block does for one person. The engine (engine.ts) decides when;
+// this decides what. Every block works the same way in a Test run, except
+// that messages go only to the tester and CRM changes are described, not made.
+
+export type Person = RunContact & { owner_id: string | null; workspace_id: string };
+export type Sender = { id: string; name: string; email: string | null };
+export type Runtime = {
+  db: SupabaseClient;
+  test: null | { email: string | null; phone: string | null };
+  ws: string;
+  automationId: string;
+  enrollmentId: string;
+  settings: Automation["settings"];
+  person: Person;
+  deal: (RunDeal & { owner_id: string | null }) | null;
+  ctx: RunContext;
+  sender: Sender; // who published the version (or who is testing)
+};
+export type BlockResult = {
+  status: "done" | "skipped" | "failed";
+  out?: string; // which output to follow
+  detail: string;
+  wakeAt?: Date; // a Wait: continue then
+  end?: boolean;
+  counted?: boolean; // a marketing message (daily cap)
+  dealId?: string; // a new deal to follow from here on
+};
+
+const PER_DAY_EMAIL = 150;
+const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const cfgOf = (n: AutoNode) => n.config as Record<string, unknown>;
+const str = (v: unknown) => String(v ?? "");
+const render = (rt: Runtime, v: unknown) => renderText(str(v), rt.ctx).trim();
+const ok = (detail: string, out = "next"): BlockResult => ({ status: "done", out, detail });
+const marketing = (n: AutoNode) => cfgOf(n).purpose !== "transactional";
+const clip = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Before a message goes out: wait out quiet hours and the daily cap (marketing only). */
+export async function gate(n: AutoNode, rt: Runtime): Promise<{ retryAt: Date; detail: string } | null> {
+  if (rt.test || !(n.type === "send_sms" || n.type === "send_email") || !marketing(n)) return null;
+  if (n.type === "send_sms") {
+    const until = quietUntil(new Date(), stateZone(rt.person.state, rt.settings.timezone), rt.settings.quietFrom, rt.settings.quietTo);
+    if (until) return { retryAt: until, detail: "Quiet hours: waiting for the morning." };
+  }
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const { count } = await rt.db.from("automation_steps").select("id", { count: "exact", head: true })
+    .eq("contact_id", rt.person.id).eq("counted", true).gte("created_at", since);
+  if ((count ?? 0) >= rt.settings.dailyCap) return { retryAt: new Date(Date.now() + 3_600_000), detail: `Daily limit of ${rt.settings.dailyCap} messages reached: trying again later.` };
+  return null;
+}
+
+/** Can this person send texts from this line (its owner, or shared with "send texts")? */
+async function lineFor(rt: Runtime, lineId: string) {
+  if (!lineId) return null;
+  const { data: line } = await rt.db.from("redial_lines").select("id, number, owner_id").eq("id", lineId).maybeSingle();
+  if (!line?.number) return null;
+  if (line.owner_id === rt.sender.id) return line;
+  const { data: grant } = await rt.db.from("redial_line_grants").select("capabilities").eq("line_id", lineId).eq("user_id", rt.sender.id).maybeSingle();
+  return (grant?.capabilities as string[] | null)?.includes("send_texts") ? line : null;
+}
+
+async function members(rt: Runtime): Promise<string[]> {
+  const { data } = await rt.db.from("workspace_members").select("user_id").eq("workspace_id", rt.ws).order("user_id");
+  return (data ?? []).map((m) => m.user_id as string);
+}
+
+/** A teammate picked on the block, else the contact's owner, else the publisher. Always a member. */
+async function teammate(rt: Runtime, picked: unknown): Promise<string> {
+  const ids = await members(rt);
+  const want = str(picked);
+  if (want && ids.includes(want)) return want;
+  if (rt.person.owner_id && ids.includes(rt.person.owner_id)) return rt.person.owner_id;
+  return rt.sender.id;
+}
+
+async function userEmail(rt: Runtime, id: string) {
+  const { data } = await rt.db.auth.admin.getUserById(id);
+  return data.user?.email ?? null;
+}
+
+function emailBody(rt: Runtime, body: string, to: string, isMarketing: boolean) {
+  const who = rt.sender.name;
+  const unsub = isMarketing ? unsubscribeUrl(to) : null;
+  const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#18181b">${esc(body).replace(/\n/g, "<br>")}</div>`
+    + `<p style="margin-top:24px;font-family:system-ui,sans-serif;font-size:12px;color:#71717a">Sent by ${esc(who)} with Redial. Reply to this email to answer ${esc(who)} directly.`
+    + (unsub ? ` <a href="${esc(unsub)}" style="color:#71717a">Unsubscribe</a>` : "") + `</p>`;
+  const text = `${body}\n\n--\nSent by ${who} with Redial. Reply to this email to answer ${who} directly.${unsub ? `\nUnsubscribe: ${unsub}` : ""}`;
+  return { html, text, headers: unsub ? { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined };
+}
+
+async function sendEmailBlock(n: AutoNode, rt: Runtime, idem: string): Promise<BlockResult> {
+  const c = cfgOf(n);
+  let subject = render(rt, c.subject);
+  let body = renderText(str(c.body), rt.ctx);
+  if (str(c.templateId)) {
+    const { data: t } = await rt.db.from("workspace_email_templates").select("subject, body").eq("id", str(c.templateId)).eq("workspace_id", rt.ws).maybeSingle();
+    if (!t) return { status: "failed", out: "failed", detail: "The email template was deleted." };
+    subject = renderText(t.subject ?? "", rt.ctx).trim();
+    body = renderText(t.body ?? "", rt.ctx);
+  }
+  subject = subject.replace(/[\r\n]+/g, " ").slice(0, 300);
+  if (!subject || !body.trim()) return { status: "failed", out: "failed", detail: "The email has no subject or message." };
+  const isMarketing = marketing(n);
+
+  if (rt.test) {
+    if (!rt.test.email) return { status: "skipped", out: "sent", detail: "Test: no email address on your account." };
+    const m = emailBody(rt, body, rt.test.email, false);
+    const r = await sendEmail(rt.test.email, `[Test] ${subject}`, m.html, m.text, { fromName: rt.sender.name, replyTo: rt.sender.email ?? undefined });
+    return r.ok ? { status: "done", out: "sent", detail: `Test: emailed you "${clip(subject, 80)}".` } : { status: "failed", out: "sent", detail: `Test email failed: ${r.error ?? "not sent"}` };
+  }
+
+  const to = (rt.person.email ?? "").trim().toLowerCase();
+  if (!EMAIL.test(to)) return { status: "skipped", out: "skipped", detail: "No email address." };
+  if (isMarketing) {
+    const { data: unsub } = await rt.db.from("email_unsubscribes").select("email").eq("email", to).maybeSingle();
+    if (unsub) return { status: "skipped", out: "skipped", detail: "They unsubscribed from marketing email." };
+  }
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const { count } = await rt.db.from("workspace_emails").select("id", { count: "exact", head: true }).eq("sent_by", rt.sender.id).gte("created_at", since);
+  if ((count ?? 0) >= PER_DAY_EMAIL) return { status: "failed", out: "failed", detail: `Daily email limit (${PER_DAY_EMAIL}) reached for ${rt.sender.name}.` };
+
+  const m = emailBody(rt, body, to, isMarketing);
+  const res = await sendEmail(to, subject, m.html, m.text, { fromName: rt.settings.fromName || rt.sender.name, replyTo: rt.sender.email ?? undefined, idempotencyKey: idem, headers: m.headers });
+  await rt.db.from("workspace_emails").insert({
+    workspace_id: rt.ws, sent_by: rt.sender.id, contact_id: rt.person.id, to_email: to, subject, body,
+    status: res.ok ? "sent" : "failed", provider_id: res.ok ? res.id ?? null : null, error: res.ok ? null : (res.error ?? "Not sent").slice(0, 1000),
+  });
+  return res.ok ? { status: "done", out: "sent", detail: `Emailed "${clip(subject, 80)}".`, counted: isMarketing }
+    : { status: "failed", out: "failed", detail: `Email failed: ${res.error ?? "not sent"}` };
+}
+
+async function sendTextBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
+  const c = cfgOf(n);
+  const line = await lineFor(rt, str(c.lineId));
+  if (!line) return { status: "failed", out: "failed", detail: `${rt.sender.name} can't text from that line anymore.` };
+  let body = renderText(str(c.body), rt.ctx).trim().slice(0, 1600);
+  if (!body) return { status: "failed", out: "failed", detail: "The text is empty." };
+  const isMarketing = marketing(n);
+  if (isMarketing && !/\bstop\b/i.test(body)) body = `${body}\n${STOP_LINE}`;
+  const image = str(c.imageUrl).trim();
+  const media = /^https:\/\/\S+$/.test(image) ? image : undefined;
+
+  const to = rt.test ? e164(rt.test.phone) : e164(rt.person.phone);
+  if (!to) return { status: "skipped", out: rt.test ? "sent" : "skipped", detail: rt.test ? "Test: add a phone number in Settings → Notifications to get test texts." : "No phone number." };
+  const { data: stopped } = await rt.db.from("phone_opt_outs").select("number").eq("number", to).maybeSingle();
+  if (stopped) return { status: "skipped", out: "skipped", detail: rt.test ? "Test: your number replied STOP." : "They replied STOP." };
+  const segments = segmentsOf(body);
+  const { data: usage } = await rt.db.rpc("sms_line_usage", { p_line: line.id });
+  const remaining = (usage as { remaining?: number } | null)?.remaining;
+  if (typeof remaining === "number" && remaining < segments) return { status: "failed", out: "failed", detail: "The line is out of texts. Buy a text pack or add a text plan." };
+
+  const res = await twilioSms(to, rt.test ? `[Test] ${body}` : body, line.number, media);
+  const row = {
+    direction: "outbound", from_number: line.number, to_number: to, body, line_id: line.id, contact_id: rt.test ? null : rt.person.id,
+    // A test runs as the tester, whose client can't set sent_by (it defaults to them).
+    ...(rt.test ? {} : { sent_by: rt.sender.id }),
+    status: res.ok ? res.status ?? "sent" : "failed", error: res.ok ? null : (res.error ?? "Not sent").slice(0, 500), twilio_sid: res.sid ?? null, segments,
+  };
+  await rt.db.from("phone_messages").insert(row);
+  if (rt.test) return res.ok ? { status: "done", out: "sent", detail: `Test: texted you from ${line.number}.` } : { status: "failed", out: "sent", detail: `Test text failed: ${res.error ?? "not sent"}` };
+  return res.ok ? { status: "done", out: "sent", detail: `Texted from ${line.number}.`, counted: isMarketing }
+    : { status: "failed", out: "failed", detail: `Text failed: ${res.error ?? "not sent"}` };
+}
+
+async function teamBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
+  const c = cfgOf(n);
+  const to = await teammate(rt, c.to);
+  const link = siteUrl(`/contacts/${rt.person.id}`);
+  if (n.type === "notify") {
+    const title = clip(render(rt, c.title) || "Automation alert", 200);
+    const body = clip(render(rt, c.body), 1000) || null;
+    if (rt.test) return ok(`Test: would alert ${to === rt.sender.id ? "you" : "a teammate"}: "${clip(title, 80)}".`);
+    const { error } = await rt.db.from("notifications").insert({ user_id: to, type: "automation", title, body, url: `/contacts/${rt.person.id}`, data: { automation_id: rt.automationId } });
+    return error ? { status: "failed", out: "next", detail: `Couldn't notify: ${error.message}` } : ok(`Alerted: "${clip(title, 80)}".`);
+  }
+  if (n.type === "email_team") {
+    const email = rt.test ? rt.test.email : await userEmail(rt, to);
+    if (!email) return { status: "failed", out: "failed", detail: "That teammate has no email address." };
+    const subject = clip(render(rt, c.subject) || "Automation alert", 300);
+    const r = await sendEmail(email, rt.test ? `[Test] ${subject}` : subject, emailHtml({ title: subject, body: render(rt, c.body) || null, url: link, cta: "Open the contact", footer: "Sent by one of your Redial automations." }), `${render(rt, c.body)}\n\n${link}`);
+    return r.ok ? { status: "done", out: "sent", detail: `${rt.test ? "Test: emailed you" : "Emailed a teammate"}: "${clip(subject, 80)}".` } : { status: "failed", out: "failed", detail: `Email failed: ${r.error ?? "not sent"}` };
+  }
+  // sms_team: to the teammate's verified phone (Settings → Notifications), from Redial's number.
+  let phone = rt.test?.phone ?? null;
+  if (!rt.test) {
+    const { data } = await rt.db.from("notification_channels").select("address").eq("user_id", to).eq("kind", "sms").not("verified_at", "is", null).limit(1).maybeSingle();
+    phone = data?.address ?? null;
+  }
+  if (!phone) return { status: "failed", out: "failed", detail: "That teammate hasn't added a phone in Settings → Notifications." };
+  const body = clip(render(rt, c.body), 600);
+  const r = await sendSms(phone, rt.test ? `[Test] ${body}` : body);
+  return r.ok ? { status: "done", out: "sent", detail: rt.test ? "Test: texted you." : "Texted a teammate." } : { status: "failed", out: "failed", detail: `Text failed: ${r.error ?? "not sent"}` };
+}
+
+const CONTACT_FIELDS = new Set(["first_name", "last_name", "company_name", "email", "phone", "city", "state", "notes"]);
+
+async function crmBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
+  const c = cfgOf(n);
+  const db = rt.db;
+  const updateContact = (patch: Record<string, unknown>) => db.from("crm_contacts").update(patch).eq("id", rt.person.id).eq("workspace_id", rt.ws);
+  switch (n.type) {
+    case "update_contact": {
+      const field = str(c.field);
+      if (!CONTACT_FIELDS.has(field)) return { status: "failed", out: "next", detail: "That field can't be changed here." };
+      const value = render(rt, c.value).slice(0, field === "notes" ? 10000 : 200);
+      if (field === "first_name" && !value) return { status: "skipped", out: "next", detail: "A first name can't be empty." };
+      if (rt.test) return ok(`Test: would set ${field.replace("_", " ")} to "${clip(value, 60)}".`);
+      const { error } = await updateContact({ [field]: value || null });
+      return error ? { status: "failed", out: "next", detail: error.message } : ok(`Set ${field.replace("_", " ")}.`);
+    }
+    case "tag": {
+      const tags = (Array.isArray(c.tags) ? c.tags : []).map((t) => str(t).trim()).filter(Boolean);
+      if (!tags.length) return { status: "skipped", out: "next", detail: "No tags chosen." };
+      const remove = c.action === "remove";
+      if (rt.test) return ok(`Test: would ${remove ? "remove" : "add"} ${tags.join(", ")}.`);
+      const have = rt.person.tags ?? [];
+      const next = remove ? have.filter((t) => !tags.some((x) => x.toLowerCase() === t.toLowerCase()))
+        : [...have, ...tags.filter((t) => !have.some((h) => h.toLowerCase() === t.toLowerCase()))].slice(0, 20);
+      const { error } = await updateContact({ tags: next });
+      if (!error) rt.person.tags = next;
+      return error ? { status: "failed", out: "next", detail: error.message } : ok(`${remove ? "Removed" : "Added"} ${tags.join(", ")}.`);
+    }
+    case "lead_status": {
+      if (rt.test) return ok(`Test: would set the lead status to ${str(c.status)}.`);
+      const { error } = await updateContact({ lead_status: str(c.status) });
+      if (!error) rt.person.lead_status = str(c.status);
+      return error ? { status: "failed", out: "next", detail: error.message } : ok(`Lead status: ${str(c.status)}.`);
+    }
+    case "assign_owner": {
+      const ids = await members(rt);
+      let owner = str(c.userId);
+      if (c.mode === "round_robin") {
+        const { count } = await db.from("automation_steps").select("id", { count: "exact", head: true }).eq("automation_id", rt.automationId).eq("node", n.id).eq("status", "done");
+        owner = ids[(count ?? 0) % Math.max(ids.length, 1)] ?? "";
+      }
+      if (!ids.includes(owner)) return { status: "failed", out: "next", detail: "That person isn't in the workspace anymore." };
+      if (rt.test) return ok("Test: would assign an owner.");
+      const { error } = await updateContact({ owner_id: owner });
+      if (!error) rt.person.owner_id = owner;
+      return error ? { status: "failed", out: "next", detail: error.message } : ok("Assigned an owner.");
+    }
+    case "add_note": case "create_task": {
+      const text = render(rt, n.type === "add_note" ? c.text : c.title);
+      if (!text) return { status: "skipped", out: "next", detail: "Nothing to write." };
+      if (rt.test) return ok(`Test: would ${n.type === "add_note" ? "log a note" : "create a task"}: "${clip(text, 80)}".`);
+      const task = n.type === "create_task";
+      const row: Record<string, unknown> = { kind: task ? "task" : "note", body: text.slice(0, 5000), contact_id: rt.person.id, workspace_id: rt.ws, created_by: task ? await teammate(rt, c.assignee) : rt.sender.id };
+      if (task) row.due_at = new Date(Date.now() + Math.max(0, Number(c.dueInDays) || 0) * 86_400_000).toISOString();
+      const { error } = await db.from("crm_activities").insert(row);
+      return error ? { status: "failed", out: "next", detail: error.message } : ok(task ? `Task: "${clip(text, 80)}".` : "Logged a note.");
+    }
+    case "plan_task": {
+      const title = render(rt, c.title).slice(0, 300);
+      const { data: plan } = await db.from("plans").select("id, name").eq("id", str(c.planId)).eq("workspace_id", rt.ws).eq("status", "active").maybeSingle();
+      if (!plan) return { status: "failed", out: "next", detail: "That Plan is gone or no longer active." };
+      if (!title) return { status: "skipped", out: "next", detail: "No task title." };
+      if (rt.test) return ok(`Test: would add "${clip(title, 60)}" to ${plan.name}.`);
+      const { error } = await db.from("plan_tasks").insert({ plan_id: plan.id, title, created_by: rt.sender.id });
+      return error ? { status: "failed", out: "next", detail: error.message } : ok(`Added to ${plan.name}.`);
+    }
+    case "opt_out": {
+      const ch = str(c.channel);
+      const phone = e164(rt.person.phone);
+      const email = (rt.person.email ?? "").trim().toLowerCase();
+      if (rt.test) return ok(`Test: would stop ${ch === "all" ? "texts and marketing email" : ch} to them.`);
+      if ((ch === "all" || ch === "sms") && phone) await db.from("phone_opt_outs").upsert({ number: phone }, { onConflict: "number", ignoreDuplicates: true });
+      if ((ch === "all" || ch === "email") && EMAIL.test(email)) await db.from("email_unsubscribes").upsert({ email, reason: "automation" }, { onConflict: "email", ignoreDuplicates: true });
+      return ok(ch === "calls" ? "AI calls aren't running yet; nothing to stop." : "Opted out.");
+    }
+    case "create_deal": {
+      const stage = str(c.stage);
+      if (!isStage(stage)) return { status: "failed", out: "next", detail: "Choose a stage." };
+      const title = (render(rt, c.title) || rt.ctx.contact.first_name).slice(0, 120);
+      if (rt.test) return ok(`Test: would create the deal "${clip(title, 60)}" in ${STAGES[stage].label}.`);
+      const { data, error } = await db.from("crm_deals").insert({
+        title, stage, probability: STAGES[stage].prob, value_cents: Math.round((Number(c.amount) || 0) * 100), contact_id: rt.person.id,
+        owner_id: rt.person.owner_id, workspace_id: rt.ws, created_by: rt.sender.id, source: "Automation",
+      }).select("id, title, stage, value_cents, owner_id").maybeSingle();
+      if (error || !data) return { status: "failed", out: "next", detail: error?.message ?? "Couldn't create the deal." };
+      rt.deal = data; rt.ctx.deal = data;
+      return { ...ok(`Created the deal "${clip(title, 60)}".`), dealId: data.id };
+    }
+    case "move_stage": {
+      const stage = str(c.stage);
+      if (!isStage(stage)) return { status: "failed", out: "blocked", detail: "Choose a stage." };
+      let deal = rt.deal;
+      if (!deal) {
+        const { data } = await db.from("crm_deals").select("id, title, stage, value_cents, owner_id").eq("contact_id", rt.person.id).eq("workspace_id", rt.ws)
+          .not("stage", "in", "(closed_won,closed_lost)").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+        deal = data;
+      }
+      if (!deal) return { status: "skipped", out: "blocked", detail: "They have no open deal." };
+      if (deal.stage === stage) return ok(`Already in ${STAGES[stage].label}.`, "moved");
+      const from = PIPELINE_PATH.indexOf(deal.stage as never);
+      if (stage !== "closed_won" && from >= 0 && PIPELINE_PATH.indexOf(stage) > from) {
+        const [{ data: full }, { data: cfg }] = await Promise.all([
+          db.from("crm_deals").select("*").eq("id", deal.id).maybeSingle(),
+          db.from("platform_settings").select("value").eq("key", "crm_stages").maybeSingle(),
+        ]);
+        const missing = full ? blockingSteps(full as Deal, parseStageConfig(cfg?.value)) : [];
+        if (missing.length) return { status: "done", out: "blocked", detail: `Steps missing: ${missing.map((m) => m.label).join(", ")}.` };
+      }
+      if (rt.test) return ok(`Test: would move "${clip(deal.title, 60)}" to ${STAGES[stage].label}.`, "moved");
+      const { error } = await db.from("crm_deals").update({ stage, probability: STAGES[stage].prob }).eq("id", deal.id).eq("workspace_id", rt.ws);
+      if (error) return { status: "failed", out: "blocked", detail: error.message };
+      rt.deal = { ...deal, stage }; rt.ctx.deal = rt.deal;
+      return { ...ok(`Moved to ${STAGES[stage].label}.`, "moved"), dealId: deal.id };
+    }
+  }
+  return { status: "failed", out: "next", detail: "Unknown block." };
+}
+
+/** Run one block for one person. */
+export async function runBlock(n: AutoNode, rt: Runtime, idem: string): Promise<BlockResult> {
+  if (!isRunning(n.type)) return { status: "failed", detail: `${BLOCKS[n.type].label} isn't running yet.`, end: true };
+  const c = cfgOf(n);
+  switch (n.type) {
+    case "end": return { status: "done", detail: "Finished.", end: true };
+    case "wait": {
+      const ms = waitMs(c.amount, c.unit);
+      const n2 = Number(c.amount), unitName = String(c.unit);
+      const span = `${n2} ${n2 === 1 ? unitName.replace(/s$/, "") : unitName}`;
+      return rt.test ? ok(`Test: skipped a wait of ${span}.`) : { status: "done", out: "next", detail: `Waiting ${span}.`, wakeAt: new Date(Date.now() + ms) };
+    }
+    case "split": {
+      const out = splitPath((c.rules as Rule[]) ?? [], rt.ctx);
+      return ok(`Took "${out === "else" ? "Everyone else" : ((c.rules as Rule[]).find((r) => r.out === out)?.label || out)}".`, out);
+    }
+    case "send_email": return sendEmailBlock(n, rt, idem);
+    case "send_sms": return sendTextBlock(n, rt);
+    case "notify": case "email_team": case "sms_team": return teamBlock(n, rt);
+    default:
+      if (BLOCKS[n.type].channel === "crm") return crmBlock(n, rt);
+      return { status: "failed", detail: `${BLOCKS[n.type].label} can't run here.`, end: true };
+  }
+}

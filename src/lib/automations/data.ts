@@ -101,3 +101,58 @@ export async function builderChoices(workspaceId: string, selfId: string): Promi
     automation: (autos.data ?? []).map((x) => ({ value: x.id, label: x.name })),
   };
 }
+
+export type PersonStep = { at: string; node: string; label: string; status: string; detail: string | null };
+export type EnrolledPerson = {
+  id: string; contactId: string; name: string; status: "active" | "done" | "exited" | "failed";
+  node: string | null; nodeLabel: string | null; enteredAt: string; wakeAt: string | null; exitReason: string | null;
+  source: "trigger" | "manual"; steps: PersonStep[];
+};
+
+type StepRow = { enrollment_id: string; node: string; type: string; status: string; detail: string | null; created_at: string };
+
+/** Who is in an automation (latest 200) and their recent steps, as the signed-in person. */
+export async function automationPeople(automationId: string, labels: Record<string, string>): Promise<EnrolledPerson[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("automation_enrollments")
+    .select("id, contact_id, status, node, wake_at, entered_at, exit_reason, source, contact:crm_contacts(first_name, last_name, email, phone)")
+    .eq("automation_id", automationId).order("entered_at", { ascending: false }).limit(200);
+  const rows = data ?? [];
+  const steps = new Map<string, PersonStep[]>();
+  if (rows.length) {
+    const { data: s } = await supabase.from("automation_steps").select("enrollment_id, node, type, status, detail, created_at")
+      .in("enrollment_id", rows.map((r) => r.id)).order("id", { ascending: false }).limit(2000);
+    for (const r of (s ?? []) as StepRow[]) {
+      const list = steps.get(r.enrollment_id) ?? [];
+      if (list.length < 40) list.push({ at: r.created_at, node: r.node, label: labels[r.node] ?? BLOCKS[r.type as keyof typeof BLOCKS]?.label ?? r.type, status: r.status, detail: r.detail });
+      steps.set(r.enrollment_id, list);
+    }
+  }
+  return rows.map((r) => {
+    const c = r.contact as unknown as { first_name: string; last_name: string | null; email: string | null; phone: string | null } | null;
+    const name = c ? [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || c.phone || "Unnamed" : "Removed contact";
+    return {
+      id: r.id, contactId: r.contact_id, name, status: r.status as EnrolledPerson["status"], node: r.node, nodeLabel: r.node ? labels[r.node] ?? null : null,
+      enteredAt: r.entered_at, wakeAt: r.wake_at, exitReason: r.exit_reason, source: r.source as EnrolledPerson["source"],
+      steps: (steps.get(r.id) ?? []).reverse(),
+    };
+  });
+}
+
+export type ContactHit = { id: string; name: string; detail: string };
+
+/** Contacts and leads in the workspace matching a name, email or phone. */
+export async function searchContacts(workspaceId: string, q: string): Promise<ContactHit[]> {
+  const supabase = await createClient();
+  const term = q.replace(/[,()%*\\]/g, " ").trim().slice(0, 60);
+  let query = supabase.from("crm_contacts").select("id, first_name, last_name, email, phone, role").eq("workspace_id", workspaceId).order("first_name").limit(20);
+  // Every word has to match a name, email, phone or company ("Ana Diaz" finds first + last).
+  for (const word of term.split(/\s+/).filter(Boolean).slice(0, 4)) {
+    query = query.or(["first_name", "last_name", "email", "phone", "company_name"].map((f) => `${f}.ilike.%${word}%`).join(","));
+  }
+  const { data } = await query;
+  return (data ?? []).map((c) => ({
+    id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || c.phone || "Unnamed",
+    detail: [c.role === "lead" ? "Lead" : "Contact", c.email, c.phone].filter(Boolean).join(" · "),
+  }));
+}
