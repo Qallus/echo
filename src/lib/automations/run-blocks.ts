@@ -8,8 +8,9 @@ import { PIPELINE_PATH, STAGES, isStage } from "@/lib/crm/deals";
 import type { Deal } from "@/lib/crm/types";
 import { emailHtml, sendEmail, sendSms, siteUrl } from "@/lib/notify/senders";
 import { segmentsOf } from "@/lib/sms/pricing";
-import { BLOCKS, isRunning } from "./blocks";
+import { BLOCKS, notRunning } from "./blocks";
 import { quietUntil, renderText, splitPath, stateZone, waitMs, type RunContact, type RunContext, type RunDeal } from "./rules";
+import { abPick, isOpen, nextLocal, type Weekday } from "./timing";
 import type { Automation, AutoNode, Rule } from "./schema";
 
 // What each block does for one person. The engine (engine.ts) decides when;
@@ -38,9 +39,13 @@ export type BlockResult = {
   end?: boolean;
   counted?: boolean; // a marketing message (daily cap)
   dealId?: string; // a new deal to follow from here on
+  goTo?: string; // Go to automation: move them into this one
 };
 
 const PER_DAY_EMAIL = 150;
+const WAIT_FOR_LABEL: Record<string, string> = {
+  reply_text: "a text reply", reply_email: "an email reply", email_open: "the email to be opened", email_click: "a link to be clicked", booking: "a booking", call_answered: "an answered call",
+};
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const cfgOf = (n: AutoNode) => n.config as Record<string, unknown>;
@@ -327,7 +332,8 @@ async function crmBlock(n: AutoNode, rt: Runtime): Promise<BlockResult> {
 
 /** Run one block for one person. */
 export async function runBlock(n: AutoNode, rt: Runtime, idem: string): Promise<BlockResult> {
-  if (!isRunning(n.type)) return { status: "failed", detail: `${BLOCKS[n.type].label} isn't running yet.`, end: true };
+  const later = notRunning(n);
+  if (later) return { status: "failed", detail: `${later} isn't running yet.`, end: true };
   const c = cfgOf(n);
   switch (n.type) {
     case "end": return { status: "done", detail: "Finished.", end: true };
@@ -340,6 +346,34 @@ export async function runBlock(n: AutoNode, rt: Runtime, idem: string): Promise<
     case "split": {
       const out = splitPath((c.rules as Rule[]) ?? [], rt.ctx);
       return ok(`Took "${out === "else" ? "Everyone else" : ((c.rules as Rule[]).find((r) => r.out === out)?.label || out)}".`, out);
+    }
+    case "wait_until": {
+      const zone = stateZone(rt.person.state, rt.settings.timezone);
+      const mode = str(c.mode);
+      if (mode !== "time" && mode !== "weekday") return { status: "failed", detail: "Waiting around a booking comes with the calendar blocks.", end: true };
+      const at = nextLocal(new Date(), zone, c.time, mode === "weekday" ? (str(c.weekday) as Weekday) : undefined);
+      const when = at.toLocaleString("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      return rt.test ? ok(`Test: skipped waiting until ${when} (their time).`) : { status: "done", out: "next", detail: `Waiting until ${when} (their time).`, wakeAt: at };
+    }
+    case "wait_for": // Live runs are handled by the engine (it listens for the event).
+      return ok(`Test: would wait up to ${c.amount} ${c.unit} for ${WAIT_FOR_LABEL[str(c.event)] ?? "the event"}. Carrying on as if it happened.`, "happened");
+    case "hours": {
+      const open = isOpen(new Date(), rt.settings.timezone, c.days, c.from, c.to);
+      return ok(open ? "Open: within business hours." : "Closed: outside business hours.", open ? "open" : "closed");
+    }
+    case "ab": {
+      const branches = (c.branches as { out: string; label?: string; percent: number }[]) ?? [];
+      const out = abPick(`${rt.enrollmentId}:${n.id}`, branches);
+      if (!out) return { status: "failed", detail: "The A/B split has no branches.", end: true };
+      const b = branches.find((x) => x.out === out)!;
+      return ok(`Went to ${b.label || out} (${b.percent}%).`, out);
+    }
+    case "goal": return ok("Reached the goal.");
+    case "go_to": {
+      const target = str(c.automationId);
+      if (!target) return { status: "failed", detail: "Choose the automation to move them into.", end: true };
+      if (target === rt.automationId) return { status: "failed", detail: "An automation can't move people into itself.", end: true };
+      return rt.test ? { ...ok("Test: would move them into the other automation."), end: true } : { status: "done", detail: "Moving them into another automation.", end: true, goTo: target };
     }
     case "send_email": return sendEmailBlock(n, rt, idem);
     case "send_sms": return sendTextBlock(n, rt);

@@ -5,7 +5,7 @@ import { automationsAccess } from "./data";
 import { createClient } from "@/lib/supabase/server";
 import { STARTERS, starter, type StarterId } from "./build";
 import { automationSchema, canPublish, validateAutomation } from "./schema";
-import { BLOCKS, isRunning } from "./blocks";
+import { BLOCKS, notRunning } from "./blocks";
 import { automationPeople, searchContacts, type ContactHit, type EnrolledPerson } from "./data";
 import { testRun, type TestLine } from "./engine";
 import type { Person } from "./run-blocks";
@@ -71,8 +71,8 @@ export async function publishAutomation(id: string, note: string): Promise<R<{ v
   const { issues } = validateAutomation(a.draft, a.workspace_id ? "workspace" : "staff");
   if (!canPublish(issues)) return { error: `Fix ${issues.filter((i) => i.level === "error").length} problem(s) first (see Issues).` };
   // Blocks marked Soon would stop people mid-flow, so they can't go live yet.
-  const soon = [...new Set(automationSchema.parse(a.draft).nodes.filter((n) => !isRunning(n.type)).map((n) => BLOCKS[n.type].label))];
-  if (soon.length) return { error: `${soon.join(", ")} ${soon.length === 1 ? "isn't" : "aren't"} running yet. Remove ${soon.length === 1 ? "it" : "them"} to publish.` };
+  const soon = [...new Set(automationSchema.parse(a.draft).nodes.map((n) => notRunning(n)).filter((x): x is string => Boolean(x)))];
+  if (soon.length) return { error: `${soon.join(", ")} ${soon.length === 1 ? "isn't" : "aren't"} running yet. Change or remove ${soon.length === 1 ? "it" : "them"} to publish.` };
   const { data: version, error } = await supabase.rpc("automation_publish", { p_automation: id, p_note: note.trim().slice(0, 300) });
   if (error) return { error: "Couldn't publish." };
   revalidatePath(`/automations/${id}`);

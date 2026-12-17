@@ -62,3 +62,17 @@ test("waits and quiet hours in the contact's time zone", () => {
   assert.equal(stateZone("New York", "UTC"), "America/New_York");
   assert.equal(stateZone("Ontario", "America/Phoenix"), "America/Phoenix");
 });
+
+test("message event triggers", () => {
+  const text = (keyword: string, lineId = "") => ({ type: "trigger.text_received" as const, config: { keyword, lineId } });
+  const ev = (body: string, line_id = "L1") => ({ kind: "text_received", data: { body, line_id } });
+  assert.equal(triggerMatches(text(""), ev("hello")), true);
+  assert.equal(triggerMatches(text("PRICING"), ev("pricing please")), true);
+  assert.equal(triggerMatches(text("PRICING"), ev("Pricing!")), true);
+  assert.equal(triggerMatches(text("PRICING"), ev("what is the pricing")), false);
+  assert.equal(triggerMatches(text("", "L2"), ev("hi", "L1")), false);
+  assert.equal(triggerMatches({ type: "trigger.email_engaged", config: { event: "opened" } }, { kind: "email_opened", data: {} }), true);
+  assert.equal(triggerMatches({ type: "trigger.email_engaged", config: { event: "clicked" } }, { kind: "email_opened", data: {} }), false);
+  assert.equal(triggerMatches({ type: "trigger.form", config: { form: "any" } }, { kind: "form_submitted", data: { form: "card" } }), true);
+  assert.equal(triggerMatches({ type: "trigger.form", config: { form: "website" } }, { kind: "form_submitted", data: { form: "card" } }), false);
+});

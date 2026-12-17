@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLOCKS, BLOCK_TYPES } from "./blocks.ts";
+import { BLOCKS, BLOCK_TYPES, notRunning } from "./blocks.ts";
 import { newBlock, starter, STARTERS } from "./build.ts";
 import { canPublish, configSchema, defaultConfig, outputsOf, validateAutomation, type Automation } from "./schema.ts";
 
@@ -77,4 +77,13 @@ test("settings left out read as plain fill-in messages, and bad links are still 
   assert.ok(issues.some((i) => /Choose from line/.test(i.message)), JSON.stringify(issues));
   assert.ok(!issues.some((i) => /expected string/.test(i.message)), JSON.stringify(issues));
   assert.ok(issues.some((i) => /doesn't exist/.test(i.message)), JSON.stringify(issues));
+});
+
+test("blocks and settings from later steps aren't running yet", () => {
+  assert.equal(notRunning({ type: "wait_for", config: { event: "reply_text" } }), null);
+  assert.equal(notRunning({ type: "wait_for", config: { event: "booking" } }), "Wait for an email reply, a booking or an answered call");
+  assert.equal(notRunning({ type: "wait_until", config: { mode: "time" } }), null);
+  assert.equal(notRunning({ type: "wait_until", config: { mode: "before_booking" } }), "Wait until around a booking");
+  assert.equal(notRunning({ type: "ab", config: {} }), null);
+  assert.equal(notRunning({ type: "ai_call", config: {} }), BLOCKS.ai_call.label);
 });

@@ -269,6 +269,10 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
    - enrollments / steps / events tables
    - *(built)* The database records CRM changes (`automation_events`, only for workspaces with a live automation) and pings `/api/automations/run`; the 1-minute `/api/cron/automations` task wakes waits, and the 5-minute comms cron runs the engine as a fallback. Each step is written before it runs (one row per enrollment, block and visit), so a retry never sends twice. Sends run as the person who published the version, re-checked every time. Blocks marked Soon can't be published.
 3. **Wait-for blocks and message events:** reply, open, click, keyword text, email received, quiet hours, goal, A/B.
+   - *(built)* New database events: a text to one of the owner's Redial lines (`text_received`) and an open or click on a workspace email (`email_opened` / `email_clicked`, from Resend tracking). A text from an unknown number that matches a keyword or "Text received" trigger creates a lead (source "Text message").
+   - *(built)* Triggers: text received (optional line, optional first-word keyword), email opened or clicked, schedule (daily / weekly / monthly, each run recorded once in `automation_runs`), date field (birthday, 9:00 am in the automation's time zone).
+   - *(built)* Blocks: Wait for a text reply / email open / email click (with a time-out path; the reply text is kept for later blocks), Wait until a time or weekday in the person's time zone, Business hours, A/B split (stable per person), Goal (anyone who reaches it jumps there and leaves the flow), Go to another automation.
+   - Moved later because the data has no workspace or contact yet: email received and form triggers, and Wait for an email reply, a booking or an answered call (inbound email, forms, bookings and Redial calls are staff-only today), plus Wait until around a booking. They stay Soon and can't be published. Renewal dates are dropped until contacts have a renewal field.
 4. **Voice and calendar:**
    - AI call block, call triggers (missed / ended / outcome)
    - Call Tree "Start automation" block
@@ -283,7 +287,8 @@ One MCP endpoint already serves both. New tools are registered with `defineTool`
    - point the old pages at the new builder and retire the old builders
 
 ## Jeremy's tasks (added as a Plan when we start)
-- Add the Coolify scheduled task for `/api/cron/automations` every minute.
+- *(done: Plan created)* Add the Coolify scheduled task for `/api/cron/automations` every minute.
+- Turn on open and click tracking for the sending domain in Resend (needed for the email opened / clicked triggers).
 - Decide plan limits for automations (when pricing resumes).
 
 ## Verification (each step)

@@ -21,7 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Textarea } from "@/components/ui/textarea";
 import { publishAutomation, saveAutomationDraft, setAutomationStatus } from "@/lib/automations/actions";
-import { BLOCKS, BLOCK_TYPES, isRunning, type BlockType } from "@/lib/automations/blocks";
+import { BLOCK_TYPES, notRunning, type BlockType } from "@/lib/automations/blocks";
 import { layout, newBlock, starter } from "@/lib/automations/build";
 import type { AutomationDraft, Choices } from "@/lib/automations/data";
 import { automationSchema, validateAutomation, type Automation } from "@/lib/automations/schema";
@@ -67,7 +67,7 @@ export function AutomationStudio({ initial, choices }: { initial: AutomationDraf
   const errors = issues.filter((i) => i.level === "error").length;
   const selectedNode = auto.nodes.find((n) => n.id === selected) ?? null;
   // Blocks marked Soon can't go live yet (the publish dialog lists them).
-  const soon = useMemo(() => [...new Set(auto.nodes.filter((n) => !isRunning(n.type)).map((n) => BLOCKS[n.type].label))].map((l) => `${l} isn't running yet. Remove it to publish.`), [auto.nodes]);
+  const soon = useMemo(() => [...new Set(auto.nodes.map((n) => notRunning(n)).filter(Boolean))].map((l) => `${l} isn't running yet. Change or remove it to publish.`), [auto.nodes]);
   // People can be added by hand only when the live version starts with "Added by hand".
   const liveManual = useMemo(() => { const p = automationSchema.safeParse(initial.published); return p.success && p.data.nodes.some((n) => n.type === "trigger.manual"); }, [initial.published]);
   const jumpTo = (node: string) => { setSelected(node); setFocus(node); setTab("visual"); };

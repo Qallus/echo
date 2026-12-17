@@ -107,6 +107,16 @@ export function triggerMatches(node: Pick<AutoNode, "type" | "config">, ev: Auto
     case "trigger.lead_status": return ev.kind === "lead_status" && s(ev.data.status) === s(c.status);
     case "trigger.deal_added": return ev.kind === "deal_added";
     case "trigger.deal_stage": return ev.kind === "deal_stage" && (!s(c.stage) || s(ev.data.stage) === s(c.stage));
+    // Message events (Step 3): data { line_id, body } / { form } / {}.
+    case "trigger.text_received": {
+      if (ev.kind !== "text_received") return false;
+      if (s(c.lineId) && s(c.lineId) !== s(ev.data.line_id)) return false;
+      const keyword = s(c.keyword);
+      return !keyword || s(ev.data.body).split(/\s+/)[0]?.replace(/[^\p{L}\p{N}]/gu, "") === keyword.replace(/[^\p{L}\p{N}]/gu, "");
+    }
+    case "trigger.email_received": return ev.kind === "email_received";
+    case "trigger.email_engaged": return ev.kind === (s(c.event) === "opened" ? "email_opened" : "email_clicked");
+    case "trigger.form": return ev.kind === "form_submitted" && (s(c.form) === "any" || !s(c.form) || s(ev.data.form) === s(c.form));
     default: return false;
   }
 }

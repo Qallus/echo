@@ -33,8 +33,21 @@ export type BlockDef = {
 };
 
 /** Blocks from build steps up to this one run; later ones show "Soon" and can't be published. */
-export const LIVE_PHASE = 2;
+export const LIVE_PHASE = 3;
 export const isRunning = (t: BlockType) => BLOCKS[t].phase <= LIVE_PHASE;
+
+// Settings whose engine comes in a later step, inside blocks that already run.
+const LATER_SETTINGS: [BlockType, string, string[], string][] = [
+  ["wait_for", "event", ["reply_email", "booking", "call_answered"], "Wait for an email reply, a booking or an answered call"],
+  ["wait_until", "mode", ["before_booking", "after_booking"], "Wait until around a booking"],
+];
+
+/** What in this block isn't running yet (its name), or null when all of it runs. */
+export function notRunning(n: { type: BlockType; config: Record<string, unknown> }): string | null {
+  if (!isRunning(n.type)) return BLOCKS[n.type].label;
+  const later = LATER_SETTINGS.find(([t, key, values]) => t === n.type && values.includes(String(n.config[key] ?? "")));
+  return later ? later[3] : null;
+}
 
 export const CHANNELS: readonly { id: Channel; label: string; title: string }[] = [
   { id: "trigger", label: "Triggers", title: "Triggers (who enters)" },
@@ -102,7 +115,7 @@ const RAW = {
   "trigger.text_received": { label: "Text received", channel: "trigger", icon: "message-square", phase: 3, outs: NEXT,
     description: "Someone texts your line, optionally with a keyword",
     fields: [anyLine, { key: "keyword", kind: "text", label: "Keyword (optional)", max: 30, placeholder: "PRICING", help: "Only texts that start with this word. Leave empty for every text." }] },
-  "trigger.email_received": { label: "Email received", channel: "trigger", icon: "inbox", phase: 3, outs: NEXT, fields: [],
+  "trigger.email_received": { label: "Email received", channel: "trigger", icon: "inbox", phase: 4, outs: NEXT, fields: [],
     description: "Someone emails you (a reply or a new message)" },
   "trigger.email_engaged": { label: "Email opened or clicked", channel: "trigger", icon: "mouse-pointer-click", phase: 3, outs: NEXT,
     description: "Someone opens an email or clicks a link in it",
@@ -111,7 +124,7 @@ const RAW = {
     description: "Echo finishes a call or meeting summary for a contact" },
   "trigger.meeting_ended": { label: "Video meeting ended", channel: "trigger", icon: "video", phase: 4, outs: NEXT, fields: [],
     description: "A video meeting with a contact ends" },
-  "trigger.form": { label: "Form submitted", channel: "trigger", icon: "file-input", phase: 3, outs: NEXT,
+  "trigger.form": { label: "Form submitted", channel: "trigger", icon: "file-input", phase: 4, outs: NEXT,
     description: "A website, booking or business card form is sent",
     fields: [{ key: "form", kind: "select", label: "Form", default: "any", options: [["any", "Any form"], ["website", "Website contact form"], ["booking", "Booking form"], ["card", "Digital business card"]] }] },
   "trigger.webhook": { label: "Inbound webhook", channel: "trigger", icon: "webhook", phase: 6, outs: NEXT, fields: [],
@@ -127,7 +140,7 @@ const RAW = {
     ] },
   "trigger.date": { label: "Date field", channel: "trigger", icon: "cake", phase: 3, outs: NEXT,
     description: "A birthday, renewal or other date on the contact",
-    fields: [{ key: "field", kind: "select", label: "Date", default: "birthday", options: [["birthday", "Birthday"], ["renewal", "Renewal date"]] }, { key: "daysBefore", kind: "number", label: "Days before (0 = on the day)", min: 0, max: 90, default: 0 }] },
+    fields: [{ key: "field", kind: "select", label: "Date", default: "birthday", options: [["birthday", "Birthday"]] }, { key: "daysBefore", kind: "number", label: "Days before (0 = on the day)", min: 0, max: 90, default: 0 }] },
   "trigger.waitlist": { label: "Joined the waitlist", channel: "trigger", icon: "list-plus", phase: 7, admin: true, outs: NEXT, fields: [],
     description: "Someone joins a Redial or Echo waitlist (Admin)" },
   "trigger.signup": { label: "New account", channel: "trigger", icon: "user-check", phase: 7, admin: true, outs: NEXT, fields: [],

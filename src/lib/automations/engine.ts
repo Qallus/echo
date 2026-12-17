@@ -2,7 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPEN_STAGES } from "@/lib/crm/deals";
 import { isTrigger } from "./blocks";
-import { mayEnter, triggerMatches, type RunContact, type RunContext } from "./rules";
+import { mayEnter, triggerMatches, waitMs, type RunContact, type RunContext } from "./rules";
+import { WAIT_FOR_KINDS, dateTarget, goalReached, scheduleDue } from "./timing";
 import { gate, runBlock, type BlockResult, type Person, type Runtime, type Sender } from "./run-blocks";
 import { automationSchema, configSchema, defaultConfig, outputsOf, type Automation, type AutoNode } from "./schema";
 
@@ -19,8 +20,11 @@ import { automationSchema, configSchema, defaultConfig, outputsOf, type Automati
 
 type Enrollment = {
   id: string; automation_id: string; version_id: string; workspace_id: string | null; contact_id: string; deal_id: string | null;
-  node: string | null; vars: { v?: Record<string, number>; s?: Record<string, string> };
+  node: string | null; vars: Vars;
 };
+/** Per-person state: visits per block, saved values, and an open Wait for. */
+type Vars = { v?: Record<string, number>; s?: Record<string, string>; w?: Waiting | null };
+type Waiting = { node: string; visit: number; since: string; until: string; kinds: string[] };
 type Version = { id: string; automationId: string; def: Automation; byId: Map<string, AutoNode>; publishedBy: string | null };
 
 const CONTACT_COLUMNS = "id, first_name, last_name, email, phone, company_name, tags, lead_status, role, state, source, owner_id, workspace_id";
@@ -131,10 +135,11 @@ async function advance(cache: Cache, e: Enrollment) {
 
   const visits = { ...(e.vars?.v ?? {}) };
   const values = { ...(e.vars?.s ?? {}) };
+  let waiting: Waiting | null = e.vars?.w ?? null;
   let dealId = e.deal_id;
   const rt = await runtimeFor(cache, { ws: e.workspace_id, automationId: e.automation_id, enrollmentId: e.id, def: version.def, person: person as Person, dealId, sender, values, test: null });
   const save = (patch: Record<string, unknown>) => db.from("automation_enrollments")
-    .update({ ...patch, deal_id: dealId, vars: { v: visits, s: values }, locked_until: null, updated_at: new Date().toISOString() }).eq("id", e.id);
+    .update({ ...patch, deal_id: dealId, vars: { v: visits, s: values, w: waiting }, locked_until: null, updated_at: new Date().toISOString() }).eq("id", e.id);
 
   let nodeId = e.node;
   for (let i = 0; i < MAX_STEPS_PER_RUN; i++) {
@@ -142,6 +147,33 @@ async function advance(cache: Cache, e: Enrollment) {
     if (!n) { await save({}); return finish(db, e.id, "done", nodeId ? "The next block is missing." : "Finished."); }
     if (isTrigger(n.type)) { await save({}); return finish(db, e.id, "failed", "A path leads into a trigger."); }
     const visit = visits[n.id] ?? 0;
+    if (n.type === "wait_for") {
+      const c = n.config as { event?: string; amount?: number; unit?: string };
+      if (!waiting || waiting.node !== n.id || waiting.visit !== visit) {
+        // Start listening, and wake at the deadline (or sooner, when an event comes in).
+        const idem = `${e.id}:${n.id}:${visit}:waiting`;
+        await db.from("automation_steps").upsert({ enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type, status: "waiting", detail: `Waiting up to ${c.amount} ${c.unit}.`, idem }, { onConflict: "idem", ignoreDuplicates: true });
+        // "Since" is the database's clock (the step's time), the same clock events are stamped with.
+        const { data: step } = await db.from("automation_steps").select("created_at").eq("idem", idem).maybeSingle();
+        const since = step?.created_at ?? new Date().toISOString();
+        waiting = { node: n.id, visit, since, until: new Date(Date.now() + waitMs(c.amount, c.unit)).toISOString(), kinds: WAIT_FOR_KINDS[c.event ?? ""] ?? [] };
+        await save({ node: n.id, wake_at: waiting.until });
+        return;
+      }
+      const w = waiting;
+      const { data: hit } = await db.from("automation_events").select("kind, data, created_at").eq("workspace_id", e.workspace_id).eq("contact_id", e.contact_id)
+        .in("kind", w.kinds.length ? w.kinds : ["none"]).gte("created_at", w.since).order("created_at").limit(1).maybeSingle();
+      if (!hit && Date.now() < Date.parse(w.until)) { await save({ node: n.id, wake_at: w.until }); return; }
+      if (hit?.kind === "text_received") values.reply = String((hit.data as { body?: string }).body ?? "").slice(0, 500);
+      waiting = null;
+      const r = await once(db, { enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type, idem: `${e.id}:${n.id}:${visit}` },
+        async () => (hit ? { status: "done", out: "happened", detail: "It happened." } : { status: "done", out: "timedOut", detail: "Timed out." }), n);
+      visits[n.id] = visit + 1;
+      const next = n.next[r.out ?? "timedOut"];
+      if (!next) { await save({}); return finish(db, e.id, "done", "Reached the end of a path."); }
+      nodeId = next;
+      continue;
+    }
     const held = await gate(n, rt);
     if (held) {
       await db.from("automation_steps").upsert({ enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type, status: "waiting", detail: held.detail, idem: `${e.id}:${n.id}:${visit}:held` }, { onConflict: "idem", ignoreDuplicates: true });
@@ -151,6 +183,14 @@ async function advance(cache: Cache, e: Enrollment) {
     const r = await once(db, { enrollment_id: e.id, automation_id: e.automation_id, contact_id: e.contact_id, node: n.id, type: n.type, idem: `${e.id}:${n.id}:${visit}` }, () => runBlock(n, rt, `${e.id}:${n.id}:${visit}`), n);
     visits[n.id] = visit + 1;
     if (r.dealId) dealId = r.dealId;
+    if (r.goTo) {
+      await save({});
+      await finish(db, e.id, "done", "Moved into another automation.");
+      const [target] = (await liveAutomations(cache, [e.workspace_id])).filter((a) => a.id === r.goTo);
+      const start = target?.version.def.nodes.find((x) => isTrigger(x.type))?.next.next;
+      if (target && start) await enroll(cache, target, e.contact_id, dealId, start);
+      return;
+    }
     if (r.end) { await save({}); return finish(db, e.id, r.status === "failed" ? "failed" : "done", r.detail); }
     const out = r.out ?? outputsOf(n)[0];
     const next = out ? n.next[out] : undefined;
@@ -175,27 +215,150 @@ async function liveAutomations(cache: Cache, workspaces: string[]): Promise<Live
 }
 
 /** Start someone on an automation, if its re-entry setting allows. */
-async function enroll(cache: Cache, a: Live, contactId: string, dealId: string | null, start: string | undefined): Promise<boolean> {
+async function enroll(cache: Cache, a: Live, contactId: string, dealId: string | null, start: string | undefined, values?: Record<string, string>): Promise<boolean> {
   if (!start) return false;
   const { data: past } = await cache.db.from("automation_enrollments").select("status, entered_at").eq("automation_id", a.id).eq("contact_id", contactId).order("entered_at", { ascending: false }).limit(20);
   if (!mayEnter(a.version.def.settings, past ?? [])) return false;
   const { error } = await cache.db.from("automation_enrollments").insert({
     automation_id: a.id, version_id: a.version.id, workspace_id: a.workspace_id, contact_id: contactId, deal_id: dealId, node: start, source: "trigger",
+    ...(values ? { vars: { s: values } } : {}),
   });
   return !error;
 }
 
+/** Start many people at once (schedules, date fields), checking re-entry in bulk. */
+async function enrollMany(cache: Cache, a: Live, contactIds: string[], start: string): Promise<number> {
+  let n = 0;
+  for (let i = 0; i < contactIds.length; i += 200) {
+    const chunk = contactIds.slice(i, i + 200);
+    const { data: past } = await cache.db.from("automation_enrollments").select("contact_id, status, entered_at").eq("automation_id", a.id).in("contact_id", chunk);
+    const by = new Map<string, { status: string; entered_at: string }[]>();
+    for (const p of past ?? []) by.set(p.contact_id, [...(by.get(p.contact_id) ?? []), p]);
+    const rows = chunk.filter((id) => mayEnter(a.version.def.settings, by.get(id) ?? []))
+      .map((id) => ({ automation_id: a.id, version_id: a.version.id, workspace_id: a.workspace_id, contact_id: id, node: start, source: "trigger" }));
+    if (!rows.length) continue;
+    const { error } = await cache.db.from("automation_enrollments").insert(rows);
+    if (!error) n += rows.length;
+    else console.error("[automations enroll many]", error.message);
+  }
+  return n;
+}
+
+type Ev = { workspace_id: string; kind: string; contact_id: string | null; deal_id: string | null; data: Record<string, unknown> };
+
+/** Can whoever published this automation use the line a text came in on? */
+async function publisherHasLine(cache: Cache, a: Live, lineId: string): Promise<boolean> {
+  const who = a.version.publishedBy;
+  if (!who || !lineId) return false;
+  const { data: line } = await cache.db.from("redial_lines").select("owner_id").eq("id", lineId).maybeSingle();
+  if (line?.owner_id === who) return true;
+  const { data: grant } = await cache.db.from("redial_line_grants").select("capabilities").eq("line_id", lineId).eq("user_id", who).maybeSingle();
+  return Boolean((grant?.capabilities as string[] | null)?.includes("send_texts"));
+}
+
+/** A text from a number that isn't in the CRM yet becomes a new lead. */
+async function leadFromText(cache: Cache, a: Live, ev: Ev): Promise<string | null> {
+  const from = String(ev.data.from ?? "").trim();
+  if (!from) return null;
+  const { data } = await cache.db.from("crm_contacts").insert({
+    workspace_id: a.workspace_id, owner_id: a.version.publishedBy, first_name: from, phone: from, role: "lead", lead_status: "new", source: "Text message",
+  }).select("id").maybeSingle();
+  return data?.id ?? null;
+}
+
+/** An event for someone already in an automation: skip ahead to a goal, or wake a Wait for. */
+async function reactToEvent(cache: Cache, ev: Ev) {
+  const { db } = cache;
+  const now = new Date().toISOString();
+  // Due right away, even if this server's clock is a little ahead of the database's.
+  const due = new Date(Date.now() - 600_000).toISOString();
+  const { data: active } = await db.from("automation_enrollments").select("id, version_id, node, vars")
+    .eq("workspace_id", ev.workspace_id).eq("contact_id", ev.contact_id!).eq("status", "active").limit(50);
+  for (const e of active ?? []) {
+    const version = await cache.version(e.version_id);
+    const vars = (e.vars ?? {}) as Vars;
+    // A goal they haven't passed yet (never back to one they already went through).
+    const goal = version?.def.nodes.find((x) => x.type === "goal" && !(vars.v?.[x.id] ?? 0) && goalReached(x.config, ev));
+    const patch = goal ? { node: goal.id, wake_at: due, vars: { ...vars, w: null } }
+      : vars.w && vars.w.kinds.includes(ev.kind) ? { wake_at: due } : null;
+    if (!patch) continue;
+    // Not while a run is moving them (it would overwrite this); a missed wake still
+    // finds the event at the deadline.
+    await db.from("automation_enrollments").update({ ...patch, updated_at: now }).eq("id", e.id).eq("status", "active").or(`locked_until.is.null,locked_until.lt.${now}`);
+  }
+}
+
 async function processEvents(cache: Cache): Promise<number> {
   const { data: events } = await cache.db.rpc("automation_claim_events", { p_limit: 300 });
-  const list = (events ?? []) as { workspace_id: string; kind: string; contact_id: string | null; deal_id: string | null; data: Record<string, unknown> }[];
+  const list = (events ?? []) as Ev[];
   if (!list.length) return 0;
   const autos = await liveAutomations(cache, [...new Set(list.map((ev) => ev.workspace_id))]);
   let n = 0;
   for (const ev of list) {
-    if (!ev.contact_id) continue;
+    if (ev.contact_id) await reactToEvent(cache, ev);
+    let contactId = ev.contact_id;
     for (const a of autos.filter((x) => x.workspace_id === ev.workspace_id)) {
       const t = a.version.def.nodes.find((node) => isTrigger(node.type) && triggerMatches(node, ev));
-      if (t && (await enroll(cache, a, ev.contact_id, ev.deal_id, t.next.next))) n++;
+      if (!t || !t.next.next) continue;
+      if (t.type === "trigger.text_received" && !(await publisherHasLine(cache, a, String(ev.data.line_id ?? "")))) continue;
+      if (!contactId && ev.kind === "text_received") contactId = await leadFromText(cache, a, ev);
+      if (!contactId) continue;
+      const values = ev.kind === "text_received" ? { reply: String(ev.data.body ?? "").slice(0, 500) } : undefined;
+      if (await enroll(cache, a, contactId, ev.deal_id, t.next.next, values)) n++;
+    }
+  }
+  return n;
+}
+
+/** Who an "On a schedule" trigger starts (up to 5,000). */
+async function audience(db: SupabaseClient, ws: string, c: Record<string, unknown>): Promise<string[]> {
+  const ids: string[] = [];
+  for (let from = 0; from < 5000; from += 1000) {
+    let q = db.from("crm_contacts").select("id").eq("workspace_id", ws).order("id").range(from, from + 999);
+    if (c.who === "leads") q = q.eq("role", "lead").not("lead_status", "in", "(disqualified,in_pipeline)");
+    else if (c.who === "clients") q = q.eq("role", "client");
+    else if (c.who === "tag") q = q.contains("tags", [String(c.tag ?? "").trim().toLowerCase()]);
+    const { data } = await q;
+    ids.push(...(data ?? []).map((r) => r.id));
+    if ((data ?? []).length < 1000) break;
+  }
+  return ids;
+}
+
+/** Contacts whose birthday (MM-DD) is the target day. */
+async function birthdays(db: SupabaseClient, ws: string, target: string): Promise<string[]> {
+  const ids: string[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data } = await db.from("crm_contacts").select("id, birthday").eq("workspace_id", ws).not("birthday", "is", null).order("id").range(from, from + 999);
+    ids.push(...(data ?? []).filter((r) => String(r.birthday).slice(5, 10) === target).map((r) => r.id));
+    if ((data ?? []).length < 1000) break;
+  }
+  return ids;
+}
+
+/** "On a schedule" and "Date field" triggers: each run happens once (automation_runs). */
+async function enrollScheduled(cache: Cache): Promise<number> {
+  const { db } = cache;
+  const { data } = await db.from("automations").select("id, workspace_id, published_version_id").eq("status", "live").not("workspace_id", "is", null);
+  const now = new Date();
+  let n = 0;
+  for (const a of data ?? []) {
+    const version = a.published_version_id ? await cache.version(a.published_version_id) : null;
+    if (!version) continue;
+    const live: Live = { id: a.id, workspace_id: a.workspace_id!, version };
+    const tz = version.def.settings.timezone;
+    for (const t of version.def.nodes.filter((x) => (x.type === "trigger.schedule" || x.type === "trigger.date") && x.next.next)) {
+      const c = t.config as Record<string, unknown>;
+      // Date fields are checked once a day at 9:00 in the automation's time zone.
+      const due = t.type === "trigger.schedule" ? scheduleDue(now, tz, c) : scheduleDue(now, tz, { every: "day", time: "09:00" });
+      if (!due) continue;
+      const key = `${t.id}:${due}`.slice(0, 80);
+      const { error } = await db.from("automation_runs").insert({ automation_id: a.id, run_key: key });
+      if (error) continue; // already ran
+      const ids = t.type === "trigger.schedule" ? await audience(db, live.workspace_id, c) : await birthdays(db, live.workspace_id, dateTarget(now, tz, c.daysBefore));
+      const count = await enrollMany(cache, live, ids, t.next.next!);
+      await db.from("automation_runs").update({ enrolled: count }).eq("automation_id", a.id).eq("run_key", key);
+      n += count;
     }
   }
   return n;
@@ -229,6 +392,7 @@ export async function runAutomations(db: SupabaseClient, budgetMs = 25_000) {
   const cache = new Cache(db);
   const enrolled = await processEvents(cache).catch((e) => { console.error("[automations events]", e); return 0; });
   const stalled = await enrollStalled(cache).catch((e) => { console.error("[automations stalled]", e); return 0; });
+  const scheduled = await enrollScheduled(cache).catch((e) => { console.error("[automations scheduled]", e); return 0; });
   let advanced = 0;
   while (Date.now() - started < budgetMs) {
     const { data, error } = await db.rpc("automation_claim", { p_limit: 25, p_lease_seconds: 120 });
@@ -243,7 +407,7 @@ export async function runAutomations(db: SupabaseClient, budgetMs = 25_000) {
       advanced++;
     }
   }
-  return { enrolled: enrolled + stalled, advanced };
+  return { enrolled: enrolled + stalled + scheduled, advanced };
 }
 
 // Test runs ---------------------------------------------------------------
