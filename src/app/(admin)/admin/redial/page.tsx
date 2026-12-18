@@ -63,7 +63,7 @@ export default async function RedialAdminPage() {
       <Section title="Lines">
         <LinesList manage={manage} aiReady={Boolean(gw.aiApp)} rows={rows.map((r) => {
           const u = usage.get(r.owner_id);
-          return { ...r, conference: live.has(r.id), usage: u ? `${u.used_minutes}/${u.allowance} min${u.free ? " (free)" : ""}` : null };
+          return { ...r, conference: live.has(r.id), usage: u ? (u.unlimited ? `${u.used_minutes} min (unlimited)` : `${u.used_minutes}/${u.allowance} min${u.free ? " (free)" : ""}`) : null };
         })} />
       </Section>
 

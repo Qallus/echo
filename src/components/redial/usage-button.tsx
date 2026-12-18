@@ -28,6 +28,14 @@ export function AddMinutesButton({ usage }: { usage: RedialUsage }) {
 
 // "12 of 50 screening minutes used this month", with a way to get more.
 export function UsageBar({ usage: u, className }: { usage: RedialUsage; className?: string }) {
+  if (u.unlimited) {
+    return (
+      <div className={cn("stat-card rounded-xl border p-3 text-sm", className)}>
+        <span className="font-medium">Unlimited screening minutes.</span>{" "}
+        <span className="text-muted-foreground"><span className="tabular-nums">{u.used_minutes}</span> used this month.</span>
+      </div>
+    );
+  }
   const pct = u.allowance ? Math.min(100, (u.used_minutes / u.allowance) * 100) : 100;
   const out = isOut(u);
   return (

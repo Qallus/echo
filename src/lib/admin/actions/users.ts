@@ -41,6 +41,18 @@ export async function restoreUser(userId: string): Promise<Result> {
   return { ok: "Restored. They can sign in again." };
 }
 
+// Unlimited plan: no monthly limit on screening minutes, Echo minutes or texts,
+// without a paid subscription (owners, staff, test accounts).
+export async function setUnlimited(userId: string, on: boolean, reason?: string): Promise<Result> {
+  await requireStaff("users.manage");
+  if (!isUuid(userId)) return { error: "Invalid user." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_set_unlimited", { p_user: userId, p_on: on, p_reason: reason?.slice(0, 500) ?? null });
+  if (error) return { error: error.message };
+  revalidatePath(`/admin/users/${userId}`);
+  return { ok: on ? "Unlimited plan on. Their minutes and texts have no monthly limit." : "Unlimited plan off. Their normal plan limits apply again." };
+}
+
 export async function signOutUserEverywhere(userId: string): Promise<Result> {
   await requireStaff("users.manage");
   if (!isUuid(userId)) return { error: "Invalid user." };

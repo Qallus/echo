@@ -50,9 +50,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const [{ data, error }, { data: deletion }] = await Promise.all([
+  const [{ data, error }, { data: deletion }, { data: unlimited }] = await Promise.all([
     supabase.rpc("admin_user_detail", { p_user: id }),
     supabase.from("account_deletion_requests").select("requested_at, cancelled_at, reason, source").eq("user_id", id).maybeSingle(),
+    supabase.from("unlimited_accounts").select("user_id").eq("user_id", id).maybeSingle(),
   ]);
   if (error) throw new Error(error.message);
   if (!data) notFound();
@@ -77,7 +78,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               : <Badge variant="outline" className="gap-1"><ShieldOff className="size-3" /> 2-step off</Badge>}
           </div>
         </div>
-        {can(staff, "users.manage") && <UserActions userId={d.id} email={d.email} suspended={suspended} isStaff={Boolean(d.staff_role)} requested={Boolean(deletion && !deletion.cancelled_at)} />}
+        {can(staff, "users.manage") && <UserActions userId={d.id} email={d.email} suspended={suspended} isStaff={Boolean(d.staff_role)} requested={Boolean(deletion && !deletion.cancelled_at)} unlimited={Boolean(unlimited)} />}
       </div>
 
       {deletion && !deletion.cancelled_at && (

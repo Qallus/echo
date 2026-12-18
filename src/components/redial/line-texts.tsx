@@ -29,7 +29,7 @@ export type LineText = {
 export type TextLine = { id: string; number: string; label: string };
 export type TextPerson = { id: string; name: string; phone: string };
 type Thread = { key: string; lineId: string; number: string; list: LineText[]; person: TextPerson | null; unread: number };
-export type TextBalance = { used: number; allowance: number; remaining: number } | null;
+export type TextBalance = { used: number; allowance: number; remaining: number; unlimited?: boolean } | null;
 export type TextPack = { key: string; name: string; price: string; texts: number; monthly: boolean; perText: string };
 export type ScheduledText = { id: string; line_id: string; to_numbers: string[]; body: string; send_at: string; status: string; sent: number; failed: number; error: string | null };
 
@@ -99,10 +99,13 @@ export function LineTexts({ lines, texts, people, optOuts, balance, packs, sched
   });
 
   const segs = segmentsOf(draft);
-  const low = balance && balance.allowance > 0 && balance.remaining / balance.allowance < 0.1;
+  const low = balance && !balance.unlimited && balance.allowance > 0 && balance.remaining / balance.allowance < 0.1;
   return (
     <div className="space-y-3">
-      {balance && (
+      {balance?.unlimited && (
+        <p className="rounded-xl border p-3 text-sm"><span className="font-medium">Unlimited texts.</span> <span className="text-muted-foreground">{balance.used.toLocaleString()} used this month.</span></p>
+      )}
+      {balance && !balance.unlimited && (
         <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm", low && "border-amber-500/60 bg-amber-500/5")}>
           <div className="min-w-0 flex-1">
             <p className="font-medium">{balance.remaining.toLocaleString()} texts left <span className="font-normal text-muted-foreground">· {balance.used.toLocaleString()} of {balance.allowance.toLocaleString()} used this month</span></p>

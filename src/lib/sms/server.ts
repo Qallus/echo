@@ -9,7 +9,7 @@ export async function getSmsBilling(supabase: SupabaseClient): Promise<SmsBillin
   return parseSmsBilling(data?.value);
 }
 
-export type SmsUsage = { used: number; plan: number; free: number; packs: number; allowance: number; remaining: number; period_start: string };
+export type SmsUsage = { used: number; plan: number; free: number; packs: number; allowance: number; remaining: number; period_start: string; unlimited?: boolean };
 
 /** The line owner's texts this month (null before the SMS billing migration). */
 export async function lineSmsUsage(supabase: SupabaseClient, lineId: string): Promise<SmsUsage | null> {

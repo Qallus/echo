@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export type RedialUsage = {
   used_minutes: number; used_seconds: number; plan_minutes: number; free: boolean; pack_minutes: number;
   allowance: number; remaining_seconds: number; period_start: string;
+  unlimited?: boolean; // staff-granted unlimited account (public.unlimited_accounts)
 };
 
 export async function redialUsage(db: SupabaseClient, userId: string): Promise<RedialUsage | null> {

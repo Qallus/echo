@@ -53,18 +53,20 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <CardHeader>
           <CardTitle>Minutes this month</CardTitle>
           <CardDescription>
-            {minutes.planName ? `${minutes.planName} plan` : "Free plan"}: {minutes.plan.toLocaleString()} minutes a month
-            {minutes.packs ? `, plus ${minutes.packs.toLocaleString()} from minute packs` : ""}. Resets on the 1st.
+            {minutes.unlimited ? "Unlimited plan: no monthly limit on recording, screening or texts." : <>
+              {minutes.planName ? `${minutes.planName} plan` : "Free plan"}: {minutes.plan.toLocaleString()} minutes a month
+              {minutes.packs ? `, plus ${minutes.packs.toLocaleString()} from minute packs` : ""}. Resets on the 1st.
+            </>}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           <div className="flex items-baseline justify-between text-sm">
             <span className="text-2xl font-semibold tabular-nums">{minutes.used.toLocaleString()}</span>
-            <span className="text-muted-foreground">of {minutes.allowance.toLocaleString()} minutes</span>
+            <span className="text-muted-foreground">{minutes.unlimited ? "minutes used · Unlimited" : `of ${minutes.allowance.toLocaleString()} minutes`}</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(share * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Minutes used">
+          {!minutes.unlimited && <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(share * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Minutes used">
             <div className={`h-full rounded-full ${share >= 0.9 ? "bg-destructive" : "bg-primary"}`} style={{ width: `${share * 100}%` }} />
-          </div>
+          </div>}
           {share >= 0.8 && (
             <p className="text-sm text-muted-foreground">
               Running low. <Link href="/pricing#packs" className="underline underline-offset-4">Add a minute pack</Link> or upgrade your plan.

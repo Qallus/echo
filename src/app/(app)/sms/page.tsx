@@ -71,7 +71,7 @@ export default async function SmsPage() {
         <p>Texts on your Redial number{lines.length > 1 ? "s" : ""}. People who reply STOP aren&apos;t texted until they reply START.</p>
       </PageTitle>
       <LineTexts lines={lines.map((l) => ({ id: l.id, number: l.number, label: l.label }))} texts={texts} people={people} optOuts={[...stopped]}
-        balance={usage ? { used: usage.used, allowance: usage.allowance, remaining: usage.remaining } : null} packs={packs}
+        balance={usage ? { used: usage.used, allowance: usage.allowance, remaining: usage.remaining, unlimited: usage.unlimited } : null} packs={packs}
         scheduled={(sched.data ?? []) as ScheduledText[]} />
     </div>
   );
