@@ -4,7 +4,7 @@ import { BarChart } from "@/components/admin/bar-chart";
 import { ReportGrid } from "@/components/admin/analytics/report-grid";
 import { ga4Config, type Ga4Dimension } from "@/lib/analytics/ga4";
 import type { Analytics } from "@/lib/analytics/report";
-import { SyncButton } from "./controls";
+import { GoogleSourceBar } from "./google-source";
 
 type Day = { day: string; active_users: number; new_users: number; sessions: number; engaged_sessions: number; page_views: number; session_seconds: number; key_events: number; synced_at: string };
 type Row = { dimension: Ga4Dimension; value: string; users: number; sessions: number; count: number };
@@ -26,7 +26,7 @@ function top(rows: Row[], dimension: Ga4Dimension, limit = 25) {
 // Google Analytics 4, copied in by the daily sync. Only visitors who accepted
 // analytics cookies are counted, so these numbers run below the site's own.
 export async function GoogleAnalyticsTab({ supabase, a, since, until, canSync }: { supabase: SupabaseClient; a: Analytics; since: string; until: string; canSync: boolean }) {
-  const cfg = await ga4Config();
+  const cfg = await ga4Config(supabase);
   const [{ data: days, error }, { data: rows }] = await Promise.all([
     supabase.from("ga4_daily").select("*").gte("day", since).lte("day", until).order("day"),
     supabase.from("ga4_rows").select("dimension, value, users, sessions, count").gte("day", since).lte("day", until).limit(100000),
@@ -40,15 +40,11 @@ export async function GoogleAnalyticsTab({ supabase, a, since, until, canSync }:
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/30 p-3 text-sm">
-        <span className="text-muted-foreground">
-          {cfg.key ? <>Property <span className="font-medium text-foreground">{cfg.property}</span>, read by <span className="font-medium text-foreground">{cfg.email}</span> (a Viewer in Google Analytics). Copied every 6 hours{synced && <>; last {new Date(synced).toLocaleString()}</>}. Only visitors who accept analytics cookies are counted.</>
-            : <>Not connected yet: add Redial&apos;s Google service account key in Admin → Settings → Integrations → Google Workspace, then add its email as a Viewer in Google Analytics.</>}
-        </span>
-        {canSync && cfg.key && <SyncButton source="ga4" />}
-      </div>
+      <GoogleSourceBar tab="google" source={cfg} canSync={canSync}
+        what={<>Google Analytics property <span className="font-medium text-foreground">{cfg.property}</span></>}
+        note={<>Copied every 6 hours{synced && <>; last {new Date(synced).toLocaleString()}</>}. Only visitors who accept analytics cookies are counted.</>} />
       {error ? <p className="text-sm text-muted-foreground">Run <code>supabase/migrations/20261231180000_ga4_analytics.sql</code> to turn this on.</p> : !list.length ? (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No Google Analytics data for this period yet.{canSync && cfg.key && " Click Sync now."}</p>
+        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No Google Analytics data for this period yet.{canSync && " Click Sync now."}</p>
       ) : (
         <>
           <StatRow>

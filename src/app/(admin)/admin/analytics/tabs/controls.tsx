@@ -2,12 +2,12 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Play, RefreshCw, Settings2 } from "lucide-react";
+import { LogIn, Play, RefreshCw, Settings2, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import { Textarea } from "@/components/ui/textarea";
-import { runVisibilityNow, saveVisibilitySettings, stepVisibilityRun, syncGa4Now, syncSearchConsoleNow } from "@/lib/admin/actions/analytics";
+import { disconnectAnalyticsGoogle, runVisibilityNow, saveVisibilitySettings, stepVisibilityRun, syncGa4Now, syncSearchConsoleNow } from "@/lib/admin/actions/analytics";
 
 export function SyncButton({ source = "search" }: { source?: "search" | "ga4" }) {
   const router = useRouter();
@@ -18,6 +18,25 @@ export function SyncButton({ source = "search" }: { source?: "search" | "ga4" })
       {(msg.ok || msg.error) && <span className={msg.error ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{msg.error ?? msg.ok}</span>}
       <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { setMsg(await (source === "ga4" ? syncGa4Now() : syncSearchConsoleNow())); router.refresh(); })}>
         <RefreshCw className={pending ? "animate-spin" : undefined} /> {pending ? "Syncing…" : "Sync now"}
+      </Button>
+    </span>
+  );
+}
+
+// Connect with Google (read-only Analytics and Search Console) for the syncs.
+export function GoogleConnectButton({ tab, connected }: { tab: "google" | "search"; connected: "active" | "error" | null }) {
+  const router = useRouter();
+  const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
+  const [pending, start] = useTransition();
+  const href = `/api/integrations/google/start?for=analytics&tab=${tab}`;
+  if (connected !== "active") {
+    return <Button size="sm" variant={connected ? "default" : "outline"} nativeButton={false} render={<a href={href} />}><LogIn /> {connected ? "Reconnect Google" : "Connect with Google"}</Button>;
+  }
+  return (
+    <span className="flex items-center gap-2">
+      {msg.error && <span className="text-xs text-destructive">{msg.error}</span>}
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => start(async () => { setMsg(await disconnectAnalyticsGoogle()); router.refresh(); })}>
+        <Unplug /> {pending ? "Disconnecting…" : "Disconnect"}
       </Button>
     </span>
   );

@@ -1,11 +1,11 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { secret } from "@/lib/secrets";
-import { serviceKey, serviceToken } from "./google-service";
+import { analyticsConnection, googleAccess, serviceKey } from "./google-service";
 
 // Google Analytics 4 -> ga4_daily and ga4_rows, through the Google Analytics
-// Data API, signed in as Redial's Google service account (Viewer on the GA4
-// property). Only visitors who accepted analytics cookies are in GA4, so its
+// Data API, signed in with a staff member's "Connect with Google" or Redial's
+// Google service account (see google-service.ts). Only visitors who accepted analytics cookies are in GA4, so its
 // counts run below the site's own cookie-free analytics.
 // The first sync goes back 90 days; later ones re-copy the last 3 days (GA4
 // keeps adjusting recent days), at most every 6 hours from the cron.
@@ -27,16 +27,25 @@ const BREAKDOWNS: { dimension: Ga4Dimension; ga: string; metrics: [string, strin
 
 const DAILY = ["activeUsers", "newUsers", "sessions", "engagedSessions", "screenPageViews", "averageSessionDuration", "keyEvents"];
 
-export async function ga4Config() {
+// What the tab shows: the signed-in staff member's own connection (any status,
+// so a lapsed one offers Reconnect), else the service account.
+export async function ga4Config(db: SupabaseClient) {
   const key = await serviceKey();
-  return { key, property: ((await secret("GA4_PROPERTY_ID")) || "394710303").replace(/^properties\//, "").trim(), email: key?.client_email ?? null };
+  const { data: conn } = await db.from("account_connections").select("account_email, status, last_error").eq("provider", "google_analytics").maybeSingle();
+  return {
+    property: ((await secret("GA4_PROPERTY_ID")) || "394710303").replace(/^properties\//, "").trim(),
+    connection: conn as { account_email: string | null; status: "active" | "error"; last_error: string | null } | null,
+    serviceEmail: key?.client_email ?? null,
+  };
 }
+
+const propertyId = async () => ((await secret("GA4_PROPERTY_ID")) || "394710303").replace(/^properties\//, "").trim();
 
 type Row = { dimensionValues: { value: string }[]; metricValues: { value: string }[] };
 
 class Ga4Error extends Error {}
 
-async function report(token: string, property: string, body: object): Promise<Row[]> {
+async function report(token: string, property: string, body: object, via: "connection" | "service"): Promise<Row[]> {
   const out: Row[] = [];
   for (let offset = 0; offset < 250_000; offset += 25_000) {
     const res = await fetch(`${API}/properties/${property}:runReport`, {
@@ -46,8 +55,10 @@ async function report(token: string, property: string, body: object): Promise<Ro
     const j = (await res.json().catch(() => ({}))) as { rows?: Row[]; rowCount?: number; error?: { message?: string } };
     if (!res.ok) {
       const msg = j.error?.message ?? `Google Analytics said ${res.status}`;
-      if (res.status === 403 && /has not been used|is disabled/i.test(msg)) throw new Ga4Error("Turn on the Google Analytics Data API in the service account's Google Cloud project, then try again in a few minutes.");
-      if (res.status === 403) throw new Ga4Error(`${msg}. Add the service account as a Viewer in Google Analytics -> Admin -> Property access management.`);
+      if (res.status === 403 && /has not been used|is disabled/i.test(msg)) throw new Ga4Error("Turn on the Google Analytics Data API in Redial's Google Cloud project, then try again in a few minutes.");
+      if (res.status === 403) throw new Ga4Error(via === "connection"
+        ? `${msg}. The Google account you connected needs access to property ${property} in Google Analytics.`
+        : `${msg}. Add the service account as a Viewer in Google Analytics -> Admin -> Property access management, or click Connect with Google.`);
       throw new Ga4Error(msg);
     }
     out.push(...(j.rows ?? []));
@@ -59,19 +70,22 @@ async function report(token: string, property: string, body: object): Promise<Ro
 const isoDay = (d: string) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
 const int = (v: string | undefined) => Math.round(Number(v ?? 0)) || 0;
 
-export async function syncGa4(db: SupabaseClient, opts: { force?: boolean } = {}): Promise<{ days?: number; rows?: number; error?: string; skipped?: boolean }> {
-  const { key, property } = await ga4Config();
-  if (!key) return { error: "Add Redial's Google service account key in Admin -> Settings -> Integrations -> Google Workspace." };
+export async function syncGa4(db: SupabaseClient, opts: { force?: boolean; system?: boolean } = {}): Promise<{ days?: number; rows?: number; error?: string; skipped?: boolean }> {
+  const property = await propertyId();
+  // The cron stays quiet until there's a way in.
+  if (opts.system && !(await serviceKey()) && !(await analyticsConnection(db, { system: true }))) return { skipped: true };
   if (!/^\d{5,15}$/.test(property)) return { error: "The GA4 property ID should be a number (Admin -> Property details in Google Analytics)." };
   const { data: last } = await db.from("ga4_daily").select("synced_at").order("synced_at", { ascending: false }).limit(1).maybeSingle();
   if (!opts.force && last?.synced_at && Date.now() - new Date(last.synced_at).getTime() < 6 * 3600_000) return { skipped: true };
   const dateRanges = [{ startDate: last ? "3daysAgo" : "90daysAgo", endDate: "today" }];
 
+  const access = await googleAccess(db, SCOPE, { system: opts.system });
+  if ("error" in access) return { error: access.error };
+  const { token, via } = access;
   try {
-    const token = await serviceToken(key, SCOPE);
     // Every day in the window comes back (keepEmptyRows), which also tells us
     // exactly which days, in the property's time zone, are being replaced.
-    const daily = await report(token, property, { dateRanges, dimensions: [{ name: "date" }], metrics: DAILY.map((name) => ({ name })), keepEmptyRows: true });
+    const daily = await report(token, property, { dateRanges, dimensions: [{ name: "date" }], metrics: DAILY.map((name) => ({ name })), keepEmptyRows: true }, via);
     if (!daily.length) return { days: 0, rows: 0 };
     const now = new Date().toISOString();
     const days = daily.map((r) => {
@@ -85,7 +99,7 @@ export async function syncGa4(db: SupabaseClient, opts: { force?: boolean } = {}
     const lastDay = days.reduce((a, d) => (d.day > a ? d.day : a), days[0].day);
 
     const breakdowns = await Promise.all(BREAKDOWNS.map(async (b) => {
-      const rows = await report(token, property, { dateRanges, dimensions: [{ name: "date" }, { name: b.ga }], metrics: [...new Set(b.metrics)].map((name) => ({ name })) });
+      const rows = await report(token, property, { dateRanges, dimensions: [{ name: "date" }, { name: b.ga }], metrics: [...new Set(b.metrics)].map((name) => ({ name })) }, via);
       const names = [...new Set(b.metrics)];
       return rows.map((r) => {
         const v = (metric: string) => int(r.metricValues[names.indexOf(metric)]?.value);

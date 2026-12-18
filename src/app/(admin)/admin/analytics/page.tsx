@@ -23,6 +23,13 @@ export const metadata = { title: "Analytics · Admin · Redial" };
 // Where customers come from and what they do: one funnel fed by search, AI
 // assistants, social, email, texts, referrals and ads, plus the Redial
 // product and sales. Plan: docs/ANALYTICS_PLAN.md.
+const GOOGLE_ERRORS: Record<string, string> = {
+  analytics_denied: "Google wasn't connected: the permission screen was cancelled, or connecting needs the Manage settings permission.",
+  analytics_state: "That Google sign-in expired. Click Connect with Google again.",
+  analytics_failed: "Google sign-in didn't finish. Try Connect with Google again.",
+  analytics_not_configured: "Redial's Google sign-in isn't set up: add the OAuth client in Admin -> Settings -> Integrations -> Google.",
+};
+
 const TABS = [
   { id: "overview", label: "Overview" }, { id: "acquisition", label: "Acquisition" }, { id: "search", label: "Search" },
   { id: "google", label: "Google Analytics" },
@@ -31,7 +38,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; tab?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ range?: string; tab?: string; connected?: string; error?: string }> }) {
   const staff = await requireStaff("analytics.view");
   const supabase = await createClient();
   const sp = await searchParams;
@@ -88,6 +95,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           </Link>
         ))}
       </nav>
+      {sp.connected === "analytics" && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm">Google is connected. Click Sync now to copy the numbers in.</p>}
+      {sp.error && GOOGLE_ERRORS[sp.error] && <p className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{GOOGLE_ERRORS[sp.error]}</p>}
       {body}
     </AdminPage>
   );

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { can, getStaff } from "@/lib/admin/guard";
 import { siteOrigin } from "@/lib/site";
 import { getPersonalWorkspace, getUser } from "@/lib/data";
 import { syncGoogleCalendar } from "@/lib/google/calendar-sync";
@@ -22,8 +23,8 @@ export async function GET(req: NextRequest) {
     return res;
   };
 
-  const product: GoogleProduct = saved.product === "drive" || saved.product === "contacts" ? saved.product : "calendar";
-  // Drive and Contacts are their own connections: no calendar sync.
+  const product: GoogleProduct = saved.product === "drive" || saved.product === "contacts" || saved.product === "analytics" ? saved.product : "calendar";
+  // Drive, Contacts and Analytics are their own connections: no calendar sync.
   const drive = product !== "calendar";
   const tag = product === "calendar" ? "google" : product;
   if (p.get("error")) return done(`error=${tag}_denied`);
@@ -31,6 +32,10 @@ export async function GET(req: NextRequest) {
   if (!code || !state || !saved.state || state !== saved.state || !saved.verifier) return done(`error=${tag}_state`);
   const user = await getUser();
   if (!user) return NextResponse.redirect(new URL("/login?next=/settings/connections", origin));
+  if (product === "analytics") {
+    const staff = await getStaff();
+    if (!staff?.mfaVerified || !can(staff, "settings.manage")) return done("error=analytics_denied");
+  }
 
   try {
     const t = await exchangeCode(code, saved.verifier);

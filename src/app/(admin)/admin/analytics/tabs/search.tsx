@@ -4,7 +4,7 @@ import { BarChart } from "@/components/admin/bar-chart";
 import { ReportGrid } from "@/components/admin/analytics/report-grid";
 import { previousRange } from "@/lib/analytics/report";
 import { searchConsoleConfig } from "@/lib/analytics/search-console";
-import { SyncButton } from "./controls";
+import { GoogleSourceBar } from "./google-source";
 
 type R = { day: string; query: string; page: string; clicks: number; impressions: number; position: number | null };
 
@@ -25,7 +25,7 @@ function group(list: R[], key: "query" | "page") {
 
 // Google Search: what people searched, where Redial showed up, what they clicked.
 export async function SearchTab({ supabase, since, until, canSync }: { supabase: SupabaseClient; since: string; until: string; canSync: boolean }) {
-  const cfg = await searchConsoleConfig();
+  const cfg = await searchConsoleConfig(supabase);
   const prev = previousRange(since, until);
   const [now, before] = await Promise.all([rows(supabase, since, until), rows(supabase, prev.since, prev.until)]);
   const list = now ?? [];
@@ -40,13 +40,9 @@ export async function SearchTab({ supabase, since, until, canSync }: { supabase:
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/30 p-3 text-sm">
-        <span className="text-muted-foreground">
-          {cfg.key ? <>Property <span className="font-medium text-foreground">{cfg.property}</span>, read by <span className="font-medium text-foreground">{cfg.email}</span>. Google&apos;s numbers lag about 2 days; this copies them daily.</>
-            : <>Not connected yet: add Redial&apos;s Google service account key in Admin → Settings → Integrations → Google, then add its email as a user in Search Console.</>}
-        </span>
-        {canSync && cfg.key && <SyncButton />}
-      </div>
+      <GoogleSourceBar tab="search" source={cfg} canSync={canSync}
+        what={<>Search Console property <span className="font-medium text-foreground">{cfg.property}</span></>}
+        note={<>Google&apos;s numbers lag about 2 days; this copies them daily.</>} />
       {now === null ? <p className="text-sm text-muted-foreground">Run the analytics SQL file to turn this on.</p> : (
         <>
           <StatRow>

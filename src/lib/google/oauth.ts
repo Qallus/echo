@@ -22,9 +22,12 @@ export const GOOGLE_CALENDAR_SCOPES = [
 export const GOOGLE_DRIVE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/drive.file"];
 // Contacts -> Import: read-only Google contacts (and their groups). Its own connection row.
 export const GOOGLE_CONTACTS_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/contacts.readonly"];
-export type GoogleProduct = "calendar" | "drive" | "contacts";
-export const PROVIDER_OF: Record<GoogleProduct, "google" | "google_drive" | "google_contacts"> = { calendar: "google", drive: "google_drive", contacts: "google_contacts" };
-const SCOPES_OF: Record<GoogleProduct, string[]> = { calendar: GOOGLE_CALENDAR_SCOPES, drive: GOOGLE_DRIVE_SCOPES, contacts: GOOGLE_CONTACTS_SCOPES };
+// Admin -> Analytics (staff only): read-only Google Analytics 4 and Search
+// Console, used by the analytics syncs. Its own connection row.
+export const GOOGLE_ANALYTICS_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/analytics.readonly", "https://www.googleapis.com/auth/webmasters.readonly"];
+export type GoogleProduct = "calendar" | "drive" | "contacts" | "analytics";
+export const PROVIDER_OF: Record<GoogleProduct, "google" | "google_drive" | "google_contacts" | "google_analytics"> = { calendar: "google", drive: "google_drive", contacts: "google_contacts", analytics: "google_analytics" };
+const SCOPES_OF: Record<GoogleProduct, string[]> = { calendar: GOOGLE_CALENDAR_SCOPES, drive: GOOGLE_DRIVE_SCOPES, contacts: GOOGLE_CONTACTS_SCOPES, analytics: GOOGLE_ANALYTICS_SCOPES };
 export const STATE_COOKIE = "redial_google_oauth";
 
 export async function googleKeys() {
@@ -45,7 +48,7 @@ export async function authStart(clientId: string, next: string, product: GoogleP
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
     client_id: clientId, redirect_uri: await redirectUri(), response_type: "code", scope: SCOPES_OF[product].join(" "),
-    // Drive and Contacts keep to their own scope, so their tokens can't reach the calendar.
+    // Drive, Contacts and Analytics keep to their own scope, so their tokens can't reach the calendar.
     access_type: "offline", prompt: "consent", include_granted_scopes: product === "calendar" ? "true" : "false", state,
     code_challenge: challenge, code_challenge_method: "S256",
   }).toString();

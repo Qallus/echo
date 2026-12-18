@@ -67,8 +67,8 @@ async function run(req: Request) {
   // Prospect lookups left running when the page was closed.
   const lookups = await processLookupQueue(db, 60_000).catch((e) => { console.error("[prospect lookups]", e); return 0; });
   // Analytics: Search Console once a day, Google Analytics every 6 hours, the monthly AI visibility check, the Monday digest.
-  const search = await syncSearchConsole(db).then((r) => r.rows ?? 0, () => 0);
-  const ga4 = await syncGa4(db).then((r) => r.rows ?? 0, () => 0);
+  const search = await syncSearchConsole(db, { system: true }).then((r) => r.rows ?? 0, () => 0);
+  const ga4 = await syncGa4(db, { system: true }).then((r) => r.rows ?? 0, () => 0);
   const aiChecks = await visibilityCron(db, 45_000).catch((e) => { console.error("[ai visibility]", e); return 0; });
   const digest = await sendAnalyticsDigest(db).catch((e) => { console.error("[analytics digest]", e); return 0; });
   // Social posts whose time has come (no-op before the social posting migration).

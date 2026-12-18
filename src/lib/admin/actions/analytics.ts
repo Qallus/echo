@@ -8,6 +8,7 @@ import { processVisibilityRun, readVisibility, startVisibilityRun, type Visibili
 import { isChannel } from "@/lib/analytics/channels";
 import { syncGa4 } from "@/lib/analytics/ga4";
 import { syncSearchConsole } from "@/lib/analytics/search-console";
+import { revoke } from "@/lib/google/oauth";
 import { uuids, type Result } from "@/lib/crm/validate";
 import { siteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
@@ -139,4 +140,20 @@ export async function syncGa4Now(): Promise<Result> {
   await adminAudit(supabase, "analytics.ga4.sync", undefined, { days: r.days ?? 0, rows: r.rows ?? 0 });
   refresh();
   return { ok: `Synced ${r.days ?? 0} days from Google Analytics.` };
+}
+
+// Disconnect the signed-in staff member's "Connect with Google" for Analytics:
+// tell Google to forget it, then delete our copy. The syncs fall back to the
+// service account, if there is one.
+export async function disconnectAnalyticsGoogle(): Promise<Result> {
+  await requireStaff("settings.manage");
+  const supabase = await createClient();
+  const { data: c } = await supabase.from("account_connections").select("id, account_email, access_token, refresh_token").eq("provider", "google_analytics").maybeSingle();
+  if (!c) return { ok: "Not connected." };
+  await revoke(c);
+  const { error } = await supabase.from("account_connections").delete().eq("id", c.id);
+  if (error) return { error: error.message };
+  await adminAudit(supabase, "analytics.google.disconnect", undefined, { account: c.account_email });
+  refresh();
+  return { ok: "Disconnected from Google." };
 }
