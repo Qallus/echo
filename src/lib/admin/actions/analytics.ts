@@ -139,7 +139,7 @@ export async function syncGa4Now(): Promise<Result> {
   if (r.error) return { error: r.error };
   await adminAudit(supabase, "analytics.ga4.sync", undefined, { days: r.days ?? 0, rows: r.rows ?? 0 });
   refresh();
-  return { ok: `Synced ${r.days ?? 0} days from Google Analytics.` };
+  return { ok: `Synced ${r.days ?? 0} ${r.days === 1 ? "day" : "days"} from Google Analytics.` };
 }
 
 // Disconnect the signed-in staff member's "Connect with Google" for Analytics:

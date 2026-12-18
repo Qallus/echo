@@ -135,6 +135,30 @@ export function ConsentTags({ tags }: { tags: TrackingTags }) {
     return () => { window.removeEventListener("redial:conversion", onConv); document.removeEventListener("click", onClick, true); };
   }, [tags, choice]);
 
+  // This component only sits on the public site, sign-up and sign-in. Leaving
+  // them without a full page load (into the dashboard or admin) keeps the
+  // loaded scripts running, and Google would log those pages from the
+  // browser's history. So Google is switched off while we're away and back on
+  // when a public page mounts this again. (Pages first seen on the way back
+  // aren't sent; that's mostly staff and customers, who aren't marketing traffic.)
+  useEffect(() => {
+    if (!choice) return;
+    const ids = [choice.analytics && tags.ga4, choice.ads && tags.googleAds].filter(Boolean) as string[];
+    for (const id of ids) w()[`ga-disable-${id}`] = false;
+    if (w().__rdTagsOff) {
+      call("gtag", "consent", "update", {
+        analytics_storage: choice.analytics ? "granted" : "denied",
+        ad_storage: choice.ads ? "granted" : "denied", ad_user_data: choice.ads ? "granted" : "denied", ad_personalization: choice.ads ? "granted" : "denied",
+      });
+      w().__rdTagsOff = false;
+    }
+    return () => {
+      for (const id of ids) w()[`ga-disable-${id}`] = true;
+      call("gtag", "consent", "update", { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+      w().__rdTagsOff = true;
+    };
+  }, [choice, tags]);
+
   // Page views on client-side navigation (Google and Microsoft track these themselves).
   useEffect(() => {
     if (first.current) { first.current = false; return; }
