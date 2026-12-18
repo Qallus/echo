@@ -18,6 +18,7 @@ import { DetailRow, EmptyState, RecordCalendar, RowActions, SearchBox, StageBadg
 import { BulkBar, type BulkAction } from "./bulk-bar";
 import { DataTable, plain, type Column } from "./data-table";
 import { DealDialog } from "./record-dialogs";
+import { useCrmPath } from "@/lib/crm/paths";
 
 type View = "board" | "list" | "table" | "cards" | "calendar";
 const VIEWS = [
@@ -36,6 +37,7 @@ export function PipelinePage({ deals, companies, contacts, staff, readOnly }: {
   deals: Deal[]; companies: { id: string; name: string }[]; contacts: Contact[]; staff: StaffOption[]; readOnly: boolean;
 }) {
   const router = useRouter();
+  const crm = useCrmPath();
   const [list, setList] = useState(deals);
   const [prev, setPrev] = useState(deals);
   if (deals !== prev) { setPrev(deals); setList(deals); }
@@ -66,7 +68,7 @@ export function PipelinePage({ deals, companies, contacts, staff, readOnly }: {
     };
   }, [list]);
 
-  const open = (id: string) => router.push(`/admin/pipeline/${id}`);
+  const open = (id: string) => router.push(crm(`/admin/pipeline/${id}`));
   const move = (d: Deal, stage: DealStage) => {
     if (readOnly || d.stage === stage) return;
     const before = list;

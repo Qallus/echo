@@ -20,6 +20,7 @@ import { ScheduleButton } from "@/components/video/schedule-sheet";
 import { TimelinePanel } from "./timeline";
 import { ConsentPanel } from "@/components/outbound/consent-panel";
 import type { CallConsent, DoNotCall } from "@/lib/outbound/types";
+import { useCrmPath } from "@/lib/crm/paths";
 
 const CATEGORIES: [string, RegExp][] = [
   ["Location", /(country|city|state|zip|postal|address|street|region|location)/i],
@@ -36,6 +37,7 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
   consent?: { numbers: { phone: string; label: string }[]; consents: CallConsent[]; dnc: DoNotCall[] };
 }) {
   const router = useRouter();
+  const crm = useCrmPath();
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [composing, setComposing] = useState(false);
   const [texting, setTexting] = useState(false);
@@ -51,7 +53,7 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
 
   return (
     <div className="w-full space-y-4 py-6 px-4 sm:px-6 lg:px-8 2xl:px-10">
-      <Link href={contact.lead_status ? "/admin/leads" : "/admin/contacts"} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link href={crm(contact.lead_status ? "/admin/leads" : "/admin/contacts")} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> {contact.lead_status ? "Leads" : "Contacts"}
       </Link>
 
@@ -61,7 +63,7 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
           <h1 className="truncate text-2xl font-semibold tracking-tight">{contactName(contact)}</h1>
           <p className="text-sm text-muted-foreground">
             {contact.title}{contact.title && (contact.company || business) ? " at " : ""}
-            {contact.company ? <Link href={`/admin/clients/${contact.company.id}`} className="hover:underline">{contact.company.name}</Link> : business}
+            {contact.company ? <Link href={crm(`/admin/clients/${contact.company.id}`)} className="hover:underline">{contact.company.name}</Link> : business}
           </p>
           <div className="flex flex-wrap gap-1 pt-1">
             <RoleBadge role={contact.role} />
@@ -79,9 +81,9 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
             ? <Button variant="outline" size="sm" disabled={!contact.email} nativeButton={false} render={<a href={contact.email ? `mailto:${contact.email}` : undefined} />}><Mail /> Email</Button>
             : <Button variant="outline" size="sm" disabled={!contact.email} onClick={() => setComposing(true)}><Mail /> Email</Button>}
           {canVideo && !readOnly && <ScheduleButton startNow label="Video call" preset={{ title: `Video call with ${contactName(contact)}`, guests: contact.email ?? "", phone: contact.phone, name: contactName(contact), contactId: contact.id }} />}
-          {!readOnly && <Button size="sm" disabled={pending} onClick={() => start(async () => { const res = await addToPipeline([contact.id]); setMsg(res); if (res.id) router.push(`/admin/pipeline/${res.id}`); })}><GitBranchPlus /> Add to pipeline</Button>}
+          {!readOnly && <Button size="sm" disabled={pending} onClick={() => start(async () => { const res = await addToPipeline([contact.id]); setMsg(res); if (res.id) router.push(crm(`/admin/pipeline/${res.id}`)); })}><GitBranchPlus /> Add to pipeline</Button>}
           {!readOnly && <Button variant="ghost" size="icon-sm" aria-label="Delete contact" disabled={pending}
-            onClick={() => confirm(`Delete ${contactName(contact)}? Their activity is deleted too.`) && start(async () => { const res = await deleteContacts([contact.id]); if (res.error) setMsg(res); else router.push("/admin/contacts"); })}><Trash2 /></Button>}
+            onClick={() => confirm(`Delete ${contactName(contact)}? Their activity is deleted too.`) && start(async () => { const res = await deleteContacts([contact.id]); if (res.error) setMsg(res); else router.push(crm("/admin/contacts")); })}><Trash2 /></Button>}
         </div>
       </div>
       {(msg.ok || msg.error) && <p className={msg.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{msg.error ?? msg.ok}</p>}

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DetailList } from "@/components/collection/kit";
 import { LEAD_STATUSES, contactName, ownerName, type Contact, type StaffOption } from "@/lib/crm/types";
+import { useCrmPath } from "@/lib/crm/paths";
 
 // Shared by Contacts and Leads (CollectionView): the row's photo or logo,
 // and the side-sheet preview with call/text/email and the next steps.
@@ -21,6 +22,7 @@ export function ContactPreview({ c, staff, badge, openLabel = "Open record", onP
   c: Contact; staff: StaffOption[]; badge: React.ReactNode; openLabel?: string;
   onPipeline?: () => void; onEdit?: () => void; pending?: boolean;
 }) {
+  const crm = useCrmPath();
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-1">
@@ -46,7 +48,7 @@ export function ContactPreview({ c, staff, badge, openLabel = "Open record", onP
       ]} />
       {c.notes && <p className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{c.notes}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button className="flex-1" nativeButton={false} render={<Link href={`/admin/contacts/${c.id}`} />}><ExternalLink /> {openLabel}</Button>
+        <Button className="flex-1" nativeButton={false} render={<Link href={crm(`/admin/contacts/${c.id}`)} />}><ExternalLink /> {openLabel}</Button>
         {onPipeline && <Button variant="outline" disabled={pending} onClick={onPipeline}><GitBranchPlus /> Pipeline</Button>}
         {onEdit && <Button variant="outline" onClick={onEdit}><Pencil /> Edit</Button>}
       </div>

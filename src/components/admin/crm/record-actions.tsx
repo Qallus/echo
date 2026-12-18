@@ -8,6 +8,7 @@ import { Pick } from "@/components/ui/pick";
 import { deleteCompany, deleteContact, deleteDeal, moveDeal } from "@/lib/admin/actions/crm";
 import { DEAL_STAGES, contactName, type Company, type Contact, type Deal, type DealStage, type StaffOption } from "@/lib/crm/types";
 import { CompanyDialog, ContactDialog, DealDialog } from "./record-dialogs";
+import { useCrmPath } from "@/lib/crm/paths";
 
 type Ref = { id: string; name: string };
 
@@ -16,6 +17,7 @@ function HeaderActions({ label, onDelete, back, children, editing, setEditing }:
   label: string; onDelete: () => Promise<{ error?: string }>; back: string; children: React.ReactNode; editing: boolean; setEditing: (v: boolean) => void;
 }) {
   const router = useRouter();
+  const crm = useCrmPath();
   const [pending, start] = useTransition();
   return (
     <div className="flex gap-2">
@@ -24,7 +26,7 @@ function HeaderActions({ label, onDelete, back, children, editing, setEditing }:
         onClick={() => confirm(`Delete ${label}? This can't be undone.`) && start(async () => {
           const res = await onDelete();
           if (res.error) alert(res.error);
-          else router.push(back);
+          else router.push(crm(back));
         })}><Trash2 /></Button>
       {editing && children}
     </div>

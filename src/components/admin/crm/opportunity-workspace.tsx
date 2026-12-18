@@ -23,6 +23,7 @@ import { startCall } from "@/components/admin/comms/softphone";
 import { TextDialog } from "@/components/admin/comms/text-dialog";
 import { StageConfigDialog } from "./stage-config-dialog";
 import { LogDialog, TimelinePanel, type LogKind } from "./timeline";
+import { useCrmPath } from "@/lib/crm/paths";
 
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -32,6 +33,7 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString("en-US", { month: 
 export function OpportunityWorkspace({ deal, contact, staff, history, activities, stageConfig, readOnly, canVideo = false }: {
   deal: Deal; contact: Contact | null; staff: StaffOption[]; history: DealHistory[]; activities: Activity[]; stageConfig: StageConfig; readOnly: boolean; canVideo?: boolean;
 }) {
+  const crm = useCrmPath();
   const [blocked, setBlocked] = useState<string[] | null>(null);
   const [closing, setClosing] = useState<"won" | "lost" | null>(null);
   const [dialog, setDialog] = useState<"next" | "field" | "stages" | null>(null);
@@ -75,7 +77,7 @@ export function OpportunityWorkspace({ deal, contact, staff, history, activities
 
   return (
     <div className="w-full space-y-4 py-6 px-4 sm:px-6 lg:px-8 2xl:px-10">
-      <Link href="/admin/pipeline" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Back to pipeline</Link>
+      <Link href={crm("/admin/pipeline")} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Back to pipeline</Link>
 
       {/* Record header */}
       <div className="rounded-xl border bg-card p-4">
@@ -102,7 +104,7 @@ export function OpportunityWorkspace({ deal, contact, staff, history, activities
         )}
 
         <div className="mt-4 grid gap-x-6 border-t pt-3 sm:grid-cols-2 lg:grid-cols-5">
-          <DetailRow label="Client">{deal.company ? <Link href={`/admin/clients/${deal.company.id}`} className="hover:underline">{deal.company.name}</Link> : null}</DetailRow>
+          <DetailRow label="Client">{deal.company ? <Link href={crm(`/admin/clients/${deal.company.id}`)} className="hover:underline">{deal.company.name}</Link> : null}</DetailRow>
           <DetailRow label="Close date">{readOnly ? (deal.expected_close && formatDay(deal.expected_close)) :
             <Editable value={deal.expected_close} type="date" onSave={(v) => save({ expected_close: v || null })} format={formatDay} placeholder="Set a date" />}</DetailRow>
           <DetailRow label="Amount">{readOnly ? money(deal.value_cents) :
@@ -156,7 +158,7 @@ export function OpportunityWorkspace({ deal, contact, staff, history, activities
                     <Editable value={contact.role} type="select" options={CONTACT_ROLES.map((r) => ({ value: r.id, label: r.label }))} onSave={(v) => saveContact({ role: v })}
                       format={(v) => CONTACT_ROLES.find((r) => r.id === v)?.label} />}</DetailRow>
                 </div>
-                <Link href={`/admin/contacts/${contact.id}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Open contact <ChevronRight className="size-3" /></Link>
+                <Link href={crm(`/admin/contacts/${contact.id}`)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Open contact <ChevronRight className="size-3" /></Link>
               </div>
             ) : <p className="text-sm text-muted-foreground">No contact linked yet. Edit the deal from the pipeline to link one.</p>}
           </Panel>

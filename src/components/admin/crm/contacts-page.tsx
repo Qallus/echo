@@ -23,6 +23,8 @@ import { ContactPreview, contactAvatar, contactWhere } from "./contact-preview";
 import { ImportDialog } from "./import-dialog";
 import { PhoneImportDialog } from "./phone-import-dialog";
 import { ContactDialog } from "./record-dialogs";
+import { ScanCardButton } from "./scan-card-button";
+import { useCrmPath } from "@/lib/crm/paths";
 
 export function RoleBadge({ role }: { role: ContactRole }) {
   const r = CONTACT_ROLES.find((x) => x.id === role)!;
@@ -40,6 +42,7 @@ export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport
   contacts: Contact[]; companies: { id: string; name: string }[]; staff: StaffOption[]; readOnly: boolean; phoneImport?: boolean; googleImport?: "connected" | "error";
 }) {
   const router = useRouter();
+  const crm = useCrmPath();
   const [editing, setEditing] = useState<Contact | "new" | null>(null);
   const [importing, setImporting] = useState(false);
   const [composeTo, setComposeTo] = useState<Person[] | null>(null);
@@ -141,6 +144,7 @@ export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport
             <Button variant="outline" onClick={() => downloadCsv("contacts.csv", contactsToCsv(contacts))} disabled={!contacts.length}><Download /> Export</Button>
             {!readOnly && <Button variant="outline" onClick={() => setFromPhone(true)}><Smartphone /> From phone</Button>}
             {!readOnly && <Button variant="outline" onClick={() => setImporting(true)}><Upload /> Import CSV</Button>}
+            {!readOnly && <ScanCardButton companies={companies} staff={staff} />}
             {!readOnly && <Button onClick={() => setEditing("new")}><Plus /> Add contact</Button>}
           </>
         }
@@ -151,7 +155,7 @@ export function ContactsPage({ contacts, companies, staff, readOnly, phoneImport
       {importing && <ImportDialog onClose={() => setImporting(false)} role="contact" />}
       {agentAdd && <AddPeopleSheet open onOpenChange={(o) => { if (!o) setAgentAdd(null); }} contactIds={agentAdd} />}
       {composeTo && <ComposeDialog initial={composeTo} people={contacts.map((c) => ({ id: c.id, name: contactName(c), email: c.email }))} onClose={() => setComposeTo(null)} />}
-      {fromPhone && <PhoneImportDialog existing={contacts} googleImport={googleImport} onClose={() => { setFromPhone(false); if (phoneImport) router.replace("/admin/contacts"); }} />}
+      {fromPhone && <PhoneImportDialog existing={contacts} googleImport={googleImport} onClose={() => { setFromPhone(false); if (phoneImport) router.replace(crm("/admin/contacts")); }} />}
     </div>
   );
 }

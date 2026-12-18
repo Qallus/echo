@@ -13,6 +13,7 @@ import { money } from "@/lib/billing/catalog";
 import { stageOf, type Deal, type DealStage } from "@/lib/crm/types";
 import { cn } from "@/lib/utils";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { useCrmPath } from "@/lib/crm/paths";
 
 // Shared pieces for the CRM pages.
 
@@ -103,12 +104,13 @@ export function Detail({ label, children }: { label: string; children: React.Rea
 
 // Compact deal list for a client's or contact's page.
 export function DealRows({ deals }: { deals: Deal[] }) {
+  const crm = useCrmPath();
   if (!deals.length) return <p className="rounded-xl border p-4 text-sm text-muted-foreground">No deals yet.</p>;
   return (
     <ul className="divide-y rounded-xl border">
       {deals.map((d) => (
         <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-3 text-sm">
-          <Link href={`/admin/pipeline/${d.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{d.title}</Link>
+          <Link href={crm(`/admin/pipeline/${d.id}`)} className="min-w-0 flex-1 truncate font-medium hover:underline">{d.title}</Link>
           <StageLabel stage={d.stage} />
           <span className="w-24 text-right tabular-nums">{money(d.value_cents, d.currency)}</span>
         </li>

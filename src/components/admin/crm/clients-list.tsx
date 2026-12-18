@@ -17,6 +17,7 @@ import { BulkBar, emailEveryone, type BulkAction } from "./bulk-bar";
 import { EmptyState, SearchBox, ViewSwitcher } from "./crm-kit";
 import { DataTable, plain, type Column } from "./data-table";
 import { AddCompanyButton } from "./record-actions";
+import { useCrmPath } from "@/lib/crm/paths";
 
 export type ClientRow = Company & { contacts: number; open_deals: number; open_value: number; won_value: number };
 
@@ -27,6 +28,7 @@ const ClientsMap = dynamic(() => import("./clients-map").then((m) => m.ClientsMa
 // Clients with contact and pipeline totals; select rows for bulk changes.
 export function ClientsList({ clients, staff, readOnly }: { clients: ClientRow[]; staff: StaffOption[]; readOnly: boolean }) {
   const router = useRouter();
+  const crm = useCrmPath();
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"table" | "cards" | "map">("table");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -108,13 +110,13 @@ export function ClientsList({ clients, staff, readOnly }: { clients: ClientRow[]
           }))} />
         </div>
       ) : view === "table" ? (
-        <DataTable rows={shown} columns={columns} getId={(c) => c.id} selected={selected} onSelect={setSelected} onOpen={(c) => router.push(`/admin/clients/${c.id}`)} />
+        <DataTable rows={shown} columns={columns} getId={(c) => c.id} selected={selected} onSelect={setSelected} onOpen={(c) => router.push(crm(`/admin/clients/${c.id}`))} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((c) => (
             <div key={c.id} className="flex items-start gap-3 rounded-xl border p-4 hover:bg-muted/40">
               <Checkbox className="mt-1" checked={selected.has(c.id)} onCheckedChange={() => toggle(c.id)} aria-label={`Select ${c.name}`} />
-              <button type="button" onClick={() => router.push(`/admin/clients/${c.id}`)} className="min-w-0 flex-1 space-y-2 text-left">
+              <button type="button" onClick={() => router.push(crm(`/admin/clients/${c.id}`))} className="min-w-0 flex-1 space-y-2 text-left">
                 <span className="flex items-center gap-2">
                   <CompanyLogo src={c.logo} size="md" />
                   <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>

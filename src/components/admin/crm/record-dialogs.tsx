@@ -7,6 +7,7 @@ import { COMPANY_STATUSES, DEAL_STAGES, type ContactRole, contactName, type Comp
 import { Field, RecordDialog, SelectField } from "./crm-ui";
 import { ContactFields } from "./contact-fields";
 import { ImageField } from "./image-field";
+import { useCrmPath } from "@/lib/crm/paths";
 
 // Add and edit forms for clients, contacts and deals. A new record opens its
 // page unless `stay` is set (e.g. adding a contact from a client's page).
@@ -17,11 +18,12 @@ const owners = (staff: StaffOption[]) => staff.map((s) => ({ value: s.user_id, l
 
 export function CompanyDialog({ company, ...p }: Common & { company?: Company }) {
   const router = useRouter();
+  const crm = useCrmPath();
   return (
     <RecordDialog title={company ? `Edit ${company.name}` : "New client"} submitLabel={company ? "Save" : "Add client"} open={p.open} onOpenChange={p.onOpenChange}
       onSubmit={async (v) => {
         const res = await saveCompany(company?.id ?? null, v as unknown as CompanyInput);
-        if (res.id && !company && !p.stay) router.push(`/admin/clients/${res.id}`);
+        if (res.id && !company && !p.stay) router.push(crm(`/admin/clients/${res.id}`));
         return res;
       }}>
       <ImageField name="logo" label="Logo" kind="logo" defaultValue={company?.logo} className="sm:col-span-2" />
@@ -39,16 +41,19 @@ export function CompanyDialog({ company, ...p }: Common & { company?: Company })
   );
 }
 
-export function ContactDialog({ contact, companies, companyId, role, ...p }: Common & { contact?: Contact; companies: { id: string; name: string }[]; companyId?: string; role?: ContactRole }) {
+// `prefill` opens a new contact with fields filled in (a scanned business card).
+export function ContactDialog({ contact, prefill, companies, companyId, role, ...p }: Common & { contact?: Contact; prefill?: Partial<Contact>; companies: { id: string; name: string }[]; companyId?: string; role?: ContactRole }) {
   const router = useRouter();
+  const crm = useCrmPath();
   return (
-    <RecordDialog title={contact ? `Edit ${contactName(contact)}` : role === "lead" ? "New lead" : "New contact"} submitLabel={contact ? "Save" : role === "lead" ? "Add lead" : "Add contact"} open={p.open} onOpenChange={p.onOpenChange}
+    <RecordDialog title={contact ? `Edit ${contactName(contact)}` : role === "lead" ? "New lead" : prefill ? "New contact from card" : "New contact"}
+      description={prefill && !contact ? "Check the details read from the card, then add the contact." : undefined} submitLabel={contact ? "Save" : role === "lead" ? "Add lead" : "Add contact"} open={p.open} onOpenChange={p.onOpenChange}
       onSubmit={async (v) => {
         const res = await saveContact(contact?.id ?? null, v as unknown as ContactInput);
-        if (res.id && !contact && !p.stay) router.push(`/admin/contacts/${res.id}`);
+        if (res.id && !contact && !p.stay) router.push(crm(`/admin/contacts/${res.id}`));
         return res;
       }}>
-      <ContactFields contact={contact} companies={companies} companyId={companyId} role={role} staff={p.staff} />
+      <ContactFields contact={contact ?? (prefill as Contact | undefined)} companies={companies} companyId={companyId} role={role} staff={p.staff} />
     </RecordDialog>
   );
 }
@@ -57,11 +62,12 @@ export function DealDialog({ deal, companies, contacts, defaults, ...p }: Common
   deal?: Deal; companies: { id: string; name: string }[]; contacts: Contact[]; defaults?: { company_id?: string; contact_id?: string };
 }) {
   const router = useRouter();
+  const crm = useCrmPath();
   return (
     <RecordDialog title={deal ? `Edit ${deal.title}` : "New deal"} submitLabel={deal ? "Save" : "Add deal"} open={p.open} onOpenChange={p.onOpenChange}
       onSubmit={async (v) => {
         const res = await saveDeal(deal?.id ?? null, v as unknown as DealInput);
-        if (res.id && !deal && !p.stay) router.push(`/admin/pipeline/${res.id}`);
+        if (res.id && !deal && !p.stay) router.push(crm(`/admin/pipeline/${res.id}`));
         return res;
       }}>
       <Field label="Deal name" name="title" defaultValue={deal?.title} required placeholder="e.g. Acme: Business plan, 12 seats" className="sm:col-span-2" />
