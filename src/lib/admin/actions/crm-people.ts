@@ -5,6 +5,7 @@ import { crmGuard as requireStaff } from "@/lib/crm/scope";
 import { isActivityKind, isContactRole, isContactStatus, isLeadStatus, type LeadStatus } from "@/lib/crm/types";
 import { email, list, ref, refresh, text, uuids, type Result } from "@/lib/crm/validate";
 import { isUuid } from "@/lib/data";
+import { removeCardImages } from "@/lib/crm/card-image";
 import { importContactRows, type ImportRow } from "@/lib/crm/ops";
 import { createClient } from "@/lib/supabase/server";
 import { scopeStamp } from "@/lib/crm/scope";
@@ -63,8 +64,9 @@ export async function deleteContacts(ids: string[]): Promise<Result> {
   const targets = uuids(ids);
   if (!targets.length) return { error: "Choose at least one contact." };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("crm_contacts").delete().in("id", targets).select("id");
+  const { data, error } = await supabase.from("crm_contacts").delete().in("id", targets).select("id, card_image");
   if (error) return { error: error.message };
+  await removeCardImages(supabase, (data ?? []).map((d) => d.card_image));
   await adminAudit(supabase, "crm.contact.delete", { type: "crm_contact", id: targets[0] }, { count: data?.length ?? 0 });
   refresh();
   return { ok: `${data?.length ?? 0} deleted.` };

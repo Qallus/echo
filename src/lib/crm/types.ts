@@ -97,6 +97,8 @@ export type Contact = {
   // Business details (optional until the 20261120100000 update has run).
   kind?: ContactKind; company_name?: string | null; logo?: string | null; phone_ext?: string | null;
   address2?: string | null; country?: string | null; locations?: number | null; referral?: Referral;
+  // Storage path of a scanned business card's photo (contact-cards bucket).
+  card_image?: string | null;
   // Map position (optional until the 20261123120000 update has run).
   latitude?: number | null; longitude?: number | null; geocoded_address?: string | null;
 };

@@ -9,20 +9,21 @@ import { ContactDialog } from "./record-dialogs";
 
 // "Scan card": take a photo of a business card (the camera opens on a phone,
 // a file picker on a computer); the AI reads it and the New contact form
-// opens filled in, to check and save.
+// opens filled in, to check and save. The photo is kept on the contact.
 export function ScanCardButton({ companies, staff }: { companies: { id: string; name: string }[]; staff: StaffOption[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
-  const [found, setFound] = useState<Partial<Contact> | null>(null);
+  const [found, setFound] = useState<{ contact: Partial<Contact>; photo: string } | null>(null);
 
   const pick = (file: File | undefined) => {
     if (!file) return;
     setError(undefined);
     start(async () => {
       try {
-        const res = await scanBusinessCard(await shrink(file));
-        if (res.contact) setFound(res.contact);
+        const photo = await shrink(file);
+        const res = await scanBusinessCard(photo);
+        if (res.contact) setFound({ contact: res.contact, photo });
         else setError(res.error);
       } catch {
         setError("The card couldn't be read. Try again.");
@@ -38,7 +39,7 @@ export function ScanCardButton({ companies, staff }: { companies: { id: string; 
         {pending ? <Loader2 className="animate-spin" /> : <ScanLine />} {pending ? "Reading card…" : "Scan card"}
       </Button>
       {error && <span role="alert" className="self-center text-sm text-destructive">{error}</span>}
-      {found && <ContactDialog open onOpenChange={(o) => !o && setFound(null)} prefill={found} companies={companies} staff={staff} />}
+      {found && <ContactDialog open onOpenChange={(o) => !o && setFound(null)} prefill={found.contact} cardPhoto={found.photo} companies={companies} staff={staff} />}
     </>
   );
 }

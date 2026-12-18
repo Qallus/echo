@@ -3,6 +3,7 @@
 import { after } from "next/server";
 import { adminAudit } from "@/lib/admin/audit";
 import { queueAutomations } from "@/lib/comms/automations";
+import { removeCardImages, saveCardImage } from "@/lib/crm/card-image";
 import { geocode } from "@/lib/crm/geocode";
 import { moveDealStage } from "@/lib/crm/ops";
 import { crmGuard as requireStaff, crmScope } from "@/lib/crm/scope";
@@ -83,6 +84,7 @@ export type ContactInput = {
   // Business details (migration 20261120100000).
   kind?: string; company_name?: string; logo?: string; phone_ext?: string; address?: string; address2?: string; zip?: string;
   country?: string; locations?: string; source_other?: string;
+  card_photo?: string; // a scanned card's photo (JPEG data URL), kept on a new contact
   ref_first_name?: string; ref_last_name?: string; ref_phone?: string; ref_email?: string;
   // "Both": the business's own line and inbox (kept in phones/emails, label "business"), and its industry.
   business_phone?: string; business_email?: string; industry?: string;
@@ -179,17 +181,19 @@ export async function saveContact(id: string | null, input: ContactInput): Promi
   if (!id && row.role === "lead" && (await crmScope()).staff) await queueAutomations(supabase, "lead_created", [{ contactId: data.id }]);
   const place = contactPlace(row);
   if (place) after(() => placeContacts(supabase, [{ id: data.id, place }]));
+  const cardKept = !id && input.card_photo ? await saveCardImage(supabase, data.id, (await crmScope()).workspaceId, input.card_photo) : true;
   refresh();
-  return { ok: id ? "Saved." : `${name} added.`, id: data.id };
+  return { ok: id ? "Saved." : `${name} added.${cardKept ? "" : " The card photo couldn't be kept."}`, id: data.id };
 }
 
 export async function deleteContact(id: string): Promise<Result> {
   await requireStaff("crm.manage");
   if (!isUuid(id)) return { error: "Not found." };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("crm_contacts").delete().eq("id", id).select("first_name, last_name").maybeSingle();
+  const { data, error } = await supabase.from("crm_contacts").delete().eq("id", id).select("first_name, last_name, card_image").maybeSingle();
   if (error) return { error: error.message };
   if (!data) return { error: "Not found." };
+  await removeCardImages(supabase, [data.card_image]);
   const name = [data.first_name, data.last_name].filter(Boolean).join(" ");
   await adminAudit(supabase, "crm.contact.delete", { type: "crm_contact", id }, { name });
   refresh();

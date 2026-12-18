@@ -42,7 +42,7 @@ export function CompanyDialog({ company, ...p }: Common & { company?: Company })
 }
 
 // `prefill` opens a new contact with fields filled in (a scanned business card).
-export function ContactDialog({ contact, prefill, companies, companyId, role, ...p }: Common & { contact?: Contact; prefill?: Partial<Contact>; companies: { id: string; name: string }[]; companyId?: string; role?: ContactRole }) {
+export function ContactDialog({ contact, prefill, cardPhoto, companies, companyId, role, ...p }: Common & { contact?: Contact; prefill?: Partial<Contact>; cardPhoto?: string; companies: { id: string; name: string }[]; companyId?: string; role?: ContactRole }) {
   const router = useRouter();
   const crm = useCrmPath();
   return (
@@ -53,6 +53,14 @@ export function ContactDialog({ contact, prefill, companies, companyId, role, ..
         if (res.id && !contact && !p.stay) router.push(crm(`/admin/contacts/${res.id}`));
         return res;
       }}>
+      {cardPhoto && !contact && (
+        <div className="space-y-1.5 sm:col-span-2">
+          <input type="hidden" name="card_photo" value={cardPhoto} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local data URL */}
+          <img src={cardPhoto} alt="The scanned business card" className="max-h-40 rounded-lg border object-contain" />
+          <p className="text-xs text-muted-foreground">The card photo is saved with the contact.</p>
+        </div>
+      )}
       <ContactFields contact={contact ?? (prefill as Contact | undefined)} companies={companies} companyId={companyId} role={role} staff={p.staff} />
     </RecordDialog>
   );

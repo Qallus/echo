@@ -32,8 +32,8 @@ const categoryOf = (k: string) => CATEGORIES.find(([, re]) => re.test(k))?.[0] ?
 
 // One person: click-to-edit details, their deals, and the shared timeline
 // (Channel-Cast's Work Lead).
-export function ContactRecord({ contact, companies, deals, activities, staff, echoUserId, readOnly, canVideo = false, consent }: {
-  contact: Contact; companies: { id: string; name: string }[]; deals: Deal[]; activities: Activity[]; staff: StaffOption[]; echoUserId: string | null; readOnly: boolean; canVideo?: boolean;
+export function ContactRecord({ contact, companies, deals, activities, staff, echoUserId, readOnly, canVideo = false, cardUrl, consent }: {
+  cardUrl?: string | null; contact: Contact; companies: { id: string; name: string }[]; deals: Deal[]; activities: Activity[]; staff: StaffOption[]; echoUserId: string | null; readOnly: boolean; canVideo?: boolean;
   consent?: { numbers: { phone: string; label: string }[]; consents: CallConsent[]; dnc: DoNotCall[] };
 }) {
   const router = useRouter();
@@ -105,6 +105,14 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
             {field("Source", "source")}{field("Interest", "interest")}{field("Website", "website")}{field("City", "city")}{field("State", "state")}
             <DetailRow label="Tags">{readOnly ? contact.tags.join(", ") : <Editable value={contact.tags.join(", ")} placeholder="Add tags" onSave={(v) => save({ tags: v })} />}</DetailRow>
           </Panel>
+          {cardUrl && (
+            <Panel title="Business card">
+              <a href={cardUrl} target="_blank" rel="noreferrer" title="Open full size">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link */}
+                <img src={cardUrl} alt={`${contactName(contact)}'s business card`} className="w-full rounded-lg border object-contain" />
+              </a>
+            </Panel>
+          )}
           <ProfilePanel contact={contact} />
           <ReachPanel contact={contact} />
           {consent && <ConsentPanel contactId={contact.id} name={[contact.first_name, contact.last_name].filter(Boolean).join(" ") || undefined} readOnly={readOnly} {...consent} />}
