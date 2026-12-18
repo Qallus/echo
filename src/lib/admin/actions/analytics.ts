@@ -6,6 +6,7 @@ import { adminAudit } from "@/lib/admin/audit";
 import { requireStaff } from "@/lib/admin/guard";
 import { processVisibilityRun, readVisibility, startVisibilityRun, type VisibilitySettings } from "@/lib/analytics/ai-visibility";
 import { isChannel } from "@/lib/analytics/channels";
+import { syncGa4 } from "@/lib/analytics/ga4";
 import { syncSearchConsole } from "@/lib/analytics/search-console";
 import { uuids, type Result } from "@/lib/crm/validate";
 import { siteOrigin } from "@/lib/site";
@@ -128,4 +129,14 @@ export async function syncSearchConsoleNow(): Promise<Result> {
   await adminAudit(supabase, "analytics.search_console.sync", undefined, { rows: r.rows ?? 0 });
   refresh();
   return { ok: `Synced ${r.rows ?? 0} rows from Search Console.` };
+}
+
+export async function syncGa4Now(): Promise<Result> {
+  await requireStaff("settings.manage");
+  const supabase = await createClient();
+  const r = await syncGa4(supabase, { force: true });
+  if (r.error) return { error: r.error };
+  await adminAudit(supabase, "analytics.ga4.sync", undefined, { days: r.days ?? 0, rows: r.rows ?? 0 });
+  refresh();
+  return { ok: `Synced ${r.days ?? 0} days from Google Analytics.` };
 }

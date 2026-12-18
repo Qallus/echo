@@ -102,6 +102,36 @@ export function registerInsightTools(server: McpServer, ctx: McpContext, perms: 
       return { data: { since: p.since, until: p.until, queries: sum("query"), pages: sum("page") } };
     });
 
+    defineTool(server, ctx, "analytics_ga4", {
+      ...base, domain: "analytics", title: "Google Analytics 4 numbers",
+      description: "Google Analytics 4 for a period (only visitors who accepted analytics cookies): users, new users, sessions, engagement rate, average session and key events, with the top 25 pages, sources, countries, cities, devices and events. Users are added up by day.",
+      inputSchema: z.object({ range: rangeArg, ...dates }),
+    }, async ({ range, since, until }) => {
+      const p = await period(ctx, range, since, until);
+      const [{ data: days, error }, { data: rows, error: e2 }] = await Promise.all([
+        ctx.supabase.from("ga4_daily").select("day, active_users, new_users, sessions, engaged_sessions, page_views, session_seconds, key_events, synced_at").gte("day", p.since).lte("day", p.until).order("day"),
+        ctx.supabase.from("ga4_rows").select("dimension, value, users, sessions, count").gte("day", p.since).lte("day", p.until).limit(100000),
+      ]);
+      check(error); check(e2);
+      const d = days ?? [];
+      const total = (k: "active_users" | "new_users" | "sessions" | "engaged_sessions" | "page_views" | "key_events") => d.reduce((n, r) => n + Number(r[k] ?? 0), 0);
+      const sessions = total("sessions");
+      const by = (dimension: string) => {
+        const m = new Map<string, { value: string; users: number; sessions: number; count: number }>();
+        for (const r of rows ?? []) { if (r.dimension !== dimension) continue; const g = m.get(r.value) ?? { value: r.value, users: 0, sessions: 0, count: 0 }; g.users += r.users; g.sessions += r.sessions; g.count += r.count; m.set(r.value, g); }
+        return [...m.values()].sort((x, y) => y.count - x.count || y.users - x.users).slice(0, 25);
+      };
+      return { data: {
+        since: p.since, until: p.until, last_synced: d.reduce((t, r) => (r.synced_at > t ? r.synced_at : t), "") || null,
+        totals: { users: total("active_users"), new_users: total("new_users"), sessions, engaged_sessions: total("engaged_sessions"), page_views: total("page_views"), key_events: total("key_events"),
+          engagement_rate: sessions ? Math.round((total("engaged_sessions") / sessions) * 1000) / 10 : null,
+          average_session_seconds: sessions ? Math.round(d.reduce((n, r) => n + Number(r.session_seconds) * r.sessions, 0) / sessions) : null },
+        daily: d.map((r) => ({ day: r.day, users: r.active_users, sessions: r.sessions, key_events: r.key_events })),
+        counts_note: "pages: count = views; sources: count = key events; events: count = times fired; countries, cities, devices: count = engaged sessions",
+        pages: by("page"), sources: by("source"), countries: by("country"), cities: by("city"), devices: by("device"), events: by("event"),
+      } };
+    });
+
     defineTool(server, ctx, "analytics_ai_visibility", {
       ...base, domain: "analytics", title: "Do AI assistants recommend Redial?",
       description: "The latest AI visibility check: for each assistant (ChatGPT, Claude, Gemini, Grok, Perplexity) and question, whether Redial was named, its place among the brands named, the competitors named and the links cited.",

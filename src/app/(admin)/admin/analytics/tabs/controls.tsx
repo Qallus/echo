@@ -7,16 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { ResponsivePanel } from "@/components/ui/responsive-panel";
 import { Textarea } from "@/components/ui/textarea";
-import { runVisibilityNow, saveVisibilitySettings, stepVisibilityRun, syncSearchConsoleNow } from "@/lib/admin/actions/analytics";
+import { runVisibilityNow, saveVisibilitySettings, stepVisibilityRun, syncGa4Now, syncSearchConsoleNow } from "@/lib/admin/actions/analytics";
 
-export function SyncButton() {
+export function SyncButton({ source = "search" }: { source?: "search" | "ga4" }) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok?: string; error?: string }>({});
   const [pending, start] = useTransition();
   return (
     <span className="ml-auto flex items-center gap-2">
       {(msg.ok || msg.error) && <span className={msg.error ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{msg.error ?? msg.ok}</span>}
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { setMsg(await syncSearchConsoleNow()); router.refresh(); })}>
+      <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { setMsg(await (source === "ga4" ? syncGa4Now() : syncSearchConsoleNow())); router.refresh(); })}>
         <RefreshCw className={pending ? "animate-spin" : undefined} /> {pending ? "Syncing…" : "Sync now"}
       </Button>
     </span>

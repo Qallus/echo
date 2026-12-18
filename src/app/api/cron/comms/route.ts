@@ -8,6 +8,7 @@ import { runScheduled } from "@/lib/comms/schedule";
 import { processLookupQueue } from "@/lib/prospects/runner";
 import { visibilityCron } from "@/lib/analytics/ai-visibility";
 import { sendAnalyticsDigest } from "@/lib/analytics/digest";
+import { syncGa4 } from "@/lib/analytics/ga4";
 import { syncSearchConsole } from "@/lib/analytics/search-console";
 import { fillCallCosts } from "@/lib/redial/call-log";
 import { fillTextCosts, runLineScheduled } from "@/lib/sms/runner";
@@ -65,8 +66,9 @@ async function run(req: Request) {
   const summaries = await sendWeeklySummaries(db).catch((e) => { console.error("[weekly summary]", e); return 0; });
   // Prospect lookups left running when the page was closed.
   const lookups = await processLookupQueue(db, 60_000).catch((e) => { console.error("[prospect lookups]", e); return 0; });
-  // Analytics: Search Console once a day, the monthly AI visibility check, the Monday digest.
+  // Analytics: Search Console once a day, Google Analytics every 6 hours, the monthly AI visibility check, the Monday digest.
   const search = await syncSearchConsole(db).then((r) => r.rows ?? 0, () => 0);
+  const ga4 = await syncGa4(db).then((r) => r.rows ?? 0, () => 0);
   const aiChecks = await visibilityCron(db, 45_000).catch((e) => { console.error("[ai visibility]", e); return 0; });
   const digest = await sendAnalyticsDigest(db).catch((e) => { console.error("[analytics digest]", e); return 0; });
   // Social posts whose time has come (no-op before the social posting migration).
@@ -80,7 +82,7 @@ async function run(req: Request) {
   const meetings = await endAbandonedMeetings(db).catch((e) => { console.error("[video auto-end]", e); return 0; });
   // Automations: fallback for the 1-minute /api/cron/automations task.
   const flows = await runAutomations(db, 20_000).catch((e) => { console.error("[automations]", e); return { enrolled: 0, advanced: 0 }; });
-  return Response.json({ ok: true, flows, webhooks, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, aiChecks, digest, social, socialReminders, meetings });
+  return Response.json({ ok: true, flows, webhooks, transcriptions: resumed.length, scheduled, lineTexts, textCosts, queued, sent, rules, reminders, costs, summaries, lookups, search, ga4, aiChecks, digest, social, socialReminders, meetings });
 }
 
 export const GET = run;

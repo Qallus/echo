@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { AcquisitionTab } from "./tabs/acquisition";
 import { AiTab } from "./tabs/ai";
 import { EmailSmsTab } from "./tabs/email-sms";
+import { GoogleAnalyticsTab } from "./tabs/google-analytics";
 import { OverviewTab } from "./tabs/overview";
 import { ProductTab } from "./tabs/product";
 import { SalesTab } from "./tabs/sales";
@@ -24,6 +25,7 @@ export const metadata = { title: "Analytics · Admin · Redial" };
 // product and sales. Plan: docs/ANALYTICS_PLAN.md.
 const TABS = [
   { id: "overview", label: "Overview" }, { id: "acquisition", label: "Acquisition" }, { id: "search", label: "Search" },
+  { id: "google", label: "Google Analytics" },
   { id: "ai", label: "AI" }, { id: "social", label: "Social" }, { id: "email", label: "Email & SMS" },
   { id: "product", label: "Product" }, { id: "sales", label: "Sales" }, { id: "trends", label: "Trends" },
 ] as const;
@@ -61,7 +63,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     } else if (tab === "acquisition") {
       const { data: spend } = await supabase.from("marketing_spend").select("*").order("month", { ascending: false }).limit(100);
       body = <AcquisitionTab a={a} spend={(spend ?? []) as SpendRow[]} canEdit={manage} />;
-    } else if (tab === "ai") body = <AiTab supabase={supabase} a={a} canRun={manage} />;
+    } else if (tab === "google") body = <GoogleAnalyticsTab supabase={supabase} a={a} since={since} until={until} canSync={manage} />;
+    else if (tab === "ai") body = <AiTab supabase={supabase} a={a} canRun={manage} />;
     else if (tab === "social") body = <SocialTab supabase={supabase} a={a} canEdit={manage} />;
     else if (tab === "email") body = can(staff, "comms.view") ? <EmailSmsTab supabase={supabase} a={a} since={since} until={until} /> : <p className="text-sm text-muted-foreground">Email & SMS needs communications access.</p>;
     else body = <ProductTab a={a} />;
