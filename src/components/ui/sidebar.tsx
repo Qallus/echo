@@ -199,7 +199,10 @@ function Sidebar({
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div className="flex h-full w-full flex-col">{children}</div>
+          {/* Tapping a link in the phone drawer closes it (buttons that open
+              sub-menus keep it open). */}
+          <div className="flex h-full w-full flex-col"
+            onClick={(e) => { if ((e.target as HTMLElement).closest("a[href]")) setOpenMobile(false) }}>{children}</div>
         </SheetContent>
       </Sheet>
     )
