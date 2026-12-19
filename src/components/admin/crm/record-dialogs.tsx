@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveCompany, saveContact, saveDeal, type CompanyInput, type ContactInput, type DealInput } from "@/lib/admin/actions/crm";
 import { OPPORTUNITY_TYPES } from "@/lib/crm/deals";
 import { COMPANY_STATUSES, DEAL_STAGES, type ContactRole, contactName, type Company, type Contact, type Deal, type StaffOption } from "@/lib/crm/types";
 import { Field, RecordDialog, SelectField } from "./crm-ui";
+import { SavedCardSection, ScannedCardSection } from "./card-section";
 import { ContactFields } from "./contact-fields";
+import type { LogoBox } from "@/lib/crm/scan-card";
 import { ImageField } from "./image-field";
 import { useCrmPath } from "@/lib/crm/paths";
 
@@ -42,9 +45,14 @@ export function CompanyDialog({ company, ...p }: Common & { company?: Company })
 }
 
 // `prefill` opens a new contact with fields filled in (a scanned business card).
-export function ContactDialog({ contact, prefill, cardPhoto, companies, companyId, role, ...p }: Common & { contact?: Contact; prefill?: Partial<Contact>; cardPhoto?: string; companies: { id: string; name: string }[]; companyId?: string; role?: ContactRole }) {
+// From a scanned card: `cardPhoto` (kept unless switched off), and the logo
+// box the AI found (`logoBox`; prefill.logo is already cropped from it).
+export function ContactDialog({ contact, prefill, cardPhoto, logoBox, companies, companyId, role, ...p }: Common & {
+  contact?: Contact; prefill?: Partial<Contact>; cardPhoto?: string; logoBox?: LogoBox | null; companies: { id: string; name: string }[]; companyId?: string; role?: ContactRole;
+}) {
   const router = useRouter();
   const crm = useCrmPath();
+  const [logo, setLogo] = useState<{ value: string; version: number } | null>(null);
   return (
     <RecordDialog title={contact ? `Edit ${contactName(contact)}` : role === "lead" ? "New lead" : prefill ? "New contact from card" : "New contact"}
       description={prefill && !contact ? "Check the details read from the card, then add the contact." : undefined} submitLabel={contact ? "Save" : role === "lead" ? "Add lead" : "Add contact"} open={p.open} onOpenChange={p.onOpenChange}
@@ -54,14 +62,11 @@ export function ContactDialog({ contact, prefill, cardPhoto, companies, companyI
         return res;
       }}>
       {cardPhoto && !contact && (
-        <div className="space-y-1.5 sm:col-span-2">
-          <input type="hidden" name="card_photo" value={cardPhoto} />
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local data URL */}
-          <img src={cardPhoto} alt="The scanned business card" className="max-h-40 rounded-lg border object-contain" />
-          <p className="text-xs text-muted-foreground">The card photo is saved with the contact.</p>
-        </div>
+        <ScannedCardSection photo={cardPhoto} logoFound={Boolean(prefill?.logo)} logoBox={logoBox}
+          onLogo={(value) => setLogo((l) => ({ value, version: (l?.version ?? 0) + 1 }))} />
       )}
-      <ContactFields contact={contact ?? (prefill as Contact | undefined)} companies={companies} companyId={companyId} role={role} staff={p.staff} />
+      {contact?.card_image && <SavedCardSection contactId={contact.id} />}
+      <ContactFields contact={contact ?? (prefill as Contact | undefined)} companies={companies} companyId={companyId} role={role} staff={p.staff} logoOverride={logo} />
     </RecordDialog>
   );
 }

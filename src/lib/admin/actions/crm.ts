@@ -85,6 +85,7 @@ export type ContactInput = {
   kind?: string; company_name?: string; logo?: string; phone_ext?: string; address?: string; address2?: string; zip?: string;
   country?: string; locations?: string; source_other?: string;
   card_photo?: string; // a scanned card's photo (JPEG data URL), kept on a new contact
+  remove_card?: string; // "1": remove the contact's saved card photo
   ref_first_name?: string; ref_last_name?: string; ref_phone?: string; ref_email?: string;
   // "Both": the business's own line and inbox (kept in phones/emails, label "business"), and its industry.
   business_phone?: string; business_email?: string; industry?: string;
@@ -182,6 +183,13 @@ export async function saveContact(id: string | null, input: ContactInput): Promi
   const place = contactPlace(row);
   if (place) after(() => placeContacts(supabase, [{ id: data.id, place }]));
   const cardKept = !id && input.card_photo ? await saveCardImage(supabase, data.id, (await crmScope()).workspaceId, input.card_photo) : true;
+  if (id && input.remove_card === "1") {
+    const { data: had } = await supabase.from("crm_contacts").select("card_image").eq("id", id).maybeSingle();
+    if (had?.card_image) {
+      await supabase.from("crm_contacts").update({ card_image: null }).eq("id", id);
+      await removeCardImages(supabase, [had.card_image]);
+    }
+  }
   refresh();
   return { ok: id ? "Saved." : `${name} added.${cardKept ? "" : " The card photo couldn't be kept."}`, id: data.id };
 }

@@ -29,16 +29,26 @@ const card = z.object({
   zip: z.string(),
   country: z.string(),
   other: z.string().describe("Anything else useful on the card (fax, social handles, services, licence numbers), one item per line"),
+  logo: z.object({
+    found: z.boolean().describe("True only if the card shows a company logo or brand mark (not just the name in plain text)"),
+    x: z.number().describe("Left edge of the logo, as a fraction of the photo's width (0 to 1)"),
+    y: z.number().describe("Top edge, as a fraction of the photo's height (0 to 1)"),
+    width: z.number().describe("Width, as a fraction of the photo's width"),
+    height: z.number().describe("Height, as a fraction of the photo's height"),
+  }).describe("Where the logo is in the photo, tight around the mark itself"),
 });
 
 const SYSTEM = `You read photos of business cards and copy their details into contact fields.
 Copy exactly what is printed: never guess or invent details. Use an empty string for anything not on the card.
 Format US phone numbers as (602) 555-0100. Websites keep their domain; add https:// if missing.
-If the photo isn't a business card, return every field empty.`;
+If the card has a logo, give its box tight around the mark (include the brand name only if it's part of the logo).
+If the photo isn't a business card, return every field empty and logo.found false.`;
 
 const MAX_IMAGE = 1_500_000; // a data URL; the browser shrinks the photo first
 
-export type ScanResult = { contact?: Partial<Contact>; error?: string };
+/** Where the logo sits in the photo, as fractions of its width and height (0 to 1). */
+export type LogoBox = { x: number; y: number; width: number; height: number };
+export type ScanResult = { contact?: Partial<Contact>; logoBox?: LogoBox | null; error?: string };
 
 export async function scanBusinessCard(image: string): Promise<ScanResult> {
   await crmGuard("crm.manage");
@@ -69,12 +79,21 @@ export async function scanBusinessCard(image: string): Promise<ScanResult> {
       });
       void logUsage(db, { ...log, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, latencyMs: Date.now() - started });
       const contact = toContact(output);
-      return contact ? { contact } : { error: "No contact details found. Try a sharper photo, flat and in good light." };
+      return contact ? { contact, logoBox: logoBox(output.logo) } : { error: "No contact details found. Try a sharper photo, flat and in good light." };
     } catch (e) {
       void logUsage(db, { ...log, ok: false, error: e instanceof Error ? e.message : String(e), latencyMs: Date.now() - started });
     }
   }
   return { error: "The card couldn't be read just now. Try again, or add the contact by hand." };
+}
+
+// A sane box inside the photo, or null (no logo, or nonsense numbers).
+function logoBox(l: z.infer<typeof card>["logo"]): LogoBox | null {
+  if (!l.found) return null;
+  const clamp = (n: number) => Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0));
+  const x = clamp(l.x), y = clamp(l.y);
+  const width = Math.min(clamp(l.width), 1 - x), height = Math.min(clamp(l.height), 1 - y);
+  return width > 0.02 && height > 0.02 ? { x, y, width, height } : null;
 }
 
 function toContact(c: z.infer<typeof card>): Partial<Contact> | null {

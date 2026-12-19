@@ -21,6 +21,7 @@ import { TimelinePanel } from "./timeline";
 import { ConsentPanel } from "@/components/outbound/consent-panel";
 import type { CallConsent, DoNotCall } from "@/lib/outbound/types";
 import { useCrmPath } from "@/lib/crm/paths";
+import { removeCardPhoto } from "@/lib/crm/card-photo-actions";
 
 const CATEGORIES: [string, RegExp][] = [
   ["Location", /(country|city|state|zip|postal|address|street|region|location)/i],
@@ -106,7 +107,12 @@ export function ContactRecord({ contact, companies, deals, activities, staff, ec
             <DetailRow label="Tags">{readOnly ? contact.tags.join(", ") : <Editable value={contact.tags.join(", ")} placeholder="Add tags" onSave={(v) => save({ tags: v })} />}</DetailRow>
           </Panel>
           {cardUrl && (
-            <Panel title="Business card">
+            <Panel title="Business card" action={!readOnly && (
+              <Button size="xs" variant="ghost" className="text-destructive" disabled={pending}
+                onClick={() => confirm("Remove the business card photo from this contact?") && start(async () => { const res = await removeCardPhoto(contact.id); setMsg(res); if (!res.error) router.refresh(); })}>
+                <Trash2 /> Remove
+              </Button>
+            )}>
               <a href={cardUrl} target="_blank" rel="noreferrer" title="Open full size">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link */}
                 <img src={cardUrl} alt={`${contactName(contact)}'s business card`} className="w-full rounded-lg border object-contain" />

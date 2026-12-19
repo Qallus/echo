@@ -217,8 +217,14 @@
 @keyframes boot-in { from { opacity: 0; } to { opacity: 1; } }
 /* Waits a moment before showing, so fast loads don't flash it. */
 .boot-in { animation: boot-in 0.25s ease-out 0.15s both; }
+/* Scanning a business card (src/components/admin/crm/scan-card-button.tsx):
+   a bright line sweeps down the photo and back while the AI reads it. */
+@keyframes card-scan { 0% { top: 0%; } 50% { top: 100%; } 100% { top: 0%; } }
+.card-scan { animation: card-scan 2.4s ease-in-out infinite; }
+@keyframes card-step { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.card-step { animation: card-step 0.3s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
-  .hero-in, .hero-bar, .hero-dot, .hero-click, .agent-name, .led-pulse, .float-y, .eq-bar, .boot-in, .marquee { animation: none; }
+  .hero-in, .hero-bar, .hero-dot, .hero-click, .agent-name, .led-pulse, .float-y, .eq-bar, .boot-in, .marquee, .card-scan, .card-step { animation: none; }
 }
 
 /* Height of the phone bottom app bar (src/components/mobile/bottom-nav.tsx);

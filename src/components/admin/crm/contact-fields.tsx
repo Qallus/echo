@@ -38,8 +38,11 @@ function Section({ title }: { title: string }) {
   return <p className="pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase sm:col-span-2">{title}</p>;
 }
 
-export function ContactFields({ contact, companies, companyId, role, staff }: {
+// `logoOverride` sets the logo from outside (cropped from a scanned card); a new
+// version replaces whatever the logo field holds.
+export function ContactFields({ contact, companies, companyId, role, staff, logoOverride }: {
   contact?: Contact; companies: { id: string; name: string }[]; companyId?: string; role?: ContactRole; staff: StaffOption[];
+  logoOverride?: { value: string; version: number } | null;
 }) {
   const [kind, setKind] = useState<ContactKind>(contact?.kind ?? "person");
   const saved = contact?.source ?? "";
@@ -76,7 +79,7 @@ export function ContactFields({ contact, companies, companyId, role, staff }: {
 
       <div className={cn("grid gap-3 sm:col-span-2", kind === "both" && "sm:grid-cols-2")}>
         {person && <ImageField key="photo" name="photo" label="Photo" kind="photo" defaultValue={contact?.photo} />}
-        {business && <ImageField key="logo" name="logo" label="Business logo" kind="logo" defaultValue={contact?.logo} />}
+        {business && <ImageField key={`logo-${logoOverride?.version ?? 0}`} name="logo" label="Business logo" kind="logo" defaultValue={logoOverride?.value ?? contact?.logo} />}
       </div>
 
       {business && <Section title="Business" />}
